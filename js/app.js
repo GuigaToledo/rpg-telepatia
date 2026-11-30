@@ -1232,27 +1232,14 @@
     $('lobby-error').textContent = 'Este navegador não permite usar microfone aqui. Abra pelo endereço https no Chrome ou Edge.';
   }
 
-  // ---------- atualização com o programa aberto ----------
-  let quietSince = 0;
+  // ---------- aviso de atualização ----------
   T.update.init({
-    inRoom: () => !!room,
-    // '' = pode atualizar; 'pausa' = alguém falando ou escrevendo; 'manter' = não atrapalhar uma transmissão.
-    busy: () => {
-      if (screenShare || appShare) return 'manter';
-      if (!$('record-bar').hidden || !$('settings').hidden || !$('app-picker').hidden) return 'pausa';
-      if (!room) return document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.value ? 'pausa' : '';
-      if (native && document.hidden) return 'pausa'; // o Android não religa o microfone com o app escondido
-      if ($('chat-input').value) return 'pausa';
-      const talking = speaking || Array.from(room.peers.values()).some((p) => p.state.speaking);
-      if (talking) quietSince = Date.now();
-      return Date.now() - quietSince < 1500 ? 'pausa' : '';
-    },
+    // O que guardar para voltar à mesa depois que a pessoa tocar em "Atualizar".
     snapshot: () => (room ? {
       room: cfg.room, name: cfg.name, id: room.id, muted, deaf, cam: !!camStream, channel: T.chatUi.channel,
       music: T.music.state, mini: document.body.classList.contains('mini'),
     } : null),
   });
-
   // Volta para a mesa depois de atualizar.
   const resume = T.update.takeResume();
   if (resume && resume.room && resume.name) {

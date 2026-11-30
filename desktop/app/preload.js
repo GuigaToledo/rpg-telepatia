@@ -10,7 +10,6 @@ contextBridge.exposeInMainWorld('desktopApp', {
   listApps: () => ipcRenderer.invoke('audio-list'),
   startApp: (mode, pid) => ipcRenderer.invoke('audio-start', mode, pid),
   stopApp: () => ipcRenderer.invoke('audio-stop'),
-  update: (url, sha256) => ipcRenderer.invoke('app-update', url, sha256),
   onAudio: (fn) => { onAudio = fn; },
   onEnd: (fn) => { onEnd = fn; },
 });

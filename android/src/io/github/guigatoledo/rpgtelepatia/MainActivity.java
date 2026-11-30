@@ -622,11 +622,6 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public boolean installUpdate(String url, String sha256) {
-            return AppUpdater.start(MainActivity.this, url, sha256);
-        }
-
-        @JavascriptInterface
         public void setInCall(final boolean on) {
             runOnUiThread(new Runnable() {
                 @Override
