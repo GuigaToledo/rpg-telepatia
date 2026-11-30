@@ -6,9 +6,14 @@ Chamada de voz e vídeo para jogar RPG online com os amigos.
 
 **Programa para Windows:** [baixar o instalador](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia-Setup.exe). Como não tem assinatura digital, o Windows pode avisar: clique em "Mais informações" e "Executar assim mesmo".
 
-**Android:** [baixar o APK](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia.apk), abrir o arquivo e permitir a instalação. É uma versão de teste: uma versão futura pode pedir para desinstalar esta antes.
+**Android:** [baixar o APK](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia.apk), abrir o arquivo e permitir a instalação. Se você instalou a primeira versão de teste, desinstale-a antes (só desta vez).
 
 **iPhone:** abra o endereço no Safari, toque em Compartilhar e em "Adicionar à Tela de Início".
+
+## Recursos
+- Compartilhar tela (computador e Android; no Android a tela vai sem o som do celular).
+- Janela pequena com as câmeras ao sair do app (Android) ou ao minimizar (Windows).
+- Android: microfone e saída escolhidos separadamente, como microfone OTG com viva-voz.
 
 ## Como usar
 1. Escreva seu nome, clique em **Criar** e depois em **Entrar na mesa**.

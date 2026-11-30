@@ -155,6 +155,11 @@ body.mini .tile .avatar { width: 44px; height: 44px; font-size: 20px; }
 body.mini .tag { left: 3px; bottom: 3px; font-size: 10px; padding: 0 5px; }
 body.mini.desktop #mini-bar { display: flex; gap: 4px; position: fixed; top: 6px; right: 6px; z-index: 30; background: #000b; border-radius: 8px; padding: 2px; opacity: .55; }
 body.mini.desktop #mini-bar:hover { opacity: 1; }
+#downloads { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#downloads > span { grid-column: 1 / -1; }
+.btn.download { color: inherit; text-decoration: none; border: 1px solid #ffffff2b; white-space: normal; }
+.btn.download.mine { border-color: var(--accent); color: var(--accent); }
+.btn.download small { color: var(--muted); font-weight: 400; }
 #account { display: flex; flex-direction: column; }
 .btn.google { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; padding: 12px; }
 .btn.google svg { width: 20px; height: 20px; }

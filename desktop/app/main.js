@@ -16,6 +16,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 let win = null;
 let loginServer = null;
 
+const DOWNLOADS = 'https://github.com/GuigaToledo/rpg-telepatia/releases/';
 const GOOGLE_LOGIN = 'https://accounts.google.com/o/oauth2/v2/auth?';
 
 function stopLogin() {
@@ -137,7 +138,11 @@ function createWindow() {
     else if (url === `${APP_URL}#expandir`) exitMini();
     return { action: 'deny' };
   });
-  web.on('will-navigate', (event, url) => { if (!url.startsWith(APP_URL)) event.preventDefault(); });
+  web.on('will-navigate', (event, url) => {
+    if (url.startsWith(APP_URL)) return;
+    event.preventDefault();
+    if (url.startsWith(DOWNLOADS)) shell.openExternal(url); // baixa pelo navegador
+  });
   web.on('did-fail-load', (_e, code, _d, url, isMainFrame) => {
     if (isMainFrame && code !== -3 && url.startsWith(APP_URL)) win.loadFile(path.join(__dirname, 'offline.html'));
   });

@@ -995,6 +995,9 @@
   $('in-room').value = (location.hash.includes('sala=') && cleanCode(location.hash)) || cfg.room;
   showCall(false);
   renderAccount();
+  // Destaca o instalador do aparelho em uso.
+  const platform = /Android/.test(navigator.userAgent) ? 'android' : /Windows/.test(navigator.userAgent) ? 'windows' : '';
+  if (platform) $('dl-' + platform).classList.add('mine');
   const isIphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   $('ios-hint').hidden = !isIphone || installed;
