@@ -751,7 +751,8 @@
   function linkStatus(peer) {
     if (peer.connection === 'connected') return '';
     const via = room.voiceOf(peer).via;
-    return via ? `voz via ${via.name}` : CONNECTION[peer.connection] || 'conectando…';
+    const tries = peer.retries ? `reconectando (tentativa ${peer.retries + 1})…` : CONNECTION[peer.connection] || 'conectando…';
+    return via ? `voz via ${via.name}` : tries;
   }
 
   function paint(id, person) {
@@ -1148,6 +1149,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || !room) return;
       mic.unlock();
+      room.wake();
       audios.forEach((a) => a.paused && a.play().catch(() => {}));
       if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { wakeLock = l; }, () => {});
     });
@@ -1215,6 +1217,15 @@
     autoPlay: () => cfg.autoReplay && !deaf,
     playClip: (url) => mic.playClip(url, outId(), Math.max(0, Math.min(1, cfg.outVol / 100))),
   });
+  // Versão do site e, nos aplicativos, a versão instalada.
+  const number = document.querySelector('meta[name="numero"]').content;
+  const program = /RpgTelepatiaDesktop\/([\d.]+)/.exec(navigator.userAgent);
+  const appLabel = program ? ` · programa ${program[1]}` : native && native.appVersion ? ` · app ${native.appVersion()}` : '';
+  all('[data-version]').forEach((node) => {
+    node.textContent = 'v' + number;
+    node.title = `Versão ${number}${appLabel}`;
+  });
+  if (appLabel) document.querySelector('#join-form [data-version]').textContent += appLabel;
   bind();
   document.body.classList.toggle('desktop', /Electron\//.test(navigator.userAgent));
   $('in-name').value = cfg.name;

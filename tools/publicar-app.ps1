@@ -1,4 +1,4 @@
-﻿# Publica uma versão nova dos aplicativos: monta o instalador do Windows, pega o APK do
+# Publica uma versão nova dos aplicativos: monta o instalador do Windows, pega o APK do
 # GitHub Actions, cria o release e avisa os aplicativos instalados (version.json).
 # Uso: powershell -File tools\publicar-app.ps1 -Versao 1.8.0 -Notas "..."
 param(
@@ -16,7 +16,9 @@ foreach ($edit in @(@('desktop\app\package.json', '("version": ")[\d.]+(")'), @(
   $t = [IO.File]::ReadAllText($p, $utf)
   [IO.File]::WriteAllText($p, [regex]::Replace($t, $edit[1], "`${1}$Versao`${2}"), $utf)
 }
-git add desktop; git diff --cached --quiet
+[IO.File]::WriteAllText((Join-Path $root 'VERSION'), "$Versao`n", $utf)
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\versao.ps1') | Out-Null
+git add desktop VERSION index.html version.json; git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) { git commit -q -m "Versao $Versao`n`nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"; Run commit }
 git push -q; Run push
 

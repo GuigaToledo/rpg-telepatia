@@ -11,8 +11,10 @@
     'wss://test.mosquitto.org:8081/mqtt',
   ];
   const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-  const LOST_AFTER = 45000;   // sem sinal de vida: saiu da mesa
-  const RETRY_AFTER = 12000;  // sem conectar: recomeça a ligação do zero
+  // Endereços alternativos, usados nas tentativas seguintes de quem não conectou.
+  const MORE_STUN = [{ urls: ['stun:stun1.l.google.com:19302', 'stun:stun.nextcloud.com:443', 'stun:global.stun.twilio.com:3478'] }];
+  const LOST_AFTER = 30000;   // sem sinal de vida no servidor e sem ligação: caiu, sai da mesa
+  const RETRY_AFTER = 9000;   // sem conectar: tenta de outro jeito (e não desiste)
   const RELAY_AFTER = 9000;   // sem ligação direta: um amigo começa a repassar a voz
 
   // Ordem fixa dos canais de mídia entre dois participantes.
@@ -83,6 +85,8 @@
       this.blocked = new Set(); // usado pelos testes: finge que a ligação direta é impossível
       this.clients = [];
       this.ticks = 0;
+      this.heardAt = Date.now();
+      this.revivedAt = Date.now();
       SLOTS.forEach((s) => { this[s.name + 'Track'] = null; });
       this.state = { muted: false, deaf: false, speaking: false, cam: false, screen: false, app: false };
       this.closed = false;
@@ -143,7 +147,9 @@
       } catch (_) {
         return; // não é desta sala
       }
-      if (this.closed || msg.from === this.id || (msg.to && msg.to !== this.id)) return;
+      if (this.closed || msg.from === this.id) return;
+      this.heardAt = Date.now(); // o servidor de encontro está entregando mensagens
+      if (msg.to && msg.to !== this.id) return;
       if (this.seen.has(msg.m)) return; // a mesma mensagem chega por vários servidores
       this.seen.add(msg.m);
       if (this.seen.size > 6000) this.seen.delete(this.seen.values().next().value);
@@ -181,7 +187,8 @@
       if (isNew && peer.offerer) this._newLink(peer, 1);
 
       if (this.blocked.has(msg.from)) return;
-      if (msg.t === 'redo' && peer.offerer && msg.link === peer.link && Date.now() - peer.linkAt > 8000) {
+      if (msg.t === 'redo' && peer.offerer && msg.link === peer.link && Date.now() - peer.linkAt > 6000) {
+        if (peer.connection !== 'connected') peer.retries++;
         this._newLink(peer, peer.link + 1);
       }
       if (msg.t === 'sdp' || msg.t === 'ice') {
@@ -231,10 +238,21 @@
       this._clearMedia(peer);
     }
 
+    // Cada nova tentativa usa um caminho diferente, em rodízio.
+    _strategy(peer) {
+      const round = peer.retries % 4;
+      const config = { iceServers: this.iceServers, bundlePolicy: 'max-bundle' };
+      if (round >= 1) config.iceServers = this.iceServers.concat(MORE_STUN);
+      if (round === 2) config.iceCandidatePoolSize = 4;
+      // Se há retransmissor configurado, uma das tentativas passa só por ele.
+      if (round === 3 && this.iceServers.some(isTurn)) config.iceTransportPolicy = 'relay';
+      return config;
+    }
+
     // Cria (ou recria) a ligação direta com um participante.
     _newLink(peer, link) {
       this._closeLink(peer);
-      const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle' });
+      const pc = new RTCPeerConnection(this._strategy(peer));
       peer.pc = pc;
       peer.link = link;
       peer.linkAt = Date.now();
@@ -373,6 +391,8 @@
     _tick() {
       this.ticks++;
       const now = Date.now();
+      // Há gente na mesa mas o servidor ficou mudo: abre as conexões com ele de novo.
+      if (this.peers.size && now - this.heardAt > 15000 && now - this.revivedAt > 20000) this._reviveServers();
       if (this.ticks % 3 === 1) {
         const up = Array.from(this.peers.values()).filter((p) => p.connection === 'connected').map((p) => p.id);
         this._send({ t: 'ping', up });
@@ -384,6 +404,7 @@
           peer.badSince = 0;
           peer.retries = 0;
           peer.restarted = false;
+          peer.lastSeen = now; // ligação direta viva conta como presença
           if (this.ticks % 5 === 0) this._checkFlow(peer);
           continue;
         }
@@ -393,12 +414,12 @@
         }
         if (!peer.badSince) peer.badSince = now;
         const age = now - peer.badSince;
-        const patience = Math.min(30000, RETRY_AFTER + peer.retries * 5000);
+        const patience = Math.min(18000, RETRY_AFTER + peer.retries * 3000); // nunca desiste
         if (peer.offerer) {
           if (!pc || age > patience) {
             peer.retries++;
             this._newLink(peer, peer.link + 1);
-          } else if (peer.connection === 'disconnected' && age > 3000 && !peer.restarted) {
+          } else if ((peer.connection === 'disconnected' || peer.connection === 'failed') && age > 2000 && !peer.restarted) {
             peer.restarted = true;
             pc.restartIce();
           } else if (this.ticks % 3 === 0 && pc.signalingState === 'have-local-offer') {
@@ -406,7 +427,11 @@
           }
         } else {
           if (this.ticks % 3 === 0 && pc && pc.signalingState === 'stable' && pc.localDescription) this._sendDescription(peer);
-          if (age > patience + 4000 && this.ticks % 8 === 0) this._send({ t: 'redo', to: peer.id, link: peer.link });
+          if (age > patience && this.ticks % 4 === 0) {
+            peer.retries++;
+            peer.badSince = now - RETRY_AFTER / 2;
+            this._send({ t: 'redo', to: peer.id, link: peer.link });
+          }
         }
       }
       if (this.ticks % 2 === 0) this._relay();
@@ -438,7 +463,26 @@
       else this._send({ t: 'redo', to: id, link: peer.link });
     }
 
+    _reviveServers() {
+      this.revivedAt = Date.now();
+      this.clients.forEach((c) => {
+        try { if (c.connected) c.end(true, {}, () => !this.closed && c.reconnect()); else c.reconnect(); } catch (_) { /* tenta depois */ }
+      });
+    }
+
+    // Voltou da tela apagada ou de outro app: confere tudo na hora.
+    wake() {
+      this.heardAt = Date.now();
+      if (!this.clients.some((c) => c.connected)) this._reviveServers();
+      this._send({ t: 'hello', turn: this.turn });
+      this.peers.forEach((p) => {
+        p.lastSeen = Date.now(); // dá 30 s para todos responderem
+        if (p.connection !== 'connected' && Date.now() - p.linkAt > 4000) this.reconnect(p.id);
+      });
+    }
+
     // A rede mudou (Wi-Fi ↔ dados móveis): avisa e renova todas as ligações.
+
     networkChanged() {
       this._send({ t: 'hello', turn: this.turn });
       this.peers.forEach((p) => {
