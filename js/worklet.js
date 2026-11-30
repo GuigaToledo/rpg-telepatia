@@ -301,7 +301,7 @@ class NativeInput extends AudioWorkletProcessor {
 
   process(inputs, outputs) {
     const out = outputs[0][0];
-    if (!this.playing && this.queued >= sampleRate * 0.08) this.playing = true;
+    if (!this.playing && this.queued >= sampleRate * 0.1) this.playing = true;
     for (let i = 0; this.playing && i < out.length; i++) {
       const chunk = this.chunks[0];
       if (!chunk) { this.playing = false; break; }
@@ -317,7 +317,7 @@ class NativeInput extends AudioWorkletProcessor {
 class NativeOutput extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.size = Math.round(sampleRate / 50);
+    this.size = Math.round(sampleRate / 25); // blocos de 40 ms: metade das idas e voltas ao Android
     this.buffer = new Int16Array(this.size);
     this.length = 0;
   }

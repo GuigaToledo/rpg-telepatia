@@ -51,8 +51,8 @@ public class ScreenService extends Service {
     static volatile ScreenService running;
 
     private static final String CHANNEL = "tela";
-    private static final int INTERVAL_MS = 125;
-    private static final int MAX_SIDE = 1280;
+    static volatile int maxSide = 1280;
+    static volatile int intervalMs = 125;
 
     private MediaProjection projection;
     private VirtualDisplay display;
@@ -147,7 +147,7 @@ public class ScreenService extends Service {
     private void resize() {
         DisplayMetrics metrics = new DisplayMetrics();
         getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(metrics);
-        float scale = Math.min(1f, (float) MAX_SIDE / Math.max(metrics.widthPixels, metrics.heightPixels));
+        float scale = Math.min(1f, (float) maxSide / Math.max(metrics.widthPixels, metrics.heightPixels));
         int w = Math.round(metrics.widthPixels * scale) & ~1;
         int h = Math.round(metrics.heightPixels * scale) & ~1;
         if (display != null && w == width && h == height) return;
@@ -177,7 +177,7 @@ public class ScreenService extends Service {
             } catch (Exception ignored) {
                 // Quadro perdido; tenta o próximo.
             }
-            handler.postDelayed(this, INTERVAL_MS);
+            handler.postDelayed(this, intervalMs);
         }
     };
 

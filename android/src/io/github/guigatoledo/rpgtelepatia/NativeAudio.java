@@ -132,7 +132,7 @@ class NativeAudio {
                 manager.setMode(AudioManager.MODE_NORMAL);
             }
 
-            final int samples = rate / 50;
+            final int samples = rate / 25; // blocos de 40 ms: menos trabalho para o celular
             int inMin = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             record = new AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, Math.max(inMin, samples * 8));
@@ -151,7 +151,7 @@ class NativeAudio {
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build())
                     .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setBufferSizeInBytes(Math.max(outMin, samples * 16))
+                    .setBufferSizeInBytes(Math.max(outMin, samples * 8))
                     .build();
             if (output != null) track.setPreferredDevice(output);
 
@@ -163,7 +163,7 @@ class NativeAudio {
             record.startRecording();
             track.play();
             // Começa com 60 ms de silêncio de folga, para pequenos atrasos não estalarem.
-            byte[] cushion = new byte[samples * 6];
+            byte[] cushion = new byte[samples * 3];
             track.write(cushion, 0, cushion.length, AudioTrack.WRITE_NON_BLOCKING);
             running = true;
             final AudioRecord source = record;

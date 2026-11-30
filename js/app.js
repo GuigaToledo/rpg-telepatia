@@ -11,7 +11,7 @@
     inGain: 100, outVol: 100, channel: 'mix',
     mode: 'voice', threshold: -50, pttKey: 'Space', androidOut: '', androidMic: '',
     echo: true, noise: true, agc: true,
-    quality: '720', mirror: true,
+    quality: '720', mirror: true, screenQuality: '1080', phoneTuned: false,
     turn: { url: '', user: '', pass: '' },
     volumes: {}, musicVol: 40, youtubeKey: '', buffer: 200, autoReplay: false, antiFeedback: true,
   };
@@ -19,6 +19,15 @@
   let cfg = Object.assign({}, DEFAULTS);
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('rpg-telepatia') || '{}')); } catch (_) { /* sem armazenamento */ }
   const save = () => { try { localStorage.setItem('rpg-telepatia', JSON.stringify(cfg)); } catch (_) { /* sem armazenamento */ } };
+
+  const isPhone = /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
+  // No celular começa com vídeo leve (dá para aumentar nas configurações).
+  if (isPhone && !cfg.phoneTuned) {
+    cfg.phoneTuned = true;
+    cfg.quality = '360';
+    cfg.screenQuality = '720';
+    save();
+  }
 
   const mic = new T.Microphone();
   let devices = { mics: [], speakers: [], cameras: [] };
@@ -39,6 +48,7 @@
   let capturingKey = false;
   let wakeLock = null;
   let resumeId = '';       // sessão anterior, quando a página reiniciou para atualizar
+  let resumeStart = 0;     // desde quando a mesa estava em chamada
   const audios = new Map();   // id do participante -> <audio>
   const tiles = new Map();    // id -> elemento do quadro
   const rows = new Map();     // id -> linha na lista
@@ -394,15 +404,27 @@
     });
   }
 
+  const screenPreset = () => T.quality.SCREEN_PRESETS[cfg.screenQuality] || T.quality.SCREEN_PRESETS['1080'];
+
+  function changeScreenQuality() {
+    const preset = screenPreset();
+    if (room) room.setScreenPreset(cfg.screenQuality);
+    if (native && native.setScreenQuality) native.setScreenQuality(Math.round(Math.min(preset.height, 1080) * 16 / 9), Math.min(preset.fps, 12));
+    const track = screenShare && !native && screenShare.stream.getVideoTracks()[0];
+    if (track) track.applyConstraints({ frameRate: { max: preset.fps }, height: { max: preset.height } }).then(() => room && room.setScreenPreset(cfg.screenQuality)).catch(() => {});
+  }
+
   async function browserScreen() {
+    const preset = screenPreset();
     const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 15, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+      video: { frameRate: { ideal: preset.fps, max: preset.fps }, height: { max: preset.height } },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
     return { stream, stop() {} };
   }
 
   async function startScreen() {
+    changeScreenQuality();
     const share = native ? await nativeScreen() : await browserScreen();
     const video = share.stream.getVideoTracks()[0];
     if (!room) { share.stop(); stopStream(share.stream); return; }
@@ -564,10 +586,12 @@
         name,
         iceServers: iceServers(),
         previous: resumeId,
+        mobile: isPhone,
+        screenPreset: cfg.screenQuality,
         bitrate: T.QUALITY[cfg.quality].bitrate,
         events: {
-          onPeers: render,
-          onState: render,
+          onPeers: renderSoon,
+          onState: renderSoon,
           onChannels: (peer) => chat.attach(peer.id, peer.chat, peer.files),
           onGone: (id) => chat.detach(id),
           onStatus: (text, ok) => {
@@ -577,6 +601,8 @@
         },
       });
       resumeId = '';
+      room.tableStart = resumeStart || Date.now();
+      resumeStart = 0;
       room.audioTrack = mic.track;
       room.buffer = cfg.buffer;
       room.setState({ muted: muted || deaf, deaf, photo: myPhoto() });
@@ -687,7 +713,9 @@
     if (current !== track) video.srcObject = new MediaStream([track]);
     if (video.paused) video.play().catch(() => {});
     tile.classList.toggle('big', focusedTile === id);
-    tile.querySelector('.tag').textContent = mine ? 'Sua tela' : `Tela de ${name}`;
+    const peer = !mine && room.peers.get(id.slice(0, -SCREEN.length));
+    const low = peer && peer.asked && peer.asked.s ? ' · qualidade reduzida (lag)' : '';
+    tile.querySelector('.tag').textContent = mine ? 'Sua tela' : `Tela de ${name}${low}`;
   }
   function makeTile(id) {
     const tile = el('div', id === 'me' ? 'tile me' : 'tile');
@@ -789,6 +817,13 @@
     if (row) row.classList.toggle('speaking', on);
   }
 
+  // Junta várias mudanças seguidas em um desenho só (setTimeout também funciona em segundo plano).
+  let renderTimer = null;
+  function renderSoon() {
+    if (renderTimer) return;
+    renderTimer = setTimeout(() => { renderTimer = null; render(); }, 80);
+  }
+
   function render() {
     const silent = muted || deaf;
     all('[data-act=mute]').forEach((b) => {
@@ -888,6 +923,17 @@
     render();
   }, 2000);
 
+  // Tempo de chamada da mesa (conta desde que o primeiro de vocês entrou).
+  function callTime() {
+    if (!room || !room.tableStart) return '';
+    const s = Math.max(0, Math.floor((Date.now() - room.tableStart) / 1000));
+    const two = (v) => String(v).padStart(2, '0');
+    return `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+  }
+  setInterval(() => { all('[data-call-time]').forEach((node) => { node.textContent = callTime(); }); }, 1000);
+
+  const reduced = (peer) => (peer.asked && (peer.asked.a || peer.asked.v || peer.asked.s) ? ' · qualidade reduzida' : '');
+
   // Latência de cada amigo, na lista lateral.
   setInterval(() => {
     if (!room) return;
@@ -896,7 +942,7 @@
       if (!row) return;
       const info = peer.connection === 'connected' ? await room.linkInfo(peer).catch(() => null) : null;
       row.querySelector('.member-info').textContent = info
-        ? `${info.relay ? 'via retransmissor' : 'direto'}${info.ping != null ? ` · ${info.ping} ms` : ''}`
+        ? `${info.relay ? 'via retransmissor' : 'direto'}${info.ping != null ? ` · ${info.ping} ms` : ''}${reduced(peer)}`
         : linkStatus(peer);
     });
   }, 2000);
@@ -975,6 +1021,7 @@
     $('chk-noise').checked = cfg.noise;
     $('chk-agc').checked = cfg.agc;
     $('sel-quality').value = cfg.quality;
+    $('sel-screen').value = cfg.screenQuality;
     $('chk-mirror').checked = cfg.mirror;
     $('sel-buffer').value = String(cfg.buffer);
     $('chk-autoreplay').checked = cfg.autoReplay;
@@ -1051,6 +1098,8 @@
     });
     on('sel-cam', 'change', (t) => { cfg.cam = choose(devices.cameras, t.value); reopenCam(); });
     on('sel-quality', 'change', (t) => { cfg.quality = t.value; reopenCam(); });
+    Object.entries(T.quality.SCREEN_PRESETS).forEach(([key, p]) => $('sel-screen').add(new Option(p.label, key)));
+    on('sel-screen', 'change', (t) => { cfg.screenQuality = t.value; changeScreenQuality(); });
     on('rng-ingain', 'input', (t) => { cfg.inGain = Number(t.value); applyMicConfig(); });
     on('rng-outvol', 'input', (t) => {
       cfg.outVol = Number(t.value);
@@ -1247,7 +1296,7 @@
   T.update.init({
     // O que guardar para voltar à mesa depois que a pessoa tocar em "Atualizar".
     snapshot: () => (room ? {
-      room: cfg.room, name: cfg.name, id: room.id, muted, deaf, cam: !!camStream, channel: T.chatUi.channel,
+      room: cfg.room, name: cfg.name, id: room.id, tableStart: room.tableStart, muted, deaf, cam: !!camStream, channel: T.chatUi.channel,
       music: T.music.state, mini: document.body.classList.contains('mini'),
     } : null),
   });
@@ -1255,6 +1304,7 @@
   const resume = T.update.takeResume();
   if (resume && resume.room && resume.name) {
     resumeId = resume.id || '';
+    resumeStart = Number(resume.tableStart) || 0;
     muted = !!resume.muted;
     deaf = !!resume.deaf;
     if (native) {

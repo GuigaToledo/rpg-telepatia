@@ -48,7 +48,18 @@
   // Som em estéreo quando a faixa tiver dois canais.
   function withStereo(sdp) {
     return sdp.replace(/a=fmtp:(\d+) (?=[^\r\n]*minptime)([^\r\n]*)/g, (line) => (
-      line.includes('stereo=1') ? line : `${line};stereo=1;sprop-stereo=1`));
+      line.includes('maxaveragebitrate') ? line : `${line};stereo=1;sprop-stereo=1;maxaveragebitrate=510000`));
+  }
+
+  // Celular: o codec H.264 usa o chip de vídeo do aparelho (menos lag e menos bateria).
+  function preferHardwareVideo(transceiver) {
+    const caps = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
+    if (!caps || !transceiver.setCodecPreferences) return;
+    const h264 = (c) => c.mimeType.toLowerCase() === 'video/h264';
+    if (!caps.codecs.some(h264)) return;
+    try {
+      transceiver.setCodecPreferences([...caps.codecs.filter(h264), ...caps.codecs.filter((c) => !h264(c))]);
+    } catch (_) { /* navegador sem essa opção */ }
   }
 
   const enc = new TextEncoder();
@@ -69,7 +80,9 @@
 
   class Room {
     // events: onPeers(), onStatus(texto, ok), onState(peer), onChannels(peer), onGone(id)
-    constructor(code, { name, iceServers, bitrate, previous, events }) {
+    constructor(code, { name, iceServers, bitrate, previous, mobile, screenPreset, events }) {
+      this.mobile = !!mobile;
+      this.screenPreset = screenPreset || '1080';
       this.previous = previous || ''; // minha sessão antiga (antes de reiniciar para atualizar)
       this.code = code;
       this.id = randomId();
@@ -128,6 +141,7 @@
     async _send(msg) {
       if (!this.key) return;
       const body = Object.assign({ from: this.id, name: this.name, m: randomId() }, msg);
+      if (this.mobile && msg.t !== 'ice') body.mobile = true;
       if (this.previous && (msg.t === 'hello' || msg.t === 'welcome' || msg.t === 'ping')) body.prev = this.previous;
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, enc.encode(JSON.stringify(body))));
@@ -178,8 +192,12 @@
 
       let peer = this.peers.get(msg.from);
       const isNew = !peer;
-      if (isNew) peer = this._createPeer(msg.from, msg.name);
+      if (isNew) {
+        peer = this._createPeer(msg.from, msg.name);
+        peer.mobile = !!msg.mobile;
+      }
       peer.lastSeen = Date.now();
+      if (msg.mobile) peer.mobile = true;
       if (msg.t === 'ping') peer.up = Array.isArray(msg.up) ? msg.up.slice(0, 20).map(String) : [];
 
       if (msg.t === 'hello' || (msg.t === 'ping' && isNew)) this._send({ t: 'welcome', to: msg.from, turn: this.turn });
@@ -227,6 +245,10 @@
       peer.relayFrom = {};
       peer.relayTo = {};
       peer.flow = null;
+      peer.want = { a: 0, v: 0, s: 0, h: 0 }; // o que ele me pede para enviar
+      peer.asked = null;                        // o que eu peço a ele
+      peer.meter = null;
+      peer.applied = new Map();
     }
 
     _closeLink(peer) {
@@ -260,10 +282,21 @@
       peer.restarted = false;
       peer.connection = 'new';
       peer.channel = pc.createDataChannel('estado', { negotiated: true, id: 0 });
-      peer.channel.onopen = () => this._sendState(peer);
+      peer.channel.onopen = () => {
+        this._sendState(peer);
+        this._ask(peer, peer.asked || { a: 0, v: 0, s: 0 });
+      };
       peer.channel.onmessage = (e) => {
         try {
           const data = JSON.parse(e.data);
+          if (data.want) {
+            const level = (v) => Math.max(0, Math.min(3, Math.floor(Number(v) || 0)));
+            peer.want = { a: level(data.want.a), v: level(data.want.v), s: level(data.want.s), h: Math.max(0, Number(data.want.h) || 0) };
+            this._applyBitrates();
+          }
+          // Vale o início mais antigo: quem chega depois vê o tempo desde o começo.
+          const age = Number(data.age);
+          if (age > 0 && age < 7 * 86400) this.tableStart = Math.min(this.tableStart || Date.now(), Date.now() - age * 1000);
           if (data.relay) peer.relayFrom = data.relay;
           if (data.state) Object.assign(peer.state, data.state);
           if (data.name) peer.name = String(data.name).slice(0, 32);
@@ -317,6 +350,7 @@
 
     _attach(peer, slot, transceiver) {
       if (slot.kind === 'audio') preferRedundancy(transceiver);
+      else if (this.mobile || peer.mobile) preferHardwareVideo(transceiver);
       peer[slot.name + 'Sender'] = transceiver.sender;
       const track = this[slot.name + 'Track'];
       return track ? transceiver.sender.replaceTrack(track) : Promise.resolve();
@@ -435,6 +469,27 @@
         }
       }
       if (this.ticks % 2 === 0) this._relay();
+      if (this.ticks % 3 === 0) this._measure();
+    }
+
+    // O que peço a um participante: nível de cada coisa e, no celular, câmera menor.
+    _ask(peer, levels) {
+      peer.asked = levels;
+      if (peer.channel && peer.channel.readyState === 'open') {
+        const small = this.mobile ? (this.peers.size > 1 ? 360 : 480) : 0;
+        peer.channel.send(JSON.stringify({ want: { ...levels, h: small } }));
+      }
+    }
+
+    _measure() {
+      this.peers.forEach((peer) => {
+        T.quality.measure(peer).then((levels) => { if (levels) this._ask(peer, levels); }).catch(() => {});
+      });
+    }
+
+    setScreenPreset(preset) {
+      this.screenPreset = preset;
+      this._applyBitrates();
     }
 
     // "Ligado" mas morto (nada chega e os canais de dados não funcionam): recomeça a ligação.
@@ -578,23 +633,47 @@
       this._applyBitrates();
     }
 
-    // Quanto mais gente na mesa, menos banda para cada envio de vídeo.
+    // Som sempre no máximo; baixa só para quem pediu. Vídeo: quanto mais gente, menos banda por envio.
     _applyBitrates() {
-      const count = Math.max(1, this.peers.size);
-      const video = Math.round(this.bitrate / Math.max(1, Math.sqrt(count)));
-      const screen = Math.round(2500000 / Math.max(1, Math.sqrt(count)));
+      const Q = T.quality;
+      const share = Math.max(1, Math.sqrt(Math.max(1, this.peers.size)));
+      const screen = Q.SCREEN_PRESETS[this.screenPreset] || Q.SCREEN_PRESETS['1080'];
       this.peers.forEach((p) => {
-        [[p.audioSender, 128000], [p.videoSender, video], [p.screenSender, screen], [p.screenAudioSender, 128000],
-          [p.relay1Sender, 64000], [p.relay2Sender, 64000], [p.appSender, 192000]].forEach(([sender, max]) => {
+        const want = p.want || { a: 0, v: 0, s: 0, h: 0 };
+        const height = (track) => (track && track.getSettings().height) || 0;
+        const set = (sender, values) => {
           if (!sender) return;
           const params = sender.getParameters();
           if (!params.encodings || !params.encodings.length) return;
-          params.encodings[0].maxBitrate = max;
-          sender.setParameters(params).catch(() => {});
+          const key = JSON.stringify(values);
+          if (p.applied.get(sender) === key) return;
+          Object.assign(params.encodings[0], values);
+          p.applied.set(sender, key);
+          sender.setParameters(params).catch(() => p.applied.delete(sender));
+        };
+        set(p.audioSender, { maxBitrate: Q.VOICE[want.a], priority: 'high', networkPriority: 'high' });
+        set(p.appSender, { maxBitrate: Q.MUSIC[want.a] });
+        set(p.screenAudioSender, { maxBitrate: Q.MUSIC[want.a] });
+        set(p.relay1Sender, { maxBitrate: Q.VOICE[Math.max(1, want.a)] });
+        set(p.relay2Sender, { maxBitrate: Q.VOICE[Math.max(1, want.a)] });
+
+        const cam = height(this.videoTrack);
+        const camLimit = cam && want.h ? Math.max(1, cam / want.h) : 1;
+        set(p.videoSender, {
+          maxBitrate: Math.round((this.bitrate / share) * Q.VIDEO_RATE[want.v] / Math.min(2, camLimit)),
+          scaleResolutionDownBy: camLimit * Q.VIDEO_SCALE[want.v],
+          maxFramerate: this.mobile ? [24, 24, 18, 12][want.v] : [30, 30, 20, 15][want.v],
+        });
+
+        const shot = height(this.screenTrack);
+        const fit = shot ? Math.max(1, shot / screen.height) : 1;
+        set(p.screenSender, {
+          maxBitrate: Math.round((screen.bitrate / share) * Q.VIDEO_RATE[want.s]),
+          scaleResolutionDownBy: fit * Q.VIDEO_SCALE[want.s],
+          maxFramerate: Math.min(screen.fps, [60, 30, 15, 8][want.s]),
         });
       });
     }
-
     setState(patch) {
       Object.assign(this.state, patch);
       this.peers.forEach((p) => this._sendState(p));
@@ -602,7 +681,8 @@
 
     _sendState(peer) {
       if (peer.channel && peer.channel.readyState === 'open') {
-        peer.channel.send(JSON.stringify({ name: this.name, state: this.state, relay: peer.relayTo }));
+        const age = this.tableStart ? Math.round((Date.now() - this.tableStart) / 1000) : 0;
+        peer.channel.send(JSON.stringify({ name: this.name, state: this.state, relay: peer.relayTo, age }));
       }
     }
 

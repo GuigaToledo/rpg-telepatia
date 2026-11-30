@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
-<meta name="numero" content="1.10.0">
-<meta name="versao" content="e67e47ce81bf">
+<meta name="numero" content="1.11.0">
+<meta name="versao" content="9287e0c23834">
 <meta name="referrer" content="no-referrer">
 <title>Rpg Telepatia</title>
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=e67e47ce81bf">
+<link rel="stylesheet" href="style.css?v=9287e0c23834">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -58,7 +58,7 @@
       <ul id="members"></ul>
       <p id="side-empty" class="muted-text">Entre em uma mesa para ver quem está nela.</p>
     </div>
-    <div id="status" hidden><span class="dot"></span><span id="status-text"></span></div>
+    <div id="status" hidden><span class="dot"></span><span id="status-text"></span><span class="call-time" title="Tempo de chamada" data-call-time></span></div>
     <div id="user-panel">
       <div class="avatar" id="me-avatar">?</div>
       <div class="me-name"><strong id="me-name">Você</strong><small id="me-mode">fora da mesa</small></div>
@@ -151,6 +151,7 @@
     </section>
 
     <section id="call" hidden>
+      <div class="call-clock" title="Tempo de chamada">⏱ <span data-call-time></span></div>
       <div id="grid"></div>
       <p id="alone" class="muted-text">Você está só na mesa. <button type="button" class="link" id="copy-link-2">Copie o link de convite</button> e mande para os amigos.</p>
       <div id="controls">
@@ -271,6 +272,12 @@
     </div>
     <label class="check"><input type="checkbox" id="chk-mirror"> Espelhar minha imagem (só para mim)</label>
 
+    <h3>Transmissão de tela</h3>
+    <label>Qualidade que você envia
+      <select id="sel-screen"></select>
+    </label>
+    <small class="muted-text">Se alguém assistindo tiver lag, a qualidade baixa sozinha só para essa pessoa e volta quando melhorar. O mesmo vale para a câmera e o som: o som vai sempre no máximo e só baixa para quem estiver com lag.</small>
+
     <details>
       <summary>Avançado: retransmissor (TURN)</summary>
       <small class="muted-text">Quando dois amigos não conseguem ligação direta, outro da mesa repassa a voz. Se mesmo assim alguém não conectar, uma pessoa preenche aqui os dados de um serviço TURN e entra de novo: vale para a mesa toda.</small>
@@ -311,17 +318,18 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=e67e47ce81bf"></script>
-<script src="js/config.js?v=e67e47ce81bf"></script>
-<script src="js/login.js?v=e67e47ce81bf"></script>
-<script src="js/media.js?v=e67e47ce81bf"></script>
-<script src="js/net.js?v=e67e47ce81bf"></script>
-<script src="js/chat.js?v=e67e47ce81bf"></script>
-<script src="js/chat-ui.js?v=e67e47ce81bf"></script>
-<script src="js/music.js?v=e67e47ce81bf"></script>
-<script src="js/recovery.js?v=e67e47ce81bf"></script>
-<script src="js/appaudio.js?v=e67e47ce81bf"></script>
-<script src="js/update.js?v=e67e47ce81bf"></script>
-<script src="js/app.js?v=e67e47ce81bf"></script>
+<script src="vendor/mqtt.min.js?v=9287e0c23834"></script>
+<script src="js/config.js?v=9287e0c23834"></script>
+<script src="js/login.js?v=9287e0c23834"></script>
+<script src="js/media.js?v=9287e0c23834"></script>
+<script src="js/quality.js?v=9287e0c23834"></script>
+<script src="js/net.js?v=9287e0c23834"></script>
+<script src="js/chat.js?v=9287e0c23834"></script>
+<script src="js/chat-ui.js?v=9287e0c23834"></script>
+<script src="js/music.js?v=9287e0c23834"></script>
+<script src="js/recovery.js?v=9287e0c23834"></script>
+<script src="js/appaudio.js?v=9287e0c23834"></script>
+<script src="js/update.js?v=9287e0c23834"></script>
+<script src="js/app.js?v=9287e0c23834"></script>
 </body>
 </html>

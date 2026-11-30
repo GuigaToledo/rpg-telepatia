@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.8");
+        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.11");
         web.addJavascriptInterface(new Bridge(), "TelepatiaNative");
 
         web.setWebViewClient(new WebViewClient() {
@@ -541,6 +541,13 @@ public class MainActivity extends Activity {
                     if (ScreenService.running != null) ScreenService.running.stopScreen();
                 }
             });
+        }
+
+        // Qualidade da tela escolhida nas configurações.
+        @JavascriptInterface
+        public void setScreenQuality(int side, int fps) {
+            ScreenService.maxSide = Math.max(480, Math.min(1920, side));
+            ScreenService.intervalMs = 1000 / Math.max(4, Math.min(15, fps));
         }
 
         // Som de outros aplicativos (participante "Música").

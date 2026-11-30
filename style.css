@@ -225,6 +225,10 @@ body.mini #app-picker { display: none !important; }
 body.mini #update, body.mini #sound-on { display: none; }
 .version { font-size: 12px; font-weight: 600; color: var(--muted); vertical-align: middle; white-space: nowrap; }
 .side-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.call-time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+#call { position: relative; }
+.call-clock { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 3; background: #000a; border-radius: 12px; padding: 2px 10px; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+body.mini .call-clock { display: none; }
 #mini-bar { display: none; }
 body.mini #app { display: flex; }
 body.mini #chat, body.mini #rail, body.mini #sidebar, body.mini #controls, body.mini #alone, body.mini #settings, body.mini #toast { display: none !important; }
