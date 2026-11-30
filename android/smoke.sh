@@ -30,7 +30,7 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
 ' "$1")
   if [ -n "$xy" ]; then adb shell input tap $xy; sleep "${4:-2}"; else echo "(por posição: $1)"; tap "$2" "$3" "${4:-2}"; fi
 }
-tapt 'Como os amigos vão te ver' 160 258     # campo do nome
+tapt 'Seu nome' 160 378           # campo do nome (o rótulo foca o campo)
 adb shell input text Teste; sleep 1
 adb shell input keyevent 4; sleep 2   # fecha o teclado
 tapt 'Criar' 275 338
