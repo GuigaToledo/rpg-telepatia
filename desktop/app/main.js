@@ -1,6 +1,7 @@
 // Programa de Windows do Rpg Telepatia.
 // A tela é carregada do site, então correções chegam sozinhas, sem reinstalar.
-const { app, BrowserWindow, Menu, session } = require('electron');
+const { app, BrowserWindow, Menu, session, shell } = require('electron');
+const http = require('http');
 const path = require('path');
 
 const APP_URL = 'https://guigatoledo.github.io/rpg-telepatia/';
@@ -13,6 +14,40 @@ app.setAppUserModelId('RpgTelepatia');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 let win = null;
+let loginServer = null;
+
+const GOOGLE_LOGIN = 'https://accounts.google.com/o/oauth2/v2/auth?';
+
+function stopLogin() {
+  if (loginServer) loginServer.close();
+  loginServer = null;
+}
+
+// O Google não aceita login dentro de programas: abre no navegador do computador
+// e recebe o resultado em um endereço local, aberto só durante o login.
+function startLogin(url) {
+  stopLogin();
+  const auth = new URL(url);
+  const state = auth.searchParams.get('state') || '';
+  const server = http.createServer((req, res) => {
+    const got = new URL(req.url, 'http://127.0.0.1');
+    const ok = got.pathname === '/login' && (got.searchParams.get('state') || '').startsWith(state + '.');
+    res.writeHead(ok ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'close' });
+    res.end(ok ? '<body style="background:#27222f;color:#ece8f1;font:18px sans-serif;text-align:center;padding-top:30vh">Pronto! Pode fechar esta aba e voltar ao Rpg Telepatia.' : '');
+    if (!ok || !win) return;
+    const fragment = got.search.slice(1);
+    win.webContents.executeJavaScript(`window.Telepatia.receiveLogin(${JSON.stringify(fragment)})`).catch(() => {});
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    stopLogin();
+  });
+  loginServer = server;
+  server.listen(0, '127.0.0.1', () => {
+    auth.searchParams.set('state', `${state}.${server.address().port}`);
+    shell.openExternal(auth.href);
+  });
+  setTimeout(() => { if (loginServer === server) stopLogin(); }, 5 * 60 * 1000);
+}
 
 const fromApp = (url) => {
   try { return new URL(url).origin === ORIGIN; } catch (_) { return false; }
@@ -32,7 +67,11 @@ function createWindow() {
   });
 
   const web = win.webContents;
-  web.setWindowOpenHandler(() => ({ action: 'deny' }));
+  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.1`);
+  web.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(GOOGLE_LOGIN)) startLogin(url);
+    return { action: 'deny' };
+  });
   web.on('will-navigate', (event, url) => { if (!url.startsWith(APP_URL)) event.preventDefault(); });
   web.on('did-fail-load', (_e, code, _d, url, isMainFrame) => {
     if (isMainFrame && code !== -3 && url.startsWith(APP_URL)) win.loadFile(path.join(__dirname, 'offline.html'));

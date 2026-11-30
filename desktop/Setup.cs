@@ -96,7 +96,7 @@ static class Setup
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstallKey))
         {
             k.SetValue("DisplayName", Name);
-            k.SetValue("DisplayVersion", "1.0.0");
+            k.SetValue("DisplayVersion", "1.1.0");
             k.SetValue("DisplayIcon", ico);
             k.SetValue("InstallLocation", dir);
             k.SetValue("UninstallString", "\"" + self + "\" /uninstall");

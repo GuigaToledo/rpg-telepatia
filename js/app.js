@@ -84,6 +84,34 @@
     return raw.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 60);
   };
 
+  // Foto da conta Google, ou a inicial do nome.
+  function paintAvatar(node, name, photo) {
+    const url = T.login.safePhoto(photo);
+    const key = url || Array.from(name || '?')[0];
+    if (node.dataset.key === key) return;
+    node.dataset.key = key;
+    if (!url) { node.textContent = key; return; }
+    const img = el('img');
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => { node.textContent = Array.from(name || '?')[0]; };
+    img.src = url;
+    node.replaceChildren(img);
+  }
+
+  const myPhoto = () => (T.login.enabled && T.login.profile ? T.login.profile.photo : '');
+
+  function renderAccount() {
+    const user = T.login.profile;
+    $('account').hidden = !T.login.enabled;
+    $('google-in').hidden = !!user;
+    $('account-user').hidden = !user;
+    if (!user) return;
+    paintAvatar($('account-photo'), user.name, user.photo);
+    $('account-name').textContent = user.name;
+    $('account-email').textContent = user.email;
+  }
+
   // ---------- dispositivos ----------
   function fillSelect(select, list, saved, kind) {
     const chosen = T.resolveDevice(list, saved);
@@ -292,7 +320,7 @@
         },
       });
       room.audioTrack = mic.track;
-      room.setState({ muted: muted || deaf, deaf });
+      room.setState({ muted: muted || deaf, deaf, photo: myPhoto() });
       history.replaceState(null, '', '#sala=' + encodeURIComponent(code));
       showCall(true);
       await room.join();
@@ -417,7 +445,6 @@
   function paint(id, person) {
     const tile = tiles.get(id) || makeTile(id);
     const row = rows.get(id) || makeRow(id);
-    const initial = Array.from(person.name || '?')[0];
 
     const video = tile.querySelector('video');
     const track = person.video;
@@ -428,11 +455,11 @@
     tile.classList.toggle('has-video', !!wanted);
     tile.classList.toggle('mirror', id === 'me' && cfg.mirror);
     tile.classList.toggle('big', focusedTile === id);
-    tile.querySelector('.avatar').textContent = initial;
+    paintAvatar(tile.querySelector('.avatar'), person.name, person.photo);
     const suffix = person.deaf ? ' 🔇' : person.muted ? ' (mudo)' : '';
     tile.querySelector('.tag').textContent = person.name + suffix + (person.status ? ` — ${person.status}` : '');
 
-    row.querySelector('.avatar').textContent = initial;
+    paintAvatar(row.querySelector('.avatar'), person.name, person.photo);
     row.querySelector('.member-name').textContent = person.name + (id === 'me' ? ' (você)' : '');
     const flags = row.querySelector('.flags');
     flags.replaceChildren();
@@ -468,14 +495,14 @@
     });
     const name = cfg.name || 'Você';
     $('me-name').textContent = name;
-    $('me-avatar').textContent = Array.from(name)[0];
+    paintAvatar($('me-avatar'), name, myPhoto());
     const key = cfg.pttKey.replace(/^Key|^Digit/, '');
     $('me-mode').textContent = !room ? 'fora da mesa' : { voice: 'detecção de voz', ptt: `aperte ${key} para falar`, open: 'microfone aberto' }[cfg.mode];
     $('ptt-btn').hidden = cfg.mode !== 'ptt';
     if (!room) return;
 
     paint('me', {
-      name, muted: silent, deaf, speaking, cam: !!camStream,
+      name, photo: myPhoto(), muted: silent, deaf, speaking, cam: !!camStream,
       video: camStream && camStream.getVideoTracks()[0],
     });
     const ids = new Set(['me']);
@@ -756,13 +783,32 @@
     window.addEventListener('hashchange', () => {
       if (!room) $('in-room').value = cleanCode(location.hash) || $('in-room').value;
     });
+    $('google-in').addEventListener('click', () => {
+      $('lobby-error').textContent = '';
+      try { T.login.start(); } catch (err) { $('lobby-error').textContent = err.message; }
+    });
+    $('google-out').addEventListener('click', () => T.login.logout());
+    T.login.onChange((user, error) => {
+      if (error) { $('lobby-error').textContent = error; toast(error); }
+      else if (user) {
+        cfg.name = user.name;
+        $('in-name').value = user.name;
+        $('lobby-error').textContent = '';
+        save();
+      }
+      renderAccount();
+      if (room) room.setState({ photo: myPhoto() });
+      render();
+    });
     bindSettings();
   }
 
   bind();
   $('in-name').value = cfg.name;
+  T.login.receiveFromAddress();
   $('in-room').value = (location.hash.includes('sala=') && cleanCode(location.hash)) || cfg.room;
   showCall(false);
+  renderAccount();
   const isIphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   $('ios-hint').hidden = !isIphone || installed;

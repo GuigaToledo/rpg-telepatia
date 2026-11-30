@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Rpg Telepatia</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; text-align: center; padding: 16px; background: #27222f; color: #ece8f1; font: 16px "Segoe UI", system-ui, sans-serif; }
+  a { display: inline-block; margin-top: 12px; padding: 12px 22px; border-radius: 8px; background: #e8a33d; color: #241703; text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+  <p id="msg">Concluindo o login…</p>
+  <p><a id="back" href="./" hidden>Voltar ao Rpg Telepatia</a></p>
+<script>
+  // Entrega o resultado do login para quem pediu: navegador, app Android ou programa de Windows.
+  (function () {
+    var fragment = location.hash.slice(1);
+    history.replaceState(null, '', location.pathname);
+    var state = (new URLSearchParams(fragment).get('state') || '').split('.');
+    var link = document.getElementById('back');
+    var url = './';
+    if (fragment && state[0] === 'web') url = './#login&' + fragment;
+    else if (fragment && state[0] === 'android') url = 'rpgtelepatia://login#' + fragment;
+    else if (fragment && state[0] === 'desktop' && /^\d{2,5}$/.test(state[2])) url = 'http://127.0.0.1:' + state[2] + '/login?' + fragment;
+    else { document.getElementById('msg').textContent = 'Nada para concluir por aqui.'; link.hidden = false; return; }
+    link.href = url;
+    // No Android o navegador pode exigir um toque para abrir o app.
+    if (state[0] === 'android') { link.hidden = false; document.getElementById('msg').textContent = 'Login feito. Volte ao app.'; }
+    location.replace(url);
+  })();
+</script>
+</body>
+</html>
