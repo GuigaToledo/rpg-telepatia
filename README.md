@@ -6,12 +6,17 @@ Chamada de voz e vídeo para jogar RPG online com os amigos.
 
 **Programa para Windows:** [baixar o instalador](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia-Setup.exe). Como não tem assinatura digital, o Windows pode avisar: clique em "Mais informações" e "Executar assim mesmo".
 
+**Android:** [baixar o APK](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia.apk), abrir o arquivo e permitir a instalação. É uma versão de teste: uma versão futura pode pedir para desinstalar esta antes.
+
+**iPhone:** abra o endereço no Safari, toque em Compartilhar e em "Adicionar à Tela de Início".
+
 ## Como usar
 1. Escreva seu nome, clique em **Criar** e depois em **Entrar na mesa**.
 2. Copie o link de convite (ícone de corrente) e mande para os amigos.
 3. Na engrenagem você escolhe microfone, saída de som, câmera, canal da placa de áudio e o modo de voz.
 
 ## Bom saber
+- Login com Google (opcional): mostra seu nome e foto para quem está na mesa. O e-mail fica só no seu aparelho.
 - Use Chrome ou Edge no computador. No celular a escolha de saída de som depende do aparelho.
 - Voz e vídeo vão direto entre os participantes (WebRTC, cifrados). O encontro inicial usa servidores MQTT públicos, com mensagens cifradas pelo código da mesa.
 - Quem tiver o código entra na mesa. Quem participa consegue ver o endereço IP dos outros, como em qualquer chamada direta.
