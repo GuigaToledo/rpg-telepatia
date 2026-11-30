@@ -2,6 +2,7 @@
 // A tela é carregada do site, então correções chegam sozinhas, sem reinstalar.
 const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, screen, session, shell } = require('electron');
 const http = require('http');
+const { execFile, spawn } = require('child_process');
 const path = require('path');
 
 const APP_URL = 'https://guigatoledo.github.io/rpg-telepatia/';
@@ -118,6 +119,65 @@ const fromApp = (url) => {
   try { return new URL(url).origin === ORIGIN; } catch (_) { return false; }
 };
 
+// ---------- som de outros programas ----------
+const CAPTURE = path.join(__dirname, 'TelepatiaAudio.exe');
+let capture = null;
+
+function stopCapture() {
+  const running = capture;
+  capture = null;
+  if (!running) return;
+  running.stdin.end();
+  setTimeout(() => running.kill(), 1000);
+}
+
+function handle(channel, fn) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!win || event.sender !== win.webContents || !fromApp(event.senderFrame.url)) throw new Error('recusado');
+    return fn(...args);
+  });
+}
+
+function registerAudio() {
+  handle('audio-list', () => new Promise((resolve, reject) => {
+    execFile(CAPTURE, ['list'], { encoding: 'utf8', windowsHide: true }, (err, out) => {
+      if (err) return reject(new Error('não consegui listar os programas'));
+      resolve(out.split(/\r?\n/).filter(Boolean).map((line) => {
+        const [pid, name, title] = line.split('\t');
+        return { pid: Number(pid), name, title: title || '' };
+      }).filter((a) => a.pid !== process.pid));
+    });
+  }));
+  handle('audio-start', (mode, pid) => new Promise((resolve, reject) => {
+    stopCapture();
+    const everything = mode === 'exclude';
+    const target = everything ? process.pid : Math.floor(Number(pid));
+    if (!(target > 0)) return reject(new Error('programa inválido'));
+    const child = spawn(CAPTURE, [everything ? 'exclude' : 'include', String(target)], { windowsHide: true });
+    capture = child;
+    let started = false;
+    let message = '';
+    let pending = Buffer.alloc(0);
+    child.stderr.on('data', (d) => {
+      message += d;
+      if (!started && message.includes('capturando')) { started = true; resolve(true); }
+    });
+    child.stdout.on('data', (d) => {
+      pending = Buffer.concat([pending, d]);
+      const size = pending.length - (pending.length % 3840); // blocos de 20 ms
+      if (!size || capture !== child || !win) return;
+      win.webContents.send('app-audio', new Uint8Array(pending.subarray(0, size)));
+      pending = pending.subarray(size);
+    });
+    child.on('error', (err) => reject(err));
+    child.on('exit', () => {
+      if (!started) reject(new Error(message.trim() || 'a captura não abriu (precisa do Windows 10 versão 2004 ou mais novo)'));
+      else if (capture === child && win) win.webContents.send('app-audio-end', message.trim());
+      if (capture === child) capture = null;
+    });
+  }));
+  handle('audio-stop', () => stopCapture());
+}
 function createWindow() {
   win = new BrowserWindow({
     width: 1200,
@@ -128,11 +188,11 @@ function createWindow() {
     title: 'Rpg Telepatia',
     icon: path.join(__dirname, 'icon.ico'),
     backgroundColor: '#27222f',
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
 
   const web = win.webContents;
-  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.4`);
+  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.7`);
   web.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(GOOGLE_LOGIN)) startLogin(url);
     else if (url === `${APP_URL}#expandir`) exitMini();
@@ -152,7 +212,8 @@ function createWindow() {
   });
   win.on('minimize', () => { enterMini(); }); // minimizar de novo esconde a janelinha de verdade
   win.on('maximize', () => { if (mini) { mini.maximized = true; exitMini(); } });
-  win.on('closed', () => { win = null; mini = null; });
+  win.on('closed', () => { stopCapture(); win = null; mini = null; });
+  web.on('did-start-navigation', (event) => { if (event.isMainFrame && !event.isSameDocument) stopCapture(); });
   win.loadURL(APP_URL);
 }
 
@@ -174,6 +235,7 @@ if (!app.requestSingleInstanceLock()) {
       if (!fromApp(request.securityOrigin)) { try { callback({}); } catch (_) { /* recusado */ } return; }
       chooseScreen(request, callback).catch(() => { try { callback({}); } catch (_) { /* recusado */ } });
     });
+    registerAudio();
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

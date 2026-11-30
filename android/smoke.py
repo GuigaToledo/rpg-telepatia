@@ -111,6 +111,16 @@ page.wait('tela capturada', "Telepatia.debug.room.state.screen && document.query
 shot('4-compartilhando')
 page.js("Telepatia.debug.room.state.screen && document.querySelector('#controls [data-act=screen]').click();true")
 
+# som de outro programa (participante Música)
+page.js("document.querySelector('#controls [data-act=appaudio]').click();true")
+time.sleep(4)
+if not tap_native('Start now|Start|START NOW|Iniciar'):
+    print('AVISO não achei o botão de iniciar a captura de som')
+page.wait('som transmitido', "Telepatia.debug.room.state.app && !!document.querySelector('.music-member')", 25, False)
+shot('4b-musica-sistema')
+page.js("Telepatia.debug.room.state.app && document.querySelector('#controls [data-act=appaudio]').click();true")
+time.sleep(2)
+
 # chat: mensagem, anexo e salvar na pasta Downloads
 page.js("Telepatia.chatUi.open('geral');document.getElementById('chat-input').value='oi do celular';"
         "document.getElementById('chat-send').click();true")

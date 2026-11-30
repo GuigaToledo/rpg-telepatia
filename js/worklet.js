@@ -339,3 +339,33 @@ class NativeOutput extends AudioWorkletProcessor {
 
 registerProcessor('telepatia-native-in', NativeInput);
 registerProcessor('telepatia-native-out', NativeOutput);
+// Som de outro programa: recebe PCM estéreo intercalado e toca na faixa enviada aos amigos.
+class PcmStereo extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.ring = new Float32Array(48000 * 2); // até 1 s
+    this.read = 0;
+    this.write = 0;
+    this.playing = false;
+    this.port.onmessage = (e) => {
+      const data = e.data;
+      for (let i = 0; i < data.length; i++) this.ring[this.write++ % this.ring.length] = data[i];
+      // Atraso demais acumulado: pula para perto do presente.
+      if (this.write - this.read > sampleRate) this.read = this.write - Math.round(sampleRate * 0.2) * 2;
+    };
+  }
+
+  process(inputs, outputs) {
+    const left = outputs[0][0];
+    const right = outputs[0][1] || left;
+    if (!this.playing && this.write - this.read >= sampleRate * 0.12) this.playing = true;
+    for (let i = 0; this.playing && i < left.length; i++) {
+      if (this.write - this.read < 2) { this.playing = false; break; }
+      left[i] = this.ring[this.read++ % this.ring.length];
+      right[i] = this.ring[this.read++ % this.ring.length];
+    }
+    return true;
+  }
+}
+
+registerProcessor('telepatia-pcm-stereo', PcmStereo);

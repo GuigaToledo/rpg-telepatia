@@ -36,6 +36,11 @@ $w.Write($png); $w.Flush()
 $ico = Join-Path $appDir 'icon.ico'
 [IO.File]::WriteAllBytes($ico, $ms.ToArray())
 
+# Capturador do som de outros programas
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+& $csc /nologo /optimize+ /codepage:65001 /platform:x64 "/out:$appDir\TelepatiaAudio.exe" (Join-Path $root 'AudioCapture.cs')
+if ($LASTEXITCODE -ne 0) { throw 'falha ao compilar o capturador' }
+
 $payload = Join-Path $build 'payload.zip'
 if (Test-Path $payload) { Remove-Item $payload }
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $payload)

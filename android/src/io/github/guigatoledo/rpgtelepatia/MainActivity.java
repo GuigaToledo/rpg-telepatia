@@ -53,6 +53,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private OutputStream saving;
     private Uri savingUri;
+    private boolean wantScreen;
+    private boolean wantSound;
 
     private WebView web;
     private PermissionRequest pending;
@@ -79,7 +81,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.5");
+        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.7");
         web.addJavascriptInterface(new Bridge(), "TelepatiaNative");
 
         web.setWebViewClient(new WebViewClient() {
@@ -153,8 +155,18 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onEnd() {
+            public void onScreenEnd() {
                 runScript("window.__tpScreenEnd&&window.__tpScreenEnd()");
+            }
+
+            @Override
+            public void onSound(String base64) {
+                runScript("window.__tpApp&&window.__tpApp('" + base64 + "')");
+            }
+
+            @Override
+            public void onSoundEnd() {
+                runScript("window.__tpAppEnd&&window.__tpAppEnd()");
             }
         };
         // Avisa a página quando um microfone ou fone é conectado ou retirado.
@@ -183,8 +195,16 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ---------- compartilhar tela ----------
-    private void askScreen() {
+    // ---------- compartilhar tela e som ----------
+    private void capture(boolean screen, boolean sound) {
+        ScreenService service = ScreenService.running;
+        if (service != null && service.canAdd(screen)) {
+            startForegroundService(new Intent(this, ScreenService.class).putExtra("screen", screen).putExtra("audio", sound));
+            return;
+        }
+        // Precisa de uma autorização nova: guarda o que já estava ligado para religar junto.
+        wantScreen = screen || (service != null && service.hasScreen());
+        wantSound = sound || (service != null && service.hasSound());
         MediaProjectionManager manager = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
         Intent ask = Build.VERSION.SDK_INT >= 34
                 ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
@@ -192,9 +212,35 @@ public class MainActivity extends Activity {
         startActivityForResult(ask.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION), ASK_SCREEN);
     }
 
+    private void captureAnswered(int result, Intent data) {
+        if (result == RESULT_OK && data != null && inCall) {
+            final Intent start = new Intent(this, ScreenService.class).putExtra("code", result).putExtra("data", data)
+                    .putExtra("screen", wantScreen).putExtra("audio", wantSound);
+            if (ScreenService.running != null) {
+                // Troca a autorização antiga sem avisar a página de que algo parou.
+                final ScreenService.Listener keep = ScreenService.listener;
+                ScreenService.listener = null;
+                stopService(new Intent(this, ScreenService.class));
+                web.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        ScreenService.listener = keep;
+                        startForegroundService(start);
+                    }
+                }, 600);
+            } else {
+                startForegroundService(start);
+            }
+        } else {
+            ScreenService service = ScreenService.running;
+            if (wantScreen && (service == null || !service.hasScreen())) runScript("window.__tpScreenEnd&&window.__tpScreenEnd()");
+            if (wantSound && (service == null || !service.hasSound())) runScript("window.__tpAppEnd&&window.__tpAppEnd()");
+        }
+    }
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == ASK_SCREEN) captureAnswered(result, data);
         if (request == ASK_FILE && fileCallback != null) {
             List<Uri> chosen = new ArrayList<>();
             if (result == RESULT_OK && data != null) {
@@ -207,12 +253,6 @@ public class MainActivity extends Activity {
             }
             fileCallback.onReceiveValue(chosen.toArray(new Uri[0]));
             fileCallback = null;
-        }
-        if (request != ASK_SCREEN) return;
-        if (result == RESULT_OK && data != null && inCall) {
-            startForegroundService(new Intent(this, ScreenService.class).putExtra("code", result).putExtra("data", data));
-        } else {
-            runScript("window.__tpScreenEnd&&window.__tpScreenEnd()");
         }
     }
 
@@ -485,14 +525,40 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    askScreen();
+                    capture(true, false);
                 }
             });
         }
 
         @JavascriptInterface
         public void stopScreen() {
-            stopService(new Intent(MainActivity.this, ScreenService.class));
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (ScreenService.running != null) ScreenService.running.stopScreen();
+                }
+            });
+        }
+
+        // Som de outros aplicativos (participante "Música").
+        @JavascriptInterface
+        public void startAppAudio() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    capture(false, true);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopAppAudio() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (ScreenService.running != null) ScreenService.running.stopSound();
+                }
+            });
         }
 
         // Salvar um arquivo recebido no chat, em pedaços, na pasta Downloads.

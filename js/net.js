@@ -23,6 +23,7 @@
     { name: 'screenAudio', kind: 'audio' },
     { name: 'relay1', kind: 'audio' }, // voz de outra pessoa, repassada
     { name: 'relay2', kind: 'audio' },
+    { name: 'app', kind: 'audio' },    // som de outro programa (participante "Música")
   ];
   const RELAYS = ['relay1', 'relay2'];
 
@@ -40,6 +41,12 @@
     try {
       transceiver.setCodecPreferences([...caps.codecs.filter(isRed), ...caps.codecs.filter((c) => !isRed(c))]);
     } catch (_) { /* navegador sem essa opção */ }
+  }
+
+  // Som em estéreo quando a faixa tiver dois canais.
+  function withStereo(sdp) {
+    return sdp.replace(/a=fmtp:(\d+) (?=[^\r\n]*minptime)([^\r\n]*)/g, (line) => (
+      line.includes('stereo=1') ? line : `${line};stereo=1;sprop-stereo=1`));
   }
 
   const enc = new TextEncoder();
@@ -76,7 +83,7 @@
       this.clients = [];
       this.ticks = 0;
       SLOTS.forEach((s) => { this[s.name + 'Track'] = null; });
-      this.state = { muted: false, deaf: false, speaking: false, cam: false, screen: false };
+      this.state = { muted: false, deaf: false, speaking: false, cam: false, screen: false, app: false };
       this.closed = false;
     }
 
@@ -292,7 +299,7 @@
     async _offer(peer, pc) {
       if (peer.pc !== pc || pc.signalingState !== 'stable') return;
       const offer = await pc.createOffer();
-      await pc.setLocalDescription({ type: 'offer', sdp: withAudioNack(offer.sdp) });
+      await pc.setLocalDescription({ type: 'offer', sdp: withStereo(withAudioNack(offer.sdp)) });
       this._sendDescription(peer);
     }
 
@@ -337,7 +344,7 @@
           await this._attach(peer, SLOTS[i], transceivers[i]);
         }
         const answer = await pc.createAnswer();
-        await pc.setLocalDescription({ type: 'answer', sdp: withAudioNack(answer.sdp) });
+        await pc.setLocalDescription({ type: 'answer', sdp: withStereo(withAudioNack(answer.sdp)) });
         this._sendDescription(peer);
       } else {
         const pc = peer.pc;
@@ -512,6 +519,11 @@
       this._applyBitrates();
     }
 
+    setAppTrack(track) {
+      this._setTrack('app', track);
+      this._applyBitrates();
+    }
+
     // Quanto mais gente na mesa, menos banda para cada envio de vídeo.
     _applyBitrates() {
       const count = Math.max(1, this.peers.size);
@@ -519,7 +531,7 @@
       const screen = Math.round(2500000 / Math.max(1, Math.sqrt(count)));
       this.peers.forEach((p) => {
         [[p.audioSender, 128000], [p.videoSender, video], [p.screenSender, screen], [p.screenAudioSender, 128000],
-          [p.relay1Sender, 64000], [p.relay2Sender, 64000]].forEach(([sender, max]) => {
+          [p.relay1Sender, 64000], [p.relay2Sender, 64000], [p.appSender, 192000]].forEach(([sender, max]) => {
           if (!sender) return;
           const params = sender.getParameters();
           if (!params.encodings || !params.encodings.length) return;

@@ -32,6 +32,8 @@
   let camBusy = false;
   let screenShare = null;    // { stream, stop }
   let screenBusy = false;
+  let appShare = null;      // som de outro programa que estou transmitindo
+  let appBusy = false;
   let previewStream = null;
   let focusedTile = null;
   let capturingKey = false;
@@ -438,6 +440,96 @@
     }
   }
 
+  // ---------- música: som de outro programa ----------
+  const MUSIC = '~musica';
+  const musicKey = (name) => '♪' + name;
+
+  function stopAppAudio() {
+    if (!appShare) return;
+    const share = appShare;
+    appShare = null;
+    clearInterval(share.watch);
+    share.stop();
+    if (room) {
+      room.setAppTrack(null);
+      room.setState({ app: false });
+    }
+    render();
+  }
+
+  async function toggleAppAudio() {
+    if (!room || appBusy) return;
+    if (appShare) return stopAppAudio();
+    appBusy = true;
+    try {
+      const share = await T.appAudio.start((reason) => {
+        stopAppAudio();
+        toast(reason ? 'A transmissão do som parou: ' + reason : 'A transmissão do som parou.');
+      });
+      if (!share) return;
+      if (!room) return share.stop();
+      appShare = share;
+      share.track.contentHint = 'music';
+      room.setAppTrack(share.track);
+      room.setState({ app: true });
+      toast('Transmitindo o som. Seus amigos veem o participante "Música".');
+      // Alguns programas não deixam o celular capturar o som.
+      let silent = 0;
+      share.watch = setInterval(() => {
+        if (!share.level) return;
+        silent = share.level() > 30 ? 0 : silent + 1;
+        if (silent === 5) {
+          toast(native ? 'Nenhum som captado. Se a música está tocando, esse app não permite captura (comum no Spotify).'
+            : 'Nenhum som captado ainda. Dê play no programa escolhido.');
+        }
+      }, 2000);
+      render();
+    } catch (err) {
+      if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') toast('Não consegui transmitir o som: ' + (err.message || err.name));
+    } finally {
+      appBusy = false;
+    }
+  }
+
+  // A "Música" aparece como um participante, com volume separado em cada aparelho.
+  function paintMusic(key, owner, mine) {
+    let row = rows.get(key);
+    if (!row) {
+      row = el('li', 'music-member');
+      const top = el('div', 'member-row');
+      const avatar = el('div', 'avatar', '🎵');
+      top.append(avatar, el('span', 'member-name'));
+      row.appendChild(top);
+      if (mine) {
+        const stop = el('button', 'link replay', '■ parar de transmitir');
+        stop.type = 'button';
+        stop.addEventListener('click', stopAppAudio);
+        row.appendChild(stop);
+      } else {
+        const label = el('div', 'member-volume');
+        const range = el('input');
+        range.type = 'range';
+        range.min = 0;
+        range.max = 100;
+        range.setAttribute('aria-label', 'Volume da música');
+        range.value = volumeOf(musicKey(owner));
+        range.addEventListener('input', () => {
+          cfg.volumes[musicKey(range.dataset.owner)] = Number(range.value);
+          save();
+          if (room) room.peers.forEach(applyVolume);
+          range.nextSibling.textContent = range.value + '%';
+        });
+        label.append(range, el('span', null, range.value + '%'));
+        row.appendChild(label);
+      }
+      rows.set(key, row);
+      $('members').appendChild(row);
+    }
+    const range = row.querySelector('input[type=range]');
+    if (range) range.dataset.owner = owner;
+    row.querySelector('.member-name').textContent = mine ? 'Música (você)' : `Música (${owner})`;
+  }
+
   // ---------- mesa ----------
   function iceServers() {
     const t = cfg.turn;
@@ -498,6 +590,7 @@
 
   function leave() {
     stopScreen();
+    stopAppAudio();
     T.chatUi.stop();
     T.music.reset();
     T.recovery.reset();
@@ -537,25 +630,22 @@
     }
   }
 
-  function volumeFor(peer) {
-    const v = cfg.volumes[peer.name];
-    return v == null ? 100 : v;
-  }
+  const volumeOf = (key) => (cfg.volumes[key] == null ? 100 : cfg.volumes[key]);
+  const volumeFor = (peer) => volumeOf(peer.name);
 
-  const SCREEN = '~tela'; // sufixo do quadro e do som da tela compartilhada
+  const SCREEN = '~tela';
 
   function applyVolume(peer) {
-    const volume = Math.max(0, Math.min(1, (cfg.outVol / 100) * (volumeFor(peer) / 100)));
-    [peer.id, peer.id + SCREEN].forEach((key) => {
+    [[peer.id, peer.name], [peer.id + SCREEN, peer.name], [peer.id + MUSIC, musicKey(peer.name)]].forEach(([key, who]) => {
       const audio = audios.get(key);
       if (!audio) return;
+      const volume = Math.max(0, Math.min(1, (cfg.outVol / 100) * (volumeOf(who) / 100)));
       audio.volume = volume;
       // Quando o aplicativo Android toca o som, o elemento fica mudo (só mantém a voz chegando).
       audio.muted = deaf || !!mic.native;
       if (mic.native) mic.voice(key, audio.srcObject.getAudioTracks()[0], deaf ? 0 : volume);
     });
   }
-
   // Cria o tocador de uma voz, ou troca a faixa quando a ligação é refeita.
   function playTrack(key, track) {
     if (!track) return;
@@ -577,6 +667,7 @@
   function syncAudio(peer) {
     playTrack(peer.id, room.voiceOf(peer).track);
     if (peer.state.screen) playTrack(peer.id + SCREEN, peer.screenAudio);
+    if (peer.state.app && peer.connection === 'connected') playTrack(peer.id + MUSIC, peer.app);
     applyVolume(peer);
   }
   function paintScreen(id, name, track, mine) {
@@ -710,6 +801,11 @@
       b.setAttribute('aria-pressed', !!camStream);
       b.querySelector('use').setAttribute('href', camStream ? '#i-cam' : '#i-cam-off');
     });
+    all('[data-act=appaudio]').forEach((b) => {
+      b.hidden = !T.appAudio.supported();
+      b.classList.toggle('on', !!appShare);
+      b.setAttribute('aria-pressed', !!appShare);
+    });
     all('[data-act=screen]').forEach((b) => {
       b.hidden = !canShare();
       b.classList.toggle('on', !!screenShare);
@@ -732,8 +828,16 @@
       ids.add('me' + SCREEN);
       paintScreen('me' + SCREEN, name, screenShare.stream.getVideoTracks()[0], true);
     }
+    if (appShare) {
+      ids.add('me' + MUSIC);
+      paintMusic('me' + MUSIC, name, true);
+    }
     room.peers.forEach((peer) => {
       ids.add(peer.id);
+      if (peer.state.app) {
+        ids.add(peer.id + MUSIC);
+        paintMusic(peer.id + MUSIC, peer.name, false);
+      }
       if (peer.state.screen && peer.screen) {
         ids.add(peer.id + SCREEN);
         paintScreen(peer.id + SCREEN, peer.name, peer.screen, false);
@@ -984,7 +1088,7 @@
 
   // ---------- início ----------
   function bind() {
-    const actions = { mute: setMute, deaf: setDeaf, cam: toggleCamera, screen: toggleScreen, settings: openSettings, leave };
+    const actions = { mute: setMute, deaf: setDeaf, cam: toggleCamera, screen: toggleScreen, appaudio: toggleAppAudio, settings: openSettings, leave };
     all('[data-act]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.act]()));
 
     $('join-form').addEventListener('submit', (e) => {
