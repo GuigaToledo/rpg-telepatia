@@ -215,6 +215,15 @@
       this.monitor = null;
     }
 
+    // Som do microfone para gravar mensagens (sem o mudo nem o "aperte para falar").
+    recordingStream() {
+      const dest = this.ctx.createMediaStreamDestination();
+      const from = this.native ? this.native.feed : this.source;
+      if (!from) throw new Error('microfone fechado');
+      from.connect(dest);
+      return { stream: dest.stream, stop: () => { try { from.disconnect(dest); } catch (_) { /* já trocado */ } } };
+    }
+
     close() {
       this.stopMonitor();
       this._release();

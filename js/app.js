@@ -448,6 +448,7 @@
       cfg.rooms = [code, ...cfg.rooms.filter((r) => r !== code)].slice(0, 8);
       save();
 
+      const chat = T.chatUi.start(code);
       room = new T.Room(code, {
         name,
         iceServers: iceServers(),
@@ -455,6 +456,8 @@
         events: {
           onPeers: render,
           onState: render,
+          onChannels: (peer) => chat.attach(peer.id, peer.chat, peer.files),
+          onGone: (id) => chat.detach(id),
           onStatus: (text, ok) => {
             $('status-text').textContent = text;
             $('status').classList.toggle('ok', ok);
@@ -477,6 +480,7 @@
 
   function leave() {
     stopScreen();
+    T.chatUi.stop();
     if (room) room.leave();
     room = null;
     stopStream(camStream);
@@ -499,7 +503,7 @@
   function showCall(inCall) {
     $('app').classList.toggle('in-call', inCall);
     $('lobby').hidden = inCall;
-    $('call').hidden = !inCall;
+    $('call').hidden = !inCall || !!T.chatUi.channel;
     $('status').hidden = !inCall;
     $('copy-link').hidden = !inCall;
     $('side-empty').hidden = inCall;
@@ -988,6 +992,21 @@
     bindSettings();
   }
 
+  T.chatUi.init({
+    toast,
+    paintAvatar,
+    outputId: () => outId(),
+    identity: () => ({ name: cfg.name || 'Aventureiro', photo: myPhoto() }),
+    // Durante a gravação o microfone da chamada fica mudo, para os amigos não ouvirem o recado ao vivo.
+    recordingStream: async () => {
+      if (!mic.raw) await openMic();
+      const source = mic.recordingStream();
+      const was = muted;
+      muted = true;
+      afterVoiceToggle();
+      return { stream: source.stream, stop: () => { source.stop(); muted = was; afterVoiceToggle(); } };
+    },
+  });
   bind();
   document.body.classList.toggle('desktop', /Electron\//.test(navigator.userAgent));
   $('in-name').value = cfg.name;
@@ -1007,6 +1026,7 @@
 
   // Botão voltar do Android: fecha as configurações, se abertas.
   T.back = () => {
+    if ($('settings').hidden && T.chatUi.channel) { T.chatUi.open(null); return true; }
     if ($('settings').hidden) return false;
     closeSettings();
     return true;
@@ -1015,6 +1035,7 @@
   // Janela pequena (picture-in-picture no Android, janelinha flutuante no Windows): só os vídeos.
   T.inCall = () => !!room;
   T.setMini = (on) => {
+    if (on) T.chatUi.open(null);
     document.body.classList.toggle('mini', !!on);
     render();
   };

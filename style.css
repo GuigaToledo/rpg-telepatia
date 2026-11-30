@@ -132,6 +132,8 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
   #sidebar { grid-row: 2; max-height: 34vh; }
   #sidebar > header { height: 42px; }
   #app:not(.in-call) #channel { display: none; }
+  #chat-input { font-size: 16px; }
+  #composer { padding: 8px 6px; gap: 4px; }
   #grid { grid-template-columns: repeat(var(--cols-narrow, 1), minmax(0, 1fr)); }
   #controls { gap: 6px; padding: 8px 4px; }
   .ctl { width: 46px; height: 46px; }
@@ -143,9 +145,50 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
   input:not([type=range]):not([type=checkbox]):not([type=radio]), select { font-size: 16px; }
 }
 .hint { background: var(--card); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.channel-btn { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; border-radius: 6px; padding: 6px 8px; color: var(--muted); font-weight: 600; text-align: left; }
+.channel-btn span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-btn:hover, .channel-btn.active { background: #ffffff12; color: var(--text); }
+#channel-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.channel-name { display: flex; align-items: center; justify-content: space-between; }
+#new-channel { display: flex; gap: 6px; margin-bottom: 6px; }
+#new-channel input { padding: 6px 8px; font-size: 14px; }
+.btn.small { padding: 5px 10px; font-size: 13px; }
+.badge { background: var(--danger); color: #fff; border-radius: 10px; padding: 0 6px; font-size: 11px; line-height: 17px; }
+.ctl { position: relative; }
+.ctl .badge { position: absolute; top: -2px; right: -2px; }
+#chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#chat > header { display: flex; align-items: center; gap: 12px; padding: 0 12px; height: 52px; flex: none; border-bottom: 1px solid #0006; }
+#chat-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#chat-empty { text-align: center; padding: 0 16px; }
+#chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px; }
+.msg { display: flex; gap: 10px; padding: 6px 0; }
+.msg .avatar { width: 36px; height: 36px; }
+.msg-body { flex: 1; min-width: 0; }
+.msg-head { display: flex; align-items: baseline; gap: 8px; }
+.msg-head time { color: var(--muted); font-size: 11px; }
+.msg-del { font-size: 11px; opacity: 0; }
+.msg:hover .msg-del, .msg-del:focus { opacity: 1; }
+@media (hover: none) { .msg-del { opacity: .6; } }
+.msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-text a { color: #7fc4ff; }
+.msg.notice { color: var(--muted); font-size: 13px; white-space: pre-wrap; border-left: 3px solid var(--accent); padding-left: 10px; margin: 4px 0; }
+.attachment { margin-top: 4px; max-width: 460px; }
+.attachment img { max-width: 100%; max-height: 300px; border-radius: 8px; cursor: zoom-in; display: block; }
+.attachment.zoom { max-width: 100%; }
+.attachment.zoom img { max-height: none; cursor: zoom-out; }
+.attachment video { width: 100%; max-height: 320px; border-radius: 8px; background: #000; }
+.attachment audio { width: 100%; }
+.file-line { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 8px; padding: 6px 10px; margin-top: 4px; }
+.file-name { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#composer, #record-bar { display: flex; align-items: flex-end; gap: 6px; padding: 10px 12px; flex: none; }
+#record-bar { align-items: center; justify-content: center; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: blink 1s infinite alternate; }
+@keyframes blink { to { opacity: .2; } }
+#chat-input { flex: 1; min-width: 0; resize: none; background: var(--input); border: 1px solid #ffffff1f; border-radius: 8px; padding: 9px 10px; font: inherit; color: inherit; height: 42px; }
+#composer .icon-btn { height: 42px; width: 38px; }
 #mini-bar { display: none; }
 body.mini #app { display: flex; }
-body.mini #rail, body.mini #sidebar, body.mini #controls, body.mini #alone, body.mini #settings, body.mini #toast { display: none !important; }
+body.mini #chat, body.mini #rail, body.mini #sidebar, body.mini #controls, body.mini #alone, body.mini #settings, body.mini #toast { display: none !important; }
 body.mini #main { flex: 1; padding: 0; }
 body.mini #grid, body.mini #grid.focused { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); gap: 2px; padding: 2px; }
 body.mini #grid.has-others .tile.me, body.mini #grid.focused .tile:not(.big) { display: none; }

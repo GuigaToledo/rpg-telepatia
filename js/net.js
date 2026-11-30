@@ -154,6 +154,10 @@
           this.events.onState(peer);
         } catch (_) { /* mensagem inválida */ }
       };
+      // Canais do chat: mensagens e arquivos.
+      peer.chat = pc.createDataChannel('chat', { negotiated: true, id: 1 });
+      peer.files = pc.createDataChannel('arquivos', { negotiated: true, id: 2 });
+      if (this.events.onChannels) this.events.onChannels(peer);
       pc.onicecandidate = (e) => e.candidate && this._send({ t: 'ice', to: id, candidate: e.candidate });
       pc.ontrack = (e) => {
         const slot = SLOTS[pc.getTransceivers().indexOf(e.transceiver)];
@@ -242,6 +246,7 @@
       if (!peer) return;
       this.peers.delete(id);
       peer.pc.close();
+      if (this.events.onGone) this.events.onGone(id);
       this._applyBitrates();
       this.events.onPeers();
     }

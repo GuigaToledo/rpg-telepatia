@@ -3,6 +3,8 @@ package io.github.guigatoledo.rpgtelepatia;
 import android.Manifest;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
+import android.content.ClipData;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -16,10 +18,14 @@ import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.util.Rational;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -31,6 +37,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +49,10 @@ public class MainActivity extends Activity {
     private static final String HOST = "guigatoledo.github.io";
     private static final int ASK_MEDIA = 1;
     private static final int ASK_SCREEN = 3;
+    private static final int ASK_FILE = 4;
+    private ValueCallback<Uri[]> fileCallback;
+    private OutputStream saving;
+    private Uri savingUri;
 
     private WebView web;
     private PermissionRequest pending;
@@ -62,12 +75,13 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.4");
+        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.5");
         web.addJavascriptInterface(new Bridge(), "TelepatiaNative");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (!request.isForMainFrame()) return false; // players incorporados na página
                 Uri url = request.getUrl();
                 if (isApp(url)) return false;
                 openExternal(url);
@@ -86,7 +100,25 @@ public class MainActivity extends Activity {
             }
         });
 
+        web.getSettings().setSupportMultipleWindows(false);
         web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+                try {
+                    startActivityForResult(pick, ASK_FILE);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(new Runnable() {
@@ -159,6 +191,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == ASK_FILE && fileCallback != null) {
+            List<Uri> chosen = new ArrayList<>();
+            if (result == RESULT_OK && data != null) {
+                ClipData clip = data.getClipData();
+                if (clip != null) {
+                    for (int i = 0; i < clip.getItemCount(); i++) chosen.add(clip.getItemAt(i).getUri());
+                } else if (data.getData() != null) {
+                    chosen.add(data.getData());
+                }
+            }
+            fileCallback.onReceiveValue(chosen.toArray(new Uri[0]));
+            fileCallback = null;
+        }
         if (request != ASK_SCREEN) return;
         if (result == RESULT_OK && data != null && inCall) {
             startForegroundService(new Intent(this, ScreenService.class).putExtra("code", result).putExtra("data", data));
@@ -444,6 +489,53 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void stopScreen() {
             stopService(new Intent(MainActivity.this, ScreenService.class));
+        }
+
+        // Salvar um arquivo recebido no chat, em pedaços, na pasta Downloads.
+        @JavascriptInterface
+        public boolean saveBegin(String name, String mime) {
+            try {
+                String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, safe);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    savingUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    saving = getContentResolver().openOutputStream(savingUri);
+                } else {
+                    saving = new FileOutputStream(new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safe));
+                }
+                return saving != null;
+            } catch (Exception e) {
+                saving = null;
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void saveChunk(String base64) {
+            if (saving == null) return;
+            try {
+                saving.write(Base64.decode(base64, Base64.DEFAULT));
+            } catch (Exception e) {
+                saving = null;
+                if (savingUri != null) getContentResolver().delete(savingUri, null, null);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean saveEnd() {
+            if (saving == null) return false;
+            try {
+                saving.close();
+                return true;
+            } catch (Exception e) {
+                return false;
+            } finally {
+                saving = null;
+                savingUri = null;
+            }
         }
 
         @JavascriptInterface

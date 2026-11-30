@@ -136,6 +136,7 @@ function createWindow() {
   web.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(GOOGLE_LOGIN)) startLogin(url);
     else if (url === `${APP_URL}#expandir`) exitMini();
+    else if (/^https?:\/\//.test(url)) shell.openExternal(url); // links do chat
     return { action: 'deny' };
   });
   web.on('will-navigate', (event, url) => {
