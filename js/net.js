@@ -437,24 +437,26 @@
       if (this.ticks % 2 === 0) this._relay();
     }
 
-    // Ligado, mas sem som chegando ou sem os canais de dados: recomeça a ligação.
+    // "Ligado" mas morto (nada chega e os canais de dados não funcionam): recomeça a ligação.
+    // Falta de áudio ou de vídeo sozinha não conta: um microfone parado não pode derrubar o vídeo.
     async _checkFlow(peer) {
       const pc = peer.pc;
-      if (!pc || !peer.audio) return;
-      let packets = 0;
+      if (!pc) return;
+      let bytes = 0;
       try {
-        (await pc.getStats(peer.audio)).forEach((s) => { if (s.type === 'inbound-rtp') packets = s.packetsReceived || 0; });
+        (await pc.getStats()).forEach((s) => { if (s.type === 'transport') bytes += s.bytesReceived || 0; });
       } catch (_) { return; }
       if (peer.pc !== pc) return;
       const now = Date.now();
-      const healthy = packets > (peer.flow ? peer.flow.packets : -1) && peer.chat && peer.chat.readyState === 'open';
-      if (!peer.flow || healthy) {
-        peer.flow = { packets, at: now };
-      } else if (now - peer.flow.at > 20000 && now - peer.linkAt > 20000) {
-        this.reconnect(peer.id);
+      const receiving = bytes > (peer.flow ? peer.flow.bytes : -1);
+      const channels = peer.chat && peer.chat.readyState === 'open';
+      if (!peer.flow || (receiving && channels)) {
+        peer.flow = { bytes, at: now };
+      } else {
+        peer.flow.bytes = bytes;
+        if (now - peer.flow.at > 20000 && now - peer.linkAt > 20000) this.reconnect(peer.id);
       }
     }
-
     // Recomeça a ligação com alguém (botão "reconectar" e vigia).
     reconnect(id) {
       const peer = this.peers.get(id);
