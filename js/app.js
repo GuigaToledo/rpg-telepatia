@@ -9,7 +9,7 @@
     name: '', room: '', rooms: [],
     mic: null, out: null, cam: null,
     inGain: 100, outVol: 100, channel: 'mix',
-    mode: 'voice', threshold: -50, pttKey: 'Space', androidOut: '',
+    mode: 'voice', threshold: -50, pttKey: 'Space', androidOut: '', androidMic: '',
     echo: true, noise: true, agc: true,
     quality: '720', mirror: true,
     turn: { url: '', user: '', pass: '' },
@@ -138,27 +138,61 @@
       : (devices.speakers.length ? '' : 'Neste aparelho a saída segue o que o sistema estiver usando.');
   }
 
-  // No app Android quem troca o aparelho de som é o sistema, a pedido do aplicativo.
+  // ---------- aparelhos no app Android ----------
+  // Versões novas do app listam microfones e saídas separadamente.
+  const separate = !!(native && native.startAudio);
+
   function nativeDevices() {
-    try { return JSON.parse(native.audioDevices()); } catch (_) { return []; }
+    try {
+      if (separate) return JSON.parse(native.deviceList());
+      return { inputs: [], outputs: JSON.parse(native.audioDevices()) };
+    } catch (_) {
+      return { inputs: [], outputs: [] };
+    }
+  }
+
+  function fillNativeSelect(select, list, saved) {
+    select.replaceChildren(new Option('Automático', ''));
+    list.forEach((d) => select.add(new Option(d.name, d.name)));
+    if (saved && !list.some((d) => d.name === saved)) select.add(new Option(`${saved} (desconectado)`, saved));
+    select.value = saved;
+    select.disabled = false;
   }
 
   function fillNativeOutputs() {
     const list = nativeDevices();
-    const select = $('sel-out');
-    select.replaceChildren(new Option('Automático', ''));
-    list.forEach((d) => select.add(new Option(d.name, d.name)));
-    select.value = list.some((d) => d.name === cfg.androidOut) ? cfg.androidOut : '';
-    select.disabled = false;
-    $('out-note').textContent = 'Fones USB (OTG) e Bluetooth levam junto o microfone deles.';
+    fillNativeSelect($('sel-out'), list.outputs, cfg.androidOut);
+    if (separate) fillNativeSelect($('sel-mic'), list.inputs, cfg.androidMic);
+    showRoute();
   }
 
-  function applyNativeOutput() {
+  // Mostra o que o Android está usando de verdade.
+  function showRoute() {
     if (!native) return;
-    const found = nativeDevices().find((d) => d.name === cfg.androidOut);
+    let text = separate
+      ? 'Você pode escolher microfone e saída separados, por exemplo microfone OTG com viva-voz.'
+      : 'Atualize o aplicativo para escolher microfone e saída separadamente.';
+    if (mic.native) {
+      const route = JSON.parse(native.audioRoute());
+      text = `Em uso agora: ${route.input || '…'} → ${route.output || '…'}. Com viva-voz, se houver eco, baixe o volume ou afaste o microfone.`;
+    }
+    $('out-note').textContent = text;
+  }
+
+  // null = caminho comum do navegador; senão o aplicativo grava e toca o som.
+  function nativeChoice() {
+    if (!separate || (!cfg.androidMic && !cfg.androidOut)) return null;
+    const list = nativeDevices();
+    const id = (items, name) => { const d = items.find((x) => x.name === name); return d ? d.id : -1; };
+    return { input: id(list.inputs, cfg.androidMic), output: id(list.outputs, cfg.androidOut) };
+  }
+
+  // Apps antigos: só dá para trocar o par pelo modo de chamada.
+  function applyNativeOutput() {
+    if (!native || separate) return;
+    const found = nativeDevices().outputs.find((d) => d.name === cfg.androidOut);
     if (found) native.setAudioDevice(found.id);
   }
-
   const micId = () => T.resolveDevice(devices.mics, cfg.mic);
   const outId = () => T.resolveDevice(devices.speakers, cfg.out);
   const camId = () => T.resolveDevice(devices.cameras, cfg.cam);
@@ -167,12 +201,20 @@
 
   async function openMic() {
     await refreshDevices();
-    const wanted = micId();
-    await mic.open({ deviceId: wanted, echo: cfg.echo, noise: cfg.noise, agc: cfg.agc });
-    openedMic = wanted;
+    const chosen = nativeChoice();
+    if (chosen && mic.native === undefined) mic.native = null;
+    const wanted = chosen ? `android:${chosen.input}:${chosen.output}` : micId();
+    if (chosen) {
+      // Garante a permissão de microfone antes de o aplicativo gravar.
+      if (!mic.permitted) stopStream(await navigator.mediaDevices.getUserMedia({ audio: true }));
+      mic.permitted = true;
+    }
+    await mic.open({ deviceId: chosen ? '' : wanted, native: chosen, echo: cfg.echo, noise: cfg.noise, agc: cfg.agc });    openedMic = wanted;
+    if (room) render(); // refaz o caminho das vozes
+    setTimeout(showRoute, 800);
     await refreshDevices(); // agora o navegador mostra os nomes
     setTimeout(applyNativeOutput, 700);
-    $('channel-note').textContent = mic.channels > 1
+    $('channel-note').textContent = chosen ? 'Neste modo a entrada é de 1 canal.' : mic.channels > 1
       ? 'Entrada com 2 canais detectada.'
       : 'A entrada atual está em 1 canal. Para separar os canais, desligue o tratamento de voz.';
   }
@@ -339,7 +381,7 @@
     stopStream(camStream);
     camStream = null;
     if ($('settings').hidden) mic.close();
-    audios.forEach((a) => { a.srcObject = null; });
+    audios.forEach((a, id) => { a.srcObject = null; mic.dropVoice(id); });
     audios.clear();
     tiles.clear();
     rows.clear();
@@ -377,8 +419,11 @@
   function applyVolume(peer) {
     const audio = audios.get(peer.id);
     if (!audio) return;
-    audio.volume = Math.max(0, Math.min(1, (cfg.outVol / 100) * (volumeFor(peer) / 100)));
-    audio.muted = deaf;
+    const volume = Math.max(0, Math.min(1, (cfg.outVol / 100) * (volumeFor(peer) / 100)));
+    audio.volume = volume;
+    // Quando o aplicativo Android toca o som, o elemento fica mudo (só mantém a voz chegando).
+    audio.muted = deaf || !!mic.native;
+    if (mic.native && peer.audio) mic.voice(peer.id, peer.audio, deaf ? 0 : volume);
   }
 
   function syncAudio(peer) {
@@ -521,7 +566,7 @@
       if (!ids.has(id)) { node.remove(); map.delete(id); }
     }));
     audios.forEach((audio, id) => {
-      if (!ids.has(id)) { audio.srcObject = null; audios.delete(id); }
+      if (!ids.has(id)) { audio.srcObject = null; audios.delete(id); mic.dropVoice(id); }
     });
     if (focusedTile && !ids.has(focusedTile)) focusedTile = null;
     const n = tiles.size;
@@ -675,11 +720,15 @@
     };
     const on = (id, event, fn) => $(id).addEventListener(event, (e) => { fn(e.target); save(); syncForm(); });
 
-    on('sel-mic', 'change', (t) => { cfg.mic = choose(devices.mics, t.value); reopenMic(); });
+    on('sel-mic', 'change', (t) => {
+      if (separate) cfg.androidMic = t.value;
+      else cfg.mic = choose(devices.mics, t.value);
+      reopenMic();
+    });
     on('sel-out', 'change', (t) => {
       if (native) {
         cfg.androidOut = t.value;
-        return applyNativeOutput();
+        return separate ? reopenMic() : applyNativeOutput();
       }
       cfg.out = choose(devices.speakers, t.value);
       audios.forEach((a) => T.setSink(a, outId()));
@@ -702,7 +751,7 @@
     on('chk-mirror', 'change', (t) => { cfg.mirror = t.checked; render(); });
     ['url', 'user', 'pass'].forEach((key) => on('turn-' + key, 'change', (t) => { cfg.turn[key] = t.value; }));
 
-    $('test-out').addEventListener('click', () => T.playTestSound(outId(), cfg.outVol / 100)
+    $('test-out').addEventListener('click', () => T.playTestSound(outId(), cfg.outVol / 100, mic)
       .catch((err) => { $('settings-error').textContent = 'Não consegui tocar o som: ' + err.message; }));
     $('test-mic').addEventListener('click', async () => {
       if (mic.monitor) return stopMicTest();
@@ -832,6 +881,15 @@
     render();
   };
   $('mini-expand').addEventListener('click', () => window.open(location.origin + location.pathname + '#expandir'));
+
+  // Android: microfone ou fone conectado ou retirado.
+  T.audioChanged = () => {
+    refreshDevices().then(() => {
+      const chosen = nativeChoice();
+      const wanted = chosen ? `android:${chosen.input}:${chosen.output}` : micId();
+      if ((room || !$('settings').hidden) && wanted !== openedMic) openMic().catch((err) => toast(explain(err, 'o microfone')));
+    });
+  };
 
   // Usado pelos testes automáticos.
   T.debug = { get room() { return room; }, mic, get cfg() { return cfg; } };

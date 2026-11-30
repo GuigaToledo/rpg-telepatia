@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -42,6 +43,8 @@ public class MainActivity extends Activity {
     private boolean inCall;
     private boolean pageReady;
     private String loginToken;
+    private NativeAudio audio;
+    private AudioDeviceCallback deviceCallback;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -56,7 +59,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.2");
+        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.3");
         web.addJavascriptInterface(new Bridge(), "TelepatiaNative");
 
         web.setWebViewClient(new WebViewClient() {
@@ -93,8 +96,36 @@ public class MainActivity extends Activity {
         });
 
         setContentView(web);
+        audio = new NativeAudio(this, new NativeAudio.Sink() {
+            @Override
+            public void onMicChunk(final String base64) {
+                web.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        web.evaluateJavascript("window.__tpMic&&window.__tpMic('" + base64 + "')", null);
+                    }
+                });
+            }
+        });
+        // Avisa a página quando um microfone ou fone é conectado ou retirado.
+        deviceCallback = new AudioDeviceCallback() {
+            @Override
+            public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+                devicesChanged();
+            }
+
+            @Override
+            public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
+                devicesChanged();
+            }
+        };
+        ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).registerAudioDeviceCallback(deviceCallback, null);
         readLogin(getIntent());
         web.loadUrl(APP_URL);
+    }
+
+    private void devicesChanged() {
+        if (pageReady) web.evaluateJavascript("window.Telepatia&&window.Telepatia.audioChanged&&window.Telepatia.audioChanged()", null);
     }
 
     private boolean isApp(Uri url) {
@@ -234,6 +265,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).unregisterAudioDeviceCallback(deviceCallback);
+        audio.stop();
         setCall(false);
         web.destroy();
         super.onDestroy();
@@ -323,6 +356,33 @@ public class MainActivity extends Activity {
             }
             am.setSpeakerphoneOn(id == -2);
             return true;
+        }
+
+        // Microfone e saída escolhidos separadamente (ver NativeAudio).
+        @JavascriptInterface
+        public String deviceList() {
+            return audio.devices();
+        }
+
+        @JavascriptInterface
+        public boolean startAudio(int input, int output, int rate, boolean echo, boolean noise, boolean gain) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
+            return audio.start(input, output, rate, echo, noise, gain);
+        }
+
+        @JavascriptInterface
+        public void playAudio(String base64) {
+            audio.play(base64);
+        }
+
+        @JavascriptInterface
+        public String audioRoute() {
+            return audio.routed();
+        }
+
+        @JavascriptInterface
+        public void stopAudio() {
+            audio.stop();
         }
 
         @JavascriptInterface

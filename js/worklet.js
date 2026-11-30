@@ -72,3 +72,63 @@ class MicProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('telepatia-mic', MicProcessor);
+
+// App Android: som do microfone gravado pelo próprio aplicativo, recebido em blocos de 20 ms.
+class NativeInput extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.chunks = [];
+    this.offset = 0;
+    this.queued = 0;
+    this.playing = false;
+    this.port.onmessage = (e) => {
+      this.chunks.push(e.data);
+      this.queued += e.data.length;
+      // Limita o atraso: descarta o mais antigo se acumular demais.
+      while (this.queued > sampleRate * 0.2 && this.chunks.length > 1) {
+        this.queued -= this.chunks.shift().length - this.offset;
+        this.offset = 0;
+      }
+    };
+  }
+
+  process(inputs, outputs) {
+    const out = outputs[0][0];
+    if (!this.playing && this.queued >= sampleRate * 0.04) this.playing = true;
+    for (let i = 0; this.playing && i < out.length; i++) {
+      const chunk = this.chunks[0];
+      if (!chunk) { this.playing = false; break; }
+      out[i] = chunk[this.offset++];
+      this.queued--;
+      if (this.offset >= chunk.length) { this.chunks.shift(); this.offset = 0; }
+    }
+    return true;
+  }
+}
+
+// App Android: junta a mistura das vozes em blocos de 20 ms para o aplicativo tocar.
+class NativeOutput extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.size = Math.round(sampleRate / 50);
+    this.buffer = new Int16Array(this.size);
+    this.length = 0;
+  }
+
+  process(inputs) {
+    const input = inputs[0] && inputs[0][0];
+    for (let i = 0; i < 128; i++) {
+      const s = input ? Math.max(-1, Math.min(1, input[i])) : 0;
+      this.buffer[this.length++] = s * 32767;
+      if (this.length === this.size) {
+        this.port.postMessage(this.buffer, [this.buffer.buffer]);
+        this.buffer = new Int16Array(this.size);
+        this.length = 0;
+      }
+    }
+    return true;
+  }
+}
+
+registerProcessor('telepatia-native-in', NativeInput);
+registerProcessor('telepatia-native-out', NativeOutput);

@@ -94,9 +94,62 @@
       return this.queue;
     }
 
-    async _open({ deviceId, echo, noise, agc }) {
+    // App Android com aparelhos escolhidos separadamente: o aplicativo grava e toca o som.
+    async _openNative({ input, output, echo, noise, agc }) {
+      const native = window.TelepatiaNative;
+      this._release();
+      const feed = new AudioWorkletNode(this.ctx, 'telepatia-native-in', { numberOfInputs: 0, outputChannelCount: [1] });
+      const bus = this.ctx.createGain(); // tudo o que deve tocar: vozes, retorno e som de teste
+      bus.channelCount = 1;
+      bus.channelCountMode = 'explicit';
+      const collect = new AudioWorkletNode(this.ctx, 'telepatia-native-out', { numberOfInputs: 1, numberOfOutputs: 1 });
+      const silent = this.ctx.createGain(); // mantém o processamento ativo sem tocar pelo WebView
+      silent.gain.value = 0;
+      feed.connect(this.node);
+      bus.connect(collect).connect(silent).connect(this.ctx.destination);
+      collect.port.onmessage = (e) => native.playAudio(toBase64(new Uint8Array(e.data.buffer)));
+      window.__tpMic = (base64) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const pcm = new Int16Array(bytes.buffer);
+        const samples = Float32Array.from(pcm, (v) => v / 32768);
+        feed.port.postMessage(samples, [samples.buffer]);
+      };
+      this.native = { feed, bus, collect, silent, voices: new Map() };
+      if (!native.startAudio(input, output, this.ctx.sampleRate, echo, noise, agc)) {
+        this._release();
+        throw new Error('o Android não liberou o aparelho escolhido');
+      }
+      this.raw = { getTracks: () => [] };
+      this.channels = 1;
+      this.unlock();
+    }
+
+    // Voz de um amigo tocada pelo aplicativo (só no modo acima).
+    voice(id, track, volume) {
+      if (!this.native) return;
+      let v = this.native.voices.get(id);
+      if (!v) {
+        const source = this.ctx.createMediaStreamSource(new MediaStream([track]));
+        const gain = this.ctx.createGain();
+        source.connect(gain).connect(this.native.bus);
+        v = { source, gain };
+        this.native.voices.set(id, v);
+      }
+      v.gain.gain.value = volume;
+    }
+
+    dropVoice(id) {
+      const v = this.native && this.native.voices.get(id);
+      if (!v) return;
+      v.source.disconnect();
+      v.gain.disconnect();
+      this.native.voices.delete(id);
+    }
+
+    async _open(options) {
+      const { deviceId, echo, noise, agc } = options;
       await this.init();
-      const audio = {
+      if (options.native) return this._openNative({ ...options.native, echo, noise, agc });      const audio = {
         echoCancellation: echo,
         noiseSuppression: noise,
         autoGainControl: agc,
@@ -124,6 +177,15 @@
     }
 
     _release() {
+      if (this.native) {
+        window.__tpMic = null;
+        window.TelepatiaNative.stopAudio();
+        const { feed, bus, collect, silent, voices } = this.native;
+        collect.port.onmessage = null;
+        voices.forEach((v) => v.source.disconnect());
+        [feed, bus, collect, silent].forEach((n) => n.disconnect());
+        this.native = null;
+      }
       if (this.source) this.source.disconnect();
       if (this.raw) this.raw.getTracks().forEach((t) => { t.onended = null; t.stop(); });
       this.source = null;
@@ -133,6 +195,12 @@
     async startMonitor(outputId) {
       await this.init();
       this.stopMonitor();
+      if (this.native) {
+        const source = this.ctx.createMediaStreamSource(this.monitorStream);
+        source.connect(this.native.bus);
+        this.monitor = { pause: () => source.disconnect() };
+        return;
+      }
       const el = new Audio();
       el.srcObject = this.monitorStream;
       this.monitor = el;
@@ -166,10 +234,17 @@
     }
   }
 
+  const toBase64 = (bytes) => btoa(String.fromCharCode.apply(null, bytes));
+
   // Toca três notas na saída escolhida.
-  async function playTestSound(outputId, volume) {
-    const ctx = new AudioContext();
-    const dest = ctx.createMediaStreamDestination();
+  async function playTestSound(outputId, volume, mic) {
+    const shared = mic && mic.native; // app Android: toca pelo aplicativo
+    const ctx = shared ? mic.ctx : new AudioContext();
+    const dest = shared ? ctx.createGain() : ctx.createMediaStreamDestination();
+    if (shared) {
+      dest.gain.value = volume;
+      dest.connect(mic.native.bus);
+    }
     [523.25, 659.25, 783.99].forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -182,6 +257,10 @@
       osc.start(at);
       osc.stop(at + 0.45);
     });
+    if (shared) {
+      setTimeout(() => dest.disconnect(), 1300);
+      return;
+    }
     const el = new Audio();
     el.srcObject = dest.stream;
     el.volume = volume;
