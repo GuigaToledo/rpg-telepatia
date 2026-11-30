@@ -27,6 +27,21 @@ echo "--- serviço de chamada"
 adb shell dumpsys activity services $PKG | grep -E 'ServiceRecord|isForeground' || echo "serviço não está ativo"
 tap 301 615 6                     # engrenagem
 adb exec-out screencap -p > telas/4-config.png
+# Escolhe "Viva-voz" na saída: liga o caminho de áudio feito pelo próprio aplicativo.
+tap 160 231 3                     # lista de saídas
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+XY=$(adb shell cat /sdcard/ui.xml | python3 -c '
+import re,sys
+for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    if "text=\"Viva-voz\"" in node:
+        x1,y1,x2,y2=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",node).groups())
+        print((x1+x2)//2,(y1+y2)//2); break
+')
+if [ -n "$XY" ]; then adb shell input tap $XY; sleep 6; else echo "AVISO: não achei Viva-voz na lista"; adb shell input keyevent 4; fi
+adb exec-out screencap -p > telas/4b-viva-voz.png
+echo "--- áudio do aplicativo"
+APP_PID=$(adb shell pidof $PKG | tr -d '\r')
+adb shell dumpsys audio | grep -E "pid:$APP_PID |/$APP_PID " | head -8 || echo "nenhum fluxo de áudio listado"
 adb shell input keyevent 4; sleep 2   # fecha as configurações
 adb shell input keyevent 3; sleep 5   # botão início: deve virar janela pequena
 adb exec-out screencap -p > telas/5-janela-pequena.png
