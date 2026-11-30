@@ -13,7 +13,7 @@
     echo: true, noise: true, agc: true,
     quality: '720', mirror: true,
     turn: { url: '', user: '', pass: '' },
-    volumes: {}, musicVol: 40, youtubeKey: '',
+    volumes: {}, musicVol: 40, youtubeKey: '', buffer: 200, autoReplay: false,
   };
 
   let cfg = Object.assign({}, DEFAULTS);
@@ -448,7 +448,10 @@
       cfg.rooms = [code, ...cfg.rooms.filter((r) => r !== code)].slice(0, 8);
       save();
 
-      const chat = T.chatUi.start(code, { onPeer: (id) => T.music.hello(id), onOther: (id, data) => { if (data.t === 'music') T.music.receive(data); } });
+      const chat = T.chatUi.start(code, { onPeer: (id) => T.music.hello(id), onOther: (id, data) => {
+        if (data.t === 'music') T.music.receive(data);
+        else if (String(data.t).startsWith('replay')) T.recovery.receive(id, data);
+      } });
       room = new T.Room(code, {
         name,
         iceServers: iceServers(),
@@ -465,6 +468,7 @@
         },
       });
       room.audioTrack = mic.track;
+      room.buffer = cfg.buffer;
       room.setState({ muted: muted || deaf, deaf, photo: myPhoto() });
       history.replaceState(null, '', '#sala=' + encodeURIComponent(code));
       showCall(true);
@@ -482,6 +486,7 @@
     stopScreen();
     T.chatUi.stop();
     T.music.reset();
+    T.recovery.reset();
     if (room) room.leave();
     room = null;
     stopStream(camStream);
@@ -591,6 +596,12 @@
     li.appendChild(top);
     if (id !== 'me') {
       li.appendChild(el('div', 'member-info'));
+      const replay = el('button', 'link replay', '↺ ouvir de novo os últimos 20 s');
+      replay.type = 'button';
+      replay.addEventListener('click', () => {
+        const peer = room && room.peers.get(id);
+        if (peer) T.recovery.request(id, peer.name, 20, 20, true);
+      });
       const label = el('div', 'member-volume');
       const range = el('input');
       range.type = 'range';
@@ -607,6 +618,7 @@
       });
       label.append(range, el('span'));
       li.appendChild(label);
+      li.appendChild(replay);
     }
     rows.set(id, li);
     $('members').appendChild(li);
@@ -806,6 +818,8 @@
     $('chk-agc').checked = cfg.agc;
     $('sel-quality').value = cfg.quality;
     $('chk-mirror').checked = cfg.mirror;
+    $('sel-buffer').value = String(cfg.buffer);
+    $('chk-autoreplay').checked = cfg.autoReplay;
     $('preview').classList.toggle('mirror', cfg.mirror);
     $('turn-url').value = cfg.turn.url;
     $('turn-user').value = cfg.turn.user;
@@ -891,6 +905,8 @@
     }));
     ['echo', 'noise', 'agc'].forEach((key) => on('chk-' + key, 'change', (t) => { cfg[key] = t.checked; reopenMic(); }));
     on('chk-mirror', 'change', (t) => { cfg.mirror = t.checked; render(); });
+    on('sel-buffer', 'change', (t) => { cfg.buffer = Number(t.value); if (room) room.setBuffer(cfg.buffer); });
+    on('chk-autoreplay', 'change', (t) => { cfg.autoReplay = t.checked; });
     ['url', 'user', 'pass'].forEach((key) => on('turn-' + key, 'change', (t) => { cfg.turn[key] = t.value; }));
 
     $('test-out').addEventListener('click', () => T.playTestSound(outId(), cfg.outVol / 100, mic)
@@ -1028,6 +1044,14 @@
   });
   T.musicButton = (on) => $('open-music').classList.toggle('on', on);
   $('open-music').addEventListener('click', () => T.music.toggleAdd());
+  T.recovery.init({
+    toast,
+    peers: () => (room ? Array.from(room.peers.values()) : []),
+    sendTo: (id, data) => T.chatUi.chat && T.chatUi.chat.sendTo(id, data),
+    myClip: (ago, dur) => mic.clip(ago, dur),
+    autoPlay: () => cfg.autoReplay && !deaf,
+    playClip: (url) => mic.playClip(url, outId(), Math.max(0, Math.min(1, cfg.outVol / 100))),
+  });
   bind();
   document.body.classList.toggle('desktop', /Electron\//.test(navigator.userAgent));
   $('in-name').value = cfg.name;

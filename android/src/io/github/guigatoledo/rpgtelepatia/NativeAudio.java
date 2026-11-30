@@ -162,6 +162,9 @@ class NativeAudio {
 
             record.startRecording();
             track.play();
+            // Começa com 60 ms de silêncio de folga, para pequenos atrasos não estalarem.
+            byte[] cushion = new byte[samples * 6];
+            track.write(cushion, 0, cushion.length, AudioTrack.WRITE_NON_BLOCKING);
             running = true;
             final AudioRecord source = record;
             reader = new Thread("telepatia-mic") {

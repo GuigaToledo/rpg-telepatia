@@ -52,7 +52,7 @@
 
     // Deve ser chamado direto no toque do usuário: o iPhone só libera o áudio assim.
     unlock() {
-      if (!this.pendingCtx) this.pendingCtx = new AudioContext({ latencyHint: 'interactive' });
+      if (!this.pendingCtx) this.pendingCtx = new AudioContext({ latencyHint: 'balanced' });
       if (this.pendingCtx.state !== 'running') this.pendingCtx.resume().catch(() => {});
       return this.pendingCtx;
     }
@@ -74,12 +74,51 @@
       mon.channelCount = 1;
       node.connect(send, 0);
       node.connect(mon, 1);
-      node.port.onmessage = (e) => this.onLevel && this.onLevel(e.data);
+      this.clipWaiters = new Map();
+      node.port.onmessage = (e) => {
+        if (e.data.clip) {
+          const done = this.clipWaiters.get(e.data.clip.id);
+          this.clipWaiters.delete(e.data.clip.id);
+          if (done) done(e.data.clip);
+        } else if (this.onLevel) this.onLevel(e.data);
+      };
       node.port.postMessage(this.cfg);
       this.ctx = ctx;
       this.node = node;
       this.track = send.stream.getAudioTracks()[0];
       this.monitorStream = mon.stream;
+    }
+
+    // Trecho do que foi enviado há "ago" segundos; null se estava em silêncio.
+    clip(ago, dur) {
+      if (!this.node) return Promise.resolve(null);
+      const id = Math.random().toString(36).slice(2);
+      return new Promise((resolve) => {
+        this.clipWaiters.set(id, (c) => resolve(c.pcm ? c : null));
+        this.node.port.postMessage({ clip: { id, ago, dur } });
+      });
+    }
+
+    // Toca um trecho recuperado; devolve { done, stop }.
+    async playClip(url, outputId, volume) {
+      let finish;
+      const done = new Promise((resolve) => { finish = resolve; });
+      if (this.native) { // app Android: toca pelo aplicativo
+        const source = this.ctx.createBufferSource();
+        source.buffer = await this.ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+        const gain = this.ctx.createGain();
+        gain.gain.value = volume;
+        source.connect(gain).connect(this.native.bus);
+        source.onended = () => { gain.disconnect(); finish(); };
+        source.start();
+        return { done, stop: () => source.stop() };
+      }
+      const el = new Audio(url);
+      el.volume = volume;
+      el.onended = el.onerror = finish;
+      await setSink(el, outputId);
+      el.play().catch(finish);
+      return { done, stop: () => { el.pause(); finish(); } };
     }
 
     configure(cfg) {

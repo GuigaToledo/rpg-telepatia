@@ -9,7 +9,46 @@ class MicProcessor extends AudioWorkletProcessor {
     this.count = 0;
     this.peak = -100;
     this.speaking = false;
-    this.port.onmessage = (e) => Object.assign(this.cfg, e.data);
+    // Últimos 90 s do que foi enviado (16 kHz), para reenviar o que se perder na internet.
+    this.rate = 16000;
+    this.ring = new Int16Array(this.rate * 90);
+    this.written = 0;
+    this.acc = 0;
+    this.accCount = 0;
+    this.phase = 0;
+    this.port.onmessage = (e) => {
+      if (e.data.clip) this.sendClip(e.data.clip);
+      else Object.assign(this.cfg, e.data);
+    };
+  }
+
+  remember(out) {
+    const step = this.rate / sampleRate;
+    for (let i = 0; i < out.length; i++) {
+      this.acc += out[i];
+      this.accCount++;
+      this.phase += step;
+      if (this.phase >= 1) {
+        this.phase -= 1;
+        this.ring[this.written % this.ring.length] = (this.acc / this.accCount) * 32767;
+        this.written++;
+        this.acc = 0;
+        this.accCount = 0;
+      }
+    }
+  }
+
+  sendClip({ id, ago, dur }) {
+    const oldest = Math.max(0, this.written - this.ring.length);
+    const from = Math.max(oldest, this.written - Math.round(ago * this.rate));
+    const to = Math.min(this.written, from + Math.round(dur * this.rate));
+    const pcm = new Int16Array(Math.max(0, to - from));
+    let loud = false;
+    for (let i = 0; i < pcm.length; i++) {
+      pcm[i] = this.ring[(from + i) % this.ring.length];
+      if (pcm[i] > 300 || pcm[i] < -300) loud = true;
+    }
+    this.port.postMessage({ clip: { id, rate: this.rate, pcm: loud ? pcm : null } });
   }
 
   process(inputs, outputs) {
@@ -59,6 +98,8 @@ class MicProcessor extends AudioWorkletProcessor {
       out[i] = c.muted ? 0 : s;
     }
 
+    this.remember(out);
+
     this.count += n;
     if (this.count >= sampleRate / 20) {
       const loud = c.mode === 'voice' ? open : open && this.peak > -50;
@@ -85,7 +126,7 @@ class NativeInput extends AudioWorkletProcessor {
       this.chunks.push(e.data);
       this.queued += e.data.length;
       // Limita o atraso: descarta o mais antigo se acumular demais.
-      while (this.queued > sampleRate * 0.2 && this.chunks.length > 1) {
+      while (this.queued > sampleRate * 0.4 && this.chunks.length > 1) {
         this.queued -= this.chunks.shift().length - this.offset;
         this.offset = 0;
       }
@@ -94,7 +135,7 @@ class NativeInput extends AudioWorkletProcessor {
 
   process(inputs, outputs) {
     const out = outputs[0][0];
-    if (!this.playing && this.queued >= sampleRate * 0.04) this.playing = true;
+    if (!this.playing && this.queued >= sampleRate * 0.08) this.playing = true;
     for (let i = 0; this.playing && i < out.length; i++) {
       const chunk = this.chunks[0];
       if (!chunk) { this.playing = false; break; }

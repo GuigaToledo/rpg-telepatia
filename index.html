@@ -227,6 +227,18 @@
     <label class="check"><input type="checkbox" id="chk-agc"> Ganho automático</label>
     <small class="muted-text">Com placa de áudio ou microfone profissional, desligue os três para ter o som puro (e usar os dois canais separados).</small>
 
+    <h3>Falhas na internet</h3>
+    <label>Folga do som recebido
+      <select id="sel-buffer">
+        <option value="0">Mínima (menos atraso, pode estalar)</option>
+        <option value="200">Normal (recomendado)</option>
+        <option value="500">Alta (internet instável)</option>
+        <option value="1000">Máxima (1 segundo de atraso)</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="chk-autoreplay"> Tocar sozinho os trechos recuperados</label>
+    <small class="muted-text">Quando a conexão engasga, o que seu amigo falou é buscado de novo e fica disponível em um aviso. Também há "ouvir de novo" embaixo do nome de cada um.</small>
+
     <h3>Vídeo</h3>
     <div class="cols">
       <label>Câmera
@@ -264,6 +276,12 @@
   <button class="icon-btn" id="mini-expand" title="Voltar à janela grande"><svg class="ico"><use href="#i-expand"/></svg></button>
 </div>
 
+<div id="recovery" role="status" hidden>
+  <span id="recovery-text"></span>
+  <button type="button" class="btn small primary" id="recovery-play">▶ Ouvir</button>
+  <button type="button" class="icon-btn" id="recovery-close" title="Dispensar">✕</button>
+</div>
+
 <div id="toast" role="status"></div>
 
 <script src="vendor/mqtt.min.js"></script>
@@ -274,6 +292,7 @@
 <script src="js/chat.js"></script>
 <script src="js/chat-ui.js"></script>
 <script src="js/music.js"></script>
+<script src="js/recovery.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

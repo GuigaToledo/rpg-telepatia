@@ -26,7 +26,7 @@ adb exec-out screencap -p > telas/3-mesa.png
 echo "--- serviço de chamada"
 adb shell dumpsys activity services $PKG | grep -E 'ServiceRecord|isForeground' || echo "serviço não está ativo"
 # Compartilhar tela: toca no botão, aceita o aviso do Android e confere o serviço.
-tap 186 398 4
+tap 186 346 4
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null
 XY=$(adb shell cat /sdcard/ui.xml | python3 -c '
 import re,sys
@@ -40,7 +40,7 @@ if [ -n "$XY" ]; then adb shell input tap $XY; sleep 10; else echo "AVISO: não 
 adb exec-out screencap -p > telas/3c-compartilhando.png
 echo "--- serviço de tela"
 adb shell dumpsys activity services $PKG | grep -A12 'ScreenService' | grep -E 'ScreenService|isForeground' | head -3 || echo "serviço de tela não está ativo"
-tap 186 398 3                     # para de compartilhar
+tap 186 346 3                     # para de compartilhar
 tap 301 615 6                     # engrenagem
 adb exec-out screencap -p > telas/4-config.png
 # Escolhe "Viva-voz" na saída: liga o caminho de áudio feito pelo próprio aplicativo.

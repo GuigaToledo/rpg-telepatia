@@ -17,6 +17,22 @@
     { name: 'screenAudio', kind: 'audio' },
   ];
 
+  // Pede reenvio dos pacotes de áudio perdidos (o navegador só faz isso se for combinado).
+  function withAudioNack(sdp) {
+    return sdp.replace(/a=rtpmap:(\d+) (opus|red)\/48000\/2\r\n/g, (line, pt) => (
+      sdp.includes(`a=rtcp-fb:${pt} nack\r\n`) ? line : `${line}a=rtcp-fb:${pt} nack\r\n`));
+  }
+
+  // RED manda cada pedaço de voz duas vezes: uma perda isolada não aparece.
+  function preferRedundancy(transceiver) {
+    const caps = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('audio');
+    if (!caps || !transceiver.setCodecPreferences) return;
+    const isRed = (c) => c.mimeType.toLowerCase() === 'audio/red';
+    try {
+      transceiver.setCodecPreferences([...caps.codecs.filter(isRed), ...caps.codecs.filter((c) => !isRed(c))]);
+    } catch (_) { /* navegador sem essa opção */ }
+  }
+
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -38,6 +54,7 @@
       this.id = randomId();
       this.name = name;
       this.iceServers = STUN.concat(iceServers || []);
+      this.buffer = 200; // folga (ms) do som recebido
       this.bitrate = bitrate;
       this.events = events;
       this.peers = new Map();
@@ -162,6 +179,7 @@
       pc.ontrack = (e) => {
         const slot = SLOTS[pc.getTransceivers().indexOf(e.transceiver)];
         if (slot) peer[slot.name] = e.track;
+        if (e.track.kind === 'audio') this._buffer(e.receiver);
         this.events.onPeers();
       };
       pc.onconnectionstatechange = () => {
@@ -184,14 +202,28 @@
       SLOTS.forEach((slot) => this._attach(peer, slot, peer.pc.addTransceiver(slot.kind, { direction: 'sendrecv' })));
     }
 
+    _buffer(receiver) {
+      try {
+        if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = this.buffer;
+        else if ('playoutDelayHint' in receiver) receiver.playoutDelayHint = this.buffer / 1000;
+      } catch (_) { /* navegador sem essa opção */ }
+    }
+
+    setBuffer(ms) {
+      this.buffer = ms;
+      this.peers.forEach((p) => p.pc.getReceivers().forEach((r) => r.track.kind === 'audio' && this._buffer(r)));
+    }
+
     _attach(peer, slot, transceiver) {
+      if (slot.kind === 'audio') preferRedundancy(transceiver);
       peer[slot.name + 'Sender'] = transceiver.sender;
       const track = this[slot.name + 'Track'];
       return track ? transceiver.sender.replaceTrack(track) : Promise.resolve();
     }
     async _offer(peer) {
       if (peer.pc.signalingState !== 'stable') return;
-      await peer.pc.setLocalDescription();
+      const offer = await peer.pc.createOffer();
+      await peer.pc.setLocalDescription({ type: 'offer', sdp: withAudioNack(offer.sdp) });
       this._send({ t: 'sdp', to: peer.id, description: peer.pc.localDescription });
     }
 
@@ -216,7 +248,8 @@
           transceivers[i].direction = 'sendrecv';
           await this._attach(peer, SLOTS[i], transceivers[i]);
         }
-        await pc.setLocalDescription();
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription({ type: 'answer', sdp: withAudioNack(answer.sdp) });
         this._send({ t: 'sdp', to: peer.id, description: pc.localDescription });
       } else {
         if (pc.signalingState !== 'have-local-offer') return;
@@ -278,7 +311,7 @@
       const count = Math.max(1, this.peers.size);
       const video = Math.round(this.bitrate / Math.max(1, Math.sqrt(count)));
       this.peers.forEach((p) => {
-        [[p.audioSender, 64000], [p.videoSender, video], [p.screenSender, Math.round(2500000 / Math.max(1, Math.sqrt(count)))], [p.screenAudioSender, 128000]].forEach(([sender, max]) => {
+        [[p.audioSender, 128000], [p.videoSender, video], [p.screenSender, Math.round(2500000 / Math.max(1, Math.sqrt(count)))], [p.screenAudioSender, 128000]].forEach(([sender, max]) => {
           if (!sender) return;
           const params = sender.getParameters();
           if (!params.encodings || !params.encodings.length) return;
