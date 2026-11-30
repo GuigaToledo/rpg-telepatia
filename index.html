@@ -227,6 +227,14 @@
     <label class="check"><input type="checkbox" id="chk-agc"> Ganho automático</label>
     <small class="muted-text">Com placa de áudio ou microfone profissional, desligue os três para ter o som puro (e usar os dois canais separados).</small>
 
+    <h3>Microfonia</h3>
+    <label class="check"><input type="checkbox" id="chk-feedback"> Anti-microfonia automática</label>
+    <small class="muted-text">Quando percebe um apito contínuo no seu microfone, abaixa só aquela frequência por 5 minutos. Assobiar ou segurar uma nota pura também pode acionar.</small>
+    <div class="row">
+      <small id="notch-list" class="muted-text">Nenhuma frequência abaixada.</small>
+      <button type="button" class="btn small" id="notch-release" hidden>Liberar agora</button>
+    </div>
+
     <h3>Falhas na internet</h3>
     <label>Folga do som recebido
       <select id="sel-buffer">

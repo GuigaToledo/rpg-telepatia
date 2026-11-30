@@ -11,6 +11,10 @@ Chamada de voz e vídeo para jogar RPG online com os amigos.
 **iPhone:** abra o endereço no Safari, toque em Compartilhar e em "Adicionar à Tela de Início".
 
 ## Recursos
+- Canais de texto com fotos, vídeos, arquivos (até 100 MB) e mensagens de voz. Sem servidor: o histórico fica nos aparelhos de quem participa.
+- Música da mesa com fila e comandos no chat (`!ajuda`). YouTube e SoundCloud tocam sincronizados; Spotify e Deezer usam o player oficial e, sem login, podem tocar só um trecho.
+- Falas perdidas por falha na internet são recuperadas.
+- Anti-microfonia automática.
 - Compartilhar tela (computador e Android; no Android a tela vai sem o som do celular).
 - Janela pequena com as câmeras ao sair do app (Android) ou ao minimizar (Windows).
 - Android: microfone e saída escolhidos separadamente, como microfone OTG com viva-voz.

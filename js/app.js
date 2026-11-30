@@ -13,7 +13,7 @@
     echo: true, noise: true, agc: true,
     quality: '720', mirror: true,
     turn: { url: '', user: '', pass: '' },
-    volumes: {}, musicVol: 40, youtubeKey: '', buffer: 200, autoReplay: false,
+    volumes: {}, musicVol: 40, youtubeKey: '', buffer: 200, autoReplay: false, antiFeedback: true,
   };
 
   let cfg = Object.assign({}, DEFAULTS);
@@ -229,6 +229,7 @@
       threshold: cfg.threshold,
       muted: muted || deaf,
       ptt: pttDown,
+      antiFeedback: cfg.antiFeedback,
     });
   }
 
@@ -246,6 +247,19 @@
       }
       $('me-avatar').classList.toggle('speaking', speaking && !!room);
     }
+  };
+
+  // Frequências que o anti-microfonia está abaixando.
+  let notchCount = 0;
+  mic.onNotches = (list) => {
+    const hz = (f) => (f >= 1000 ? `${(f / 1000).toFixed(2).replace('.', ',')} kHz` : `${f} Hz`);
+    const time = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (list.length > notchCount) toast(`Microfonia detectada em ${hz(list[list.length - 1].freq)}: abaixei essa frequência por 5 minutos.`);
+    notchCount = list.length;
+    $('notch-list').textContent = list.length
+      ? 'Abaixando agora: ' + list.map((n) => `${hz(n.freq)} (${n.left ? 'volta em ' + time(n.left) : 'voltando'})`).join(' · ')
+      : 'Nenhuma frequência abaixada.';
+    $('notch-release').hidden = !list.length;
   };
 
   mic.onEnded = () => {
@@ -820,6 +834,7 @@
     $('chk-mirror').checked = cfg.mirror;
     $('sel-buffer').value = String(cfg.buffer);
     $('chk-autoreplay').checked = cfg.autoReplay;
+    $('chk-feedback').checked = cfg.antiFeedback;
     $('preview').classList.toggle('mirror', cfg.mirror);
     $('turn-url').value = cfg.turn.url;
     $('turn-user').value = cfg.turn.user;
@@ -907,6 +922,8 @@
     on('chk-mirror', 'change', (t) => { cfg.mirror = t.checked; render(); });
     on('sel-buffer', 'change', (t) => { cfg.buffer = Number(t.value); if (room) room.setBuffer(cfg.buffer); });
     on('chk-autoreplay', 'change', (t) => { cfg.autoReplay = t.checked; });
+    on('chk-feedback', 'change', (t) => { cfg.antiFeedback = t.checked; applyMicConfig(); });
+    $('notch-release').addEventListener('click', () => mic.releaseNotches());
     ['url', 'user', 'pass'].forEach((key) => on('turn-' + key, 'change', (t) => { cfg.turn[key] = t.value; }));
 
     $('test-out').addEventListener('click', () => T.playTestSound(outId(), cfg.outVol / 100, mic)

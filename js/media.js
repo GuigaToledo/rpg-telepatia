@@ -80,6 +80,8 @@
           const done = this.clipWaiters.get(e.data.clip.id);
           this.clipWaiters.delete(e.data.clip.id);
           if (done) done(e.data.clip);
+        } else if (e.data.notches) {
+          if (this.onNotches) this.onNotches(e.data.notches);
         } else if (this.onLevel) this.onLevel(e.data);
       };
       node.port.postMessage(this.cfg);
@@ -119,6 +121,10 @@
       await setSink(el, outputId);
       el.play().catch(finish);
       return { done, stop: () => { el.pause(); finish(); } };
+    }
+
+    releaseNotches() {
+      if (this.node) this.node.port.postMessage({ release: true });
     }
 
     configure(cfg) {
