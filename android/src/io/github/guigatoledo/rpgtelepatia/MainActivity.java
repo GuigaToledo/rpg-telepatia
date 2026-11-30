@@ -1,0 +1,308 @@
+package io.github.guigatoledo.rpgtelepatia;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** A tela é carregada do site, então correções chegam sem precisar instalar de novo. */
+public class MainActivity extends Activity {
+    private static final String APP_URL = "https://guigatoledo.github.io/rpg-telepatia/";
+    private static final String HOST = "guigatoledo.github.io";
+    private static final int ASK_MEDIA = 1;
+
+    private WebView web;
+    private PermissionRequest pending;
+    private boolean inCall;
+    private boolean pageReady;
+    private String loginToken;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(Color.rgb(30, 26, 36));
+        getWindow().setNavigationBarColor(Color.rgb(21, 18, 26));
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(39, 34, 47));
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.0");
+        web.addJavascriptInterface(new Bridge(), "TelepatiaNative");
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                if (isApp(url)) return false;
+                openExternal(url);
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = url.startsWith(APP_URL);
+                deliverLogin();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) showOffline();
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        askMedia(request);
+                    }
+                });
+            }
+        });
+
+        setContentView(web);
+        readLogin(getIntent());
+        web.loadUrl(APP_URL);
+    }
+
+    private boolean isApp(Uri url) {
+        return "https".equals(url.getScheme()) && HOST.equals(url.getHost())
+                && url.getPath() != null && url.getPath().startsWith("/rpg-telepatia/");
+    }
+
+    private void openExternal(Uri url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, url));
+        } catch (Exception ignored) {
+            // Nenhum navegador disponível.
+        }
+    }
+
+    private void showOffline() {
+        pageReady = false;
+        String html = "<meta name=viewport content='width=device-width'>"
+                + "<body style='background:#27222f;color:#ece8f1;font-family:sans-serif;text-align:center;padding:30% 20px'>"
+                + "<h2>Sem conex&atilde;o</h2><p>Verifique sua internet.</p>"
+                + "<p><a style='color:#e8a33d' href='" + APP_URL + "'>Tentar de novo</a></p>";
+        web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+    }
+
+    // ---------- permissões de microfone e câmera ----------
+    private static String androidPermission(String resource) {
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) return Manifest.permission.RECORD_AUDIO;
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) return Manifest.permission.CAMERA;
+        return null;
+    }
+
+    private void askMedia(PermissionRequest request) {
+        if (!HOST.equals(request.getOrigin().getHost())) {
+            request.deny();
+            return;
+        }
+        List<String> missing = new ArrayList<>();
+        for (String r : request.getResources()) {
+            String p = androidPermission(r);
+            if (p != null && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing.add(p);
+        }
+        if (missing.isEmpty()) {
+            grant(request);
+        } else {
+            if (pending != null) pending.deny();
+            pending = request;
+            requestPermissions(missing.toArray(new String[0]), ASK_MEDIA);
+        }
+    }
+
+    private void grant(PermissionRequest request) {
+        List<String> allowed = new ArrayList<>();
+        for (String r : request.getResources()) {
+            String p = androidPermission(r);
+            if (p != null && checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) allowed.add(r);
+        }
+        if (allowed.isEmpty()) request.deny();
+        else request.grant(allowed.toArray(new String[0]));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code == ASK_MEDIA && pending != null) {
+            grant(pending);
+            pending = null;
+        }
+    }
+
+    // ---------- login ----------
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        readLogin(intent);
+        deliverLogin();
+    }
+
+    private void readLogin(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data == null || !"rpgtelepatia".equals(data.getScheme())) return;
+        loginToken = data.getEncodedFragment();
+        intent.setData(null);
+    }
+
+    private void deliverLogin() {
+        if (!pageReady || loginToken == null) return;
+        web.evaluateJavascript("window.Telepatia&&window.Telepatia.receiveLogin&&window.Telepatia.receiveLogin("
+                + JSONObject.quote(loginToken) + ")", null);
+        loginToken = null;
+    }
+
+    // ---------- ciclo de vida ----------
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("!!(window.Telepatia&&window.Telepatia.back&&window.Telepatia.back())", new android.webkit.ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String handled) {
+                if ("true".equals(handled)) return;
+                if (inCall) moveTaskToBack(true);
+                else finish();
+            }
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        setCall(false);
+        web.destroy();
+        super.onDestroy();
+    }
+
+    private void setCall(boolean on) {
+        if (on == inCall) return;
+        inCall = on;
+        Intent service = new Intent(this, CallService.class);
+        if (on) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 2);
+            }
+            // O serviço mantém o microfone funcionando com o app em segundo plano.
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                try {
+                    startForegroundService(service);
+                } catch (Exception ignored) {
+                    // Sem o serviço a chamada funciona só com o app aberto.
+                }
+            }
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            stopService(service);
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+            else am.setSpeakerphoneOn(false);
+            am.setMode(AudioManager.MODE_NORMAL);
+        }
+    }
+
+    // ---------- funções que a página pode chamar ----------
+    private static String deviceName(AudioDeviceInfo d) {
+        String product = String.valueOf(d.getProductName());
+        switch (d.getType()) {
+            case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE: return "Auricular (no ouvido)";
+            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER: return "Viva-voz";
+            case AudioDeviceInfo.TYPE_WIRED_HEADSET: return "Fone com fio (com microfone)";
+            case AudioDeviceInfo.TYPE_WIRED_HEADPHONES: return "Fone com fio";
+            case AudioDeviceInfo.TYPE_USB_DEVICE:
+            case AudioDeviceInfo.TYPE_USB_HEADSET: return "USB / OTG: " + product;
+            case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
+            case 26: /* BLE_HEADSET */ return "Bluetooth: " + product;
+            default: return product;
+        }
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public String audioDevices() {
+            JSONArray list = new JSONArray();
+            try {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    for (AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                        list.put(new JSONObject().put("id", d.getId()).put("name", deviceName(d)));
+                    }
+                } else {
+                    list.put(new JSONObject().put("id", -1).put("name", "Fone / auricular"));
+                    list.put(new JSONObject().put("id", -2).put("name", "Viva-voz"));
+                }
+            } catch (JSONException ignored) {
+                // Lista incompleta.
+            }
+            return list.toString();
+        }
+
+        @JavascriptInterface
+        public boolean setAudioDevice(int id) {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            if (Build.VERSION.SDK_INT >= 31) {
+                for (AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                    if (d.getId() == id) return am.setCommunicationDevice(d);
+                }
+                am.clearCommunicationDevice();
+                return false;
+            }
+            am.setSpeakerphoneOn(id == -2);
+            return true;
+        }
+
+        @JavascriptInterface
+        public void setInCall(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    setCall(on);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void share(String text) {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(Intent.createChooser(send, "Convidar para a mesa"));
+        }
+
+        @JavascriptInterface
+        public void openLogin(String url) {
+            Uri uri = Uri.parse(url);
+            if ("https".equals(uri.getScheme()) && "accounts.google.com".equals(uri.getHost())) openExternal(uri);
+        }
+    }
+}

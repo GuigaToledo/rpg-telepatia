@@ -3,12 +3,13 @@
   const T = window.Telepatia;
   const $ = (id) => document.getElementById(id);
   const all = (sel) => Array.from(document.querySelectorAll(sel));
+  const native = window.TelepatiaNative || null; // presente só no app Android
 
   const DEFAULTS = {
     name: '', room: '', rooms: [],
     mic: null, out: null, cam: null,
     inGain: 100, outVol: 100, channel: 'mix',
-    mode: 'voice', threshold: -50, pttKey: 'Space',
+    mode: 'voice', threshold: -50, pttKey: 'Space', androidOut: '',
     echo: true, noise: true, agc: true,
     quality: '720', mirror: true,
     turn: { url: '', user: '', pass: '' },
@@ -102,10 +103,32 @@
     fillSelect($('sel-mic'), devices.mics, cfg.mic, 'Microfone');
     fillSelect($('sel-out'), devices.speakers, cfg.out, 'Saída');
     fillSelect($('sel-cam'), devices.cameras, cfg.cam, 'Câmera');
+    if (native) return fillNativeOutputs();
     $('sel-out').disabled = !T.sinkSupported;
     $('out-note').textContent = !T.sinkSupported
       ? 'Este navegador não deixa escolher a saída: use as opções de som do aparelho.'
       : (devices.speakers.length ? '' : 'Neste aparelho a saída segue o que o sistema estiver usando.');
+  }
+
+  // No app Android quem troca o aparelho de som é o sistema, a pedido do aplicativo.
+  function nativeDevices() {
+    try { return JSON.parse(native.audioDevices()); } catch (_) { return []; }
+  }
+
+  function fillNativeOutputs() {
+    const list = nativeDevices();
+    const select = $('sel-out');
+    select.replaceChildren(new Option('Automático', ''));
+    list.forEach((d) => select.add(new Option(d.name, d.name)));
+    select.value = list.some((d) => d.name === cfg.androidOut) ? cfg.androidOut : '';
+    select.disabled = false;
+    $('out-note').textContent = 'Fones USB (OTG) e Bluetooth levam junto o microfone deles.';
+  }
+
+  function applyNativeOutput() {
+    if (!native) return;
+    const found = nativeDevices().find((d) => d.name === cfg.androidOut);
+    if (found) native.setAudioDevice(found.id);
   }
 
   const micId = () => T.resolveDevice(devices.mics, cfg.mic);
@@ -120,6 +143,7 @@
     await mic.open({ deviceId: wanted, echo: cfg.echo, noise: cfg.noise, agc: cfg.agc });
     openedMic = wanted;
     await refreshDevices(); // agora o navegador mostra os nomes
+    setTimeout(applyNativeOutput, 700);
     $('channel-note').textContent = mic.channels > 1
       ? 'Entrada com 2 canais detectada.'
       : 'A entrada atual está em 1 canal. Para separar os canais, desligue o tratamento de voz.';
@@ -310,6 +334,10 @@
     $('side-title').textContent = inCall ? cfg.room : 'Rpg Telepatia';
     renderRail();
     render();
+    if (native) {
+      native.setInCall(inCall);
+      if (inCall) setTimeout(applyNativeOutput, 700);
+    }
   }
 
   function volumeFor(peer) {
@@ -512,6 +540,7 @@
 
   function copyInvite() {
     const link = location.origin + location.pathname + '#sala=' + encodeURIComponent(cfg.room);
+    if (native) return native.share(link);
     navigator.clipboard.writeText(link)
       .then(() => toast('Link de convite copiado!'))
       .catch(() => toast('Código da mesa: ' + cfg.room));
@@ -615,6 +644,10 @@
 
     on('sel-mic', 'change', (t) => { cfg.mic = choose(devices.mics, t.value); reopenMic(); });
     on('sel-out', 'change', (t) => {
+      if (native) {
+        cfg.androidOut = t.value;
+        return applyNativeOutput();
+      }
       cfg.out = choose(devices.speakers, t.value);
       audios.forEach((a) => T.setSink(a, outId()));
       if (mic.monitor) T.setSink(mic.monitor, outId());
@@ -720,6 +753,13 @@
   if (!navigator.mediaDevices) {
     $('lobby-error').textContent = 'Este navegador não permite usar microfone aqui. Abra pelo endereço https no Chrome ou Edge.';
   }
+
+  // Botão voltar do Android: fecha as configurações, se abertas.
+  T.back = () => {
+    if ($('settings').hidden) return false;
+    closeSettings();
+    return true;
+  };
 
   // Usado pelos testes automáticos.
   T.debug = { get room() { return room; }, mic, get cfg() { return cfg; } };
