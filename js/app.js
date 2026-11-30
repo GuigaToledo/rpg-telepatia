@@ -235,7 +235,8 @@
 
   async function startPreview() {
     stopPreview();
-    const stream = await T.openCamera(camId(), cfg.quality);
+    // Em chamada, reaproveita a câmera ligada: abrir outra vez congela o vídeo no iPhone.
+    const stream = camStream ? camStream.clone() : await T.openCamera(camId(), cfg.quality);
     if ($('settings').hidden) { stopStream(stream); return; }
     previewStream = stream;
     $('preview').srcObject = stream;
@@ -634,11 +635,15 @@
   function bindSettings() {
     const reopenMic = () => openMic().then(() => { $('settings-error').textContent = ''; })
       .catch((err) => { $('settings-error').textContent = explain(err, 'o microfone'); });
-    const reopenCam = () => {
-      const jobs = [];
-      if (camStream) jobs.push(startCamera());
-      if (previewStream) jobs.push(startPreview());
-      Promise.all(jobs).catch((err) => { $('settings-error').textContent = explain(err, 'a câmera'); });
+    const reopenCam = async () => {
+      const previewing = !!previewStream;
+      try {
+        stopPreview();
+        if (camStream) await startCamera();
+        if (previewing) await startPreview();
+      } catch (err) {
+        $('settings-error').textContent = explain(err, 'a câmera');
+      }
     };
     const on = (id, event, fn) => $(id).addEventListener(event, (e) => { fn(e.target); save(); syncForm(); });
 
@@ -697,6 +702,7 @@
 
     $('join-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      mic.unlock();
       const code = cleanCode($('in-room').value);
       const name = $('in-name').value.trim();
       if (code.length < 8) { $('lobby-error').textContent = 'Use um código com pelo menos 8 letras (ou clique em Criar).'; return; }
@@ -740,6 +746,13 @@
       audios.forEach((a) => a.paused && a.play().catch(() => {}));
       if (mic.ctx && mic.ctx.state === 'suspended') mic.ctx.resume();
     });
+    // Volta de uma ligação telefônica ou da tela bloqueada.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !room) return;
+      mic.unlock();
+      audios.forEach((a) => a.paused && a.play().catch(() => {}));
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { wakeLock = l; }, () => {});
+    });
     window.addEventListener('hashchange', () => {
       if (!room) $('in-room').value = cleanCode(location.hash) || $('in-room').value;
     });
@@ -750,6 +763,9 @@
   $('in-name').value = cfg.name;
   $('in-room').value = (location.hash.includes('sala=') && cleanCode(location.hash)) || cfg.room;
   showCall(false);
+  const isIphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  $('ios-hint').hidden = !isIphone || installed;
   if (!navigator.mediaDevices) {
     $('lobby-error').textContent = 'Este navegador não permite usar microfone aqui. Abra pelo endereço https no Chrome ou Edge.';
   }

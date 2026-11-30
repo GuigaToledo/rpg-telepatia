@@ -50,9 +50,16 @@
       this.channels = 0;
     }
 
+    // Deve ser chamado direto no toque do usuário: o iPhone só libera o áudio assim.
+    unlock() {
+      if (!this.pendingCtx) this.pendingCtx = new AudioContext({ latencyHint: 'interactive' });
+      if (this.pendingCtx.state !== 'running') this.pendingCtx.resume().catch(() => {});
+      return this.pendingCtx;
+    }
+
     async init() {
       if (this.ctx) return;
-      const ctx = new AudioContext({ latencyHint: 'interactive' });
+      const ctx = this.unlock();
       await ctx.audioWorklet.addModule('js/worklet.js');
       const node = new AudioWorkletNode(ctx, 'telepatia-mic', {
         numberOfInputs: 1,
@@ -113,7 +120,7 @@
       track.onended = () => this.onEnded && this.onEnded();
       this.source = this.ctx.createMediaStreamSource(stream);
       this.source.connect(this.node);
-      if (this.ctx.state !== 'running') await this.ctx.resume().catch(() => {});
+      this.unlock(); // sem esperar: no iPhone a promessa pode ficar presa até o próximo toque
     }
 
     _release() {

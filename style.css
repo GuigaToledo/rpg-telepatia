@@ -136,4 +136,9 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
   #controls { gap: 8px; padding: 8px; }
   #settings { padding: 0; }
   .sheet { border-radius: 0; padding: 0 16px 28px; }
+  #main, .sheet { padding-top: env(safe-area-inset-top); }
+  #user-panel { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  /* abaixo de 16px o iPhone dá zoom ao tocar no campo */
+  input:not([type=range]):not([type=checkbox]):not([type=radio]), select { font-size: 16px; }
 }
+.hint { background: var(--card); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
