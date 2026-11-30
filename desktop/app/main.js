@@ -1,6 +1,8 @@
 // Programa de Windows do Rpg Telepatia.
 // A tela é carregada do site, então correções chegam sozinhas, sem reinstalar.
-const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, screen, session, shell } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, net, screen, session, shell } = require('electron');
+const crypto = require('crypto');
+const fs = require('fs');
 const http = require('http');
 const { execFile, spawn } = require('child_process');
 const path = require('path');
@@ -138,6 +140,49 @@ function handle(channel, fn) {
   });
 }
 
+// ---------- atualização do programa (só quando a pessoa clica em "Atualizar") ----------
+function registerUpdate() {
+  let busy = false;
+  handle('app-update', async (url, sha256) => {
+    if (!String(url).startsWith(DOWNLOADS + 'download/') || !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('endereço inválido');
+    if (busy) throw new Error('a atualização já está em andamento');
+    busy = true;
+    try {
+      const res = await net.fetch(url);
+      if (!res.ok) throw new Error('não consegui baixar');
+      const total = Number(res.headers.get('content-length')) || 0;
+      const parts = [];
+      let got = 0;
+      let shown = -1;
+      for await (const chunk of res.body) {
+        parts.push(Buffer.from(chunk));
+        got += chunk.length;
+        const percent = total ? Math.floor((got * 100) / total) : 0;
+        if (percent !== shown && win) {
+          shown = percent;
+          win.webContents.send('app-update-progress', percent);
+        }
+      }
+      const data = Buffer.concat(parts);
+      // Só instala exatamente o arquivo anunciado pelo site.
+      if (crypto.createHash('sha256').update(data).digest('hex') !== sha256) throw new Error('o arquivo baixado não confere');
+      const file = path.join(app.getPath('temp'), 'RpgTelepatia-Setup.exe');
+      fs.writeFileSync(file, data);
+      if (hidden) return 'conferido'; // testes não instalam
+      const installer = spawn(file, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH'], { detached: true, stdio: 'ignore' });
+      await new Promise((resolve, reject) => {
+        installer.once('spawn', resolve);
+        installer.once('error', () => reject(new Error('o Windows não deixou abrir o instalador (verifique o antivírus)')));
+      });
+      installer.unref();
+      setTimeout(() => app.quit(), 800);
+      return 'instalando';
+    } finally {
+      busy = false;
+    }
+  });
+}
+
 function registerAudio() {
   handle('audio-list', () => new Promise((resolve, reject) => {
     execFile(CAPTURE, ['list'], { encoding: 'utf8', windowsHide: true }, (err, out) => {
@@ -236,6 +281,7 @@ if (!app.requestSingleInstanceLock()) {
       chooseScreen(request, callback).catch(() => { try { callback({}); } catch (_) { /* recusado */ } });
     });
     registerAudio();
+    registerUpdate();
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

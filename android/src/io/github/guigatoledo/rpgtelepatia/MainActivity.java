@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
         web.loadUrl(APP_URL);
     }
 
-    private void runScript(final String code) {
+    void runScript(final String code) {
         web.post(new Runnable() {
             @Override
             public void run() {
@@ -619,6 +619,12 @@ public class MainActivity extends Activity {
             } catch (PackageManager.NameNotFoundException e) {
                 return 0;
             }
+        }
+
+        // Chamado pelo botão "Atualizar".
+        @JavascriptInterface
+        public boolean installUpdate(String url, String sha256) {
+            return AppUpdater.start(MainActivity.this, url, sha256);
         }
 
         @JavascriptInterface

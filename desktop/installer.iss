@@ -1,5 +1,5 @@
 ; Instalador do Rpg Telepatia (Inno Setup): por usuário, sem pedir administrador.
-; Montado por build.ps1. A atualização é feita pela pessoa, rodando o instalador novo.
+; Montado por build.ps1. O botão "Atualizar" do programa baixa este instalador e o executa.
 #ifndef Version
   #define Version "0.0.0"
 #endif
@@ -52,3 +52,11 @@ Name: "{autoprograms}\Rpg Telepatia"; Filename: "{app}\Rpg Telepatia.exe"; IconF
 
 [Run]
 Filename: "{app}\Rpg Telepatia.exe"; Description: "Abrir o Rpg Telepatia"; Flags: nowait postinstall skipifsilent
+; reabre o programa depois da atualização pedida pelo botão
+Filename: "{app}\Rpg Telepatia.exe"; Flags: nowait; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := WizardSilent and (Pos('/RELAUNCH', UpperCase(GetCmdTail)) > 0);
+end;
