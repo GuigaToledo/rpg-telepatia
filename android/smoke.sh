@@ -16,17 +16,31 @@ adb exec-out screencap -p > telas/1-entrada.png
 read -r W H < <(adb shell wm size | sed -E 's/.*: ([0-9]+)x([0-9]+).*/\1 \2/')
 tap() { adb shell input tap $(( $1 * W / 320 )) $(( $2 * H / 640 )); sleep "${3:-2}"; }
 
-tap 160 276                       # campo do nome
+# Toca em um elemento pelo texto visível (ou descrição); se não achar, usa a posição reserva.
+tapt() { # texto x y [espera]
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  local xy
+  xy=$(adb shell cat /sdcard/ui.xml | python3 -c '
+import re,sys
+want=sys.argv[1]
+for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    if re.search(r"(?:text|content-desc|hint)=\"" + re.escape(want) + r"\"", node):
+        x1,y1,x2,y2=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",node).groups())
+        if x2>x1 and y2>y1: print((x1+x2)//2,(y1+y2)//2); break
+' "$1")
+  if [ -n "$xy" ]; then adb shell input tap $xy; sleep "${4:-2}"; else echo "(por posição: $1)"; tap "$2" "$3" "${4:-2}"; fi
+}
+tapt 'Como os amigos vão te ver' 160 258     # campo do nome
 adb shell input text Teste; sleep 1
 adb shell input keyevent 4; sleep 2   # fecha o teclado
-tap 275 355                       # Criar código
+tapt 'Criar' 275 338
 adb exec-out screencap -p > telas/2-preenchido.png
-tap 160 412 25                    # Entrar na mesa
+tapt 'Entrar na mesa' 160 397 25
 adb exec-out screencap -p > telas/3-mesa.png
 echo "--- serviço de chamada"
 adb shell dumpsys activity services $PKG | grep -E 'ServiceRecord|isForeground' || echo "serviço não está ativo"
 # Compartilhar tela: toca no botão, aceita o aviso do Android e confere o serviço.
-tap 186 346 4
+tapt 'Compartilhar tela' 186 346 4
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null
 XY=$(adb shell cat /sdcard/ui.xml | python3 -c '
 import re,sys
@@ -40,7 +54,7 @@ if [ -n "$XY" ]; then adb shell input tap $XY; sleep 10; else echo "AVISO: não 
 adb exec-out screencap -p > telas/3c-compartilhando.png
 echo "--- serviço de tela"
 adb shell dumpsys activity services $PKG | grep -A12 'ScreenService' | grep -E 'ScreenService|isForeground' | head -3 || echo "serviço de tela não está ativo"
-tap 186 346 3                     # para de compartilhar
+tapt 'Compartilhar tela' 186 346 3    # para de compartilhar
 tap 301 615 6                     # engrenagem
 adb exec-out screencap -p > telas/4-config.png
 # Escolhe "Viva-voz" na saída: liga o caminho de áudio feito pelo próprio aplicativo.
