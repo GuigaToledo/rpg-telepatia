@@ -12,32 +12,21 @@ adb shell am start -W -n $PKG/.MainActivity
 sleep 30
 adb exec-out screencap -p > telas/1-entrada.png
 
-# Toca em um elemento pelo texto que aparece na tela.
-tap() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
-  local xy
-  xy=$(adb shell cat /sdcard/ui.xml | python3 -c '
-import re,sys
-want=sys.argv[1]
-for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
-    if re.search(r"(?:text|content-desc|hint|resource-id)=\"[^\"]*" + re.escape(want), node):
-        x1,y1,x2,y2=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",node).groups())
-        print((x1+x2)//2,(y1+y2)//2); break
-' "$1")
-  if [ -z "$xy" ]; then echo "não achei na tela: $1"; return 1; fi
-  adb shell input tap $xy
-  sleep 2
-}
+# Toca em posições proporcionais ao tamanho da tela (medidas em uma tela de 320x640).
+read -r W H < <(adb shell wm size | sed -E 's/.*: ([0-9]+)x([0-9]+).*/\1 \2/')
+tap() { adb shell input tap $(( $1 * W / 320 )) $(( $2 * H / 640 )); sleep "${3:-2}"; }
 
-{
-  tap 'in-name' && adb shell input text Teste && adb shell input keyevent 4 && sleep 2 &&
-  tap 'Criar' && tap 'Entrar na mesa' && sleep 20 &&
-  adb exec-out screencap -p > telas/2-mesa.png &&
-  adb shell dumpsys activity services $PKG | grep -E 'ServiceRecord|isForeground' &&
-  tap 'Voz e vídeo' && sleep 5 && adb exec-out screencap -p > telas/3-config.png
-} || echo "AVISO: o roteiro de toques não terminou"
-
-adb exec-out screencap -p > telas/4-final.png
+tap 160 276                       # campo do nome
+adb shell input text Teste; sleep 1
+adb shell input keyevent 4; sleep 2   # fecha o teclado
+tap 275 355                       # Criar código
+adb exec-out screencap -p > telas/2-preenchido.png
+tap 160 412 25                    # Entrar na mesa
+adb exec-out screencap -p > telas/3-mesa.png
+echo "--- serviço de chamada"
+adb shell dumpsys activity services $PKG | grep -E 'ServiceRecord|isForeground' || echo "serviço não está ativo"
+tap 301 615 6                     # engrenagem
+adb exec-out screencap -p > telas/4-config.png
 adb logcat -d > telas/logcat.txt
 grep -E 'chromium.*(CONSOLE|ERROR)' telas/logcat.txt | tail -20 || true
 if grep -A15 'FATAL EXCEPTION' telas/logcat.txt; then echo "O app quebrou"; exit 1; fi

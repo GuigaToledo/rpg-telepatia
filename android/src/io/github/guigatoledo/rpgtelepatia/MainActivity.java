@@ -133,6 +133,11 @@ public class MainActivity extends Activity {
             String p = androidPermission(r);
             if (p != null && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing.add(p);
         }
+        // Opcional: sem ela o fone Bluetooth não aparece como microfone.
+        if (!missing.isEmpty() && Build.VERSION.SDK_INT >= 31
+                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
         if (missing.isEmpty()) {
             grant(request);
         } else {
