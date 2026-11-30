@@ -4,6 +4,8 @@ Chamada de voz e vídeo para jogar RPG online com os amigos.
 
 **Abrir:** https://guigatoledo.github.io/rpg-telepatia/
 
+**Programa para Windows:** [baixar o instalador](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia-Setup.exe). Como não tem assinatura digital, o Windows pode avisar: clique em "Mais informações" e "Executar assim mesmo".
+
 ## Como usar
 1. Escreva seu nome, clique em **Criar** e depois em **Entrar na mesa**.
 2. Copie o link de convite (ícone de corrente) e mande para os amigos.
