@@ -30,6 +30,8 @@
   let pttDown = false;
   let camStream = null;
   let camBusy = false;
+  let screenShare = null;    // { stream, stop }
+  let screenBusy = false;
   let previewStream = null;
   let focusedTile = null;
   let capturingKey = false;
@@ -324,6 +326,104 @@
     $('test-cam').textContent = 'Ver prévia da câmera';
   }
 
+  // ---------- compartilhar tela ----------
+  const canShare = () => !!((native && native.startScreen)
+    || (!native && navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && !/Android|iPhone|iPad/.test(navigator.userAgent)));
+
+  // No app Android a tela chega como imagens, desenhadas em um quadro que vira vídeo.
+  function nativeScreen() {
+    return new Promise((resolve, reject) => {
+      const canvas = el('canvas');
+      const draw = canvas.getContext('2d');
+      let stream = null;
+      let busy = false;
+      let repeat = null;
+      const push = () => { const t = stream && stream.getVideoTracks()[0]; if (t && t.requestFrame) t.requestFrame(); };
+      const stop = () => {
+        clearInterval(repeat);
+        window.__tpScreen = null;
+        window.__tpScreenEnd = null;
+        native.stopScreen();
+      };
+      window.__tpScreenEnd = () => {
+        if (!stream) { window.__tpScreen = null; reject(Object.assign(new Error('cancelado'), { name: 'AbortError' })); return; }
+        stopScreen();
+      };
+      window.__tpScreen = async (base64) => {
+        if (busy) return; // descarta se o anterior ainda não foi desenhado
+        busy = true;
+        try {
+          const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+          if (canvas.width !== image.width || canvas.height !== image.height) {
+            canvas.width = image.width;
+            canvas.height = image.height;
+          }
+          draw.drawImage(image, 0, 0);
+          image.close();
+          if (!stream) {
+            stream = canvas.captureStream(0);
+            repeat = setInterval(() => { draw.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1); push(); }, 1000);
+            resolve({ stream, stop });
+          }
+          push();
+        } catch (err) {
+          console.warn('quadro da tela', err);
+        } finally {
+          busy = false;
+        }
+      };
+      native.startScreen();
+    });
+  }
+
+  async function browserScreen() {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 15, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    return { stream, stop() {} };
+  }
+
+  async function startScreen() {
+    const share = native ? await nativeScreen() : await browserScreen();
+    const video = share.stream.getVideoTracks()[0];
+    if (!room) { share.stop(); stopStream(share.stream); return; }
+    screenShare = share;
+    video.contentHint = 'detail';
+    video.onended = () => stopScreen(); // botão "parar" do próprio sistema
+    room.setScreenTracks(video, share.stream.getAudioTracks()[0] || null);
+    room.setState({ screen: true });
+    render();
+  }
+
+  function stopScreen() {
+    if (!screenShare) return;
+    const share = screenShare;
+    screenShare = null;
+    share.stop();
+    stopStream(share.stream);
+    if (room) {
+      room.setScreenTracks(null, null);
+      room.setState({ screen: false });
+    }
+    render();
+  }
+
+  async function toggleScreen() {
+    if (!room || screenBusy) return;
+    if (screenShare) return stopScreen();
+    screenBusy = true;
+    try {
+      await startScreen();
+    } catch (err) {
+      if (err.name === 'NotSupportedError') toast('Para compartilhar a tela, instale a versão nova do programa.');
+      else if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') toast('Não consegui compartilhar a tela: ' + (err.message || err.name));
+    } finally {
+      screenBusy = false;
+    }
+  }
+
   // ---------- mesa ----------
   function iceServers() {
     const t = cfg.turn;
@@ -376,6 +476,7 @@
   }
 
   function leave() {
+    stopScreen();
     if (room) room.leave();
     room = null;
     stopStream(camStream);
@@ -416,29 +517,50 @@
     return v == null ? 100 : v;
   }
 
+  const SCREEN = '~tela'; // sufixo do quadro e do som da tela compartilhada
+
   function applyVolume(peer) {
-    const audio = audios.get(peer.id);
-    if (!audio) return;
     const volume = Math.max(0, Math.min(1, (cfg.outVol / 100) * (volumeFor(peer) / 100)));
-    audio.volume = volume;
-    // Quando o aplicativo Android toca o som, o elemento fica mudo (só mantém a voz chegando).
-    audio.muted = deaf || !!mic.native;
-    if (mic.native && peer.audio) mic.voice(peer.id, peer.audio, deaf ? 0 : volume);
+    [[peer.id, peer.audio], [peer.id + SCREEN, peer.screenAudio]].forEach(([key, track]) => {
+      const audio = audios.get(key);
+      if (!audio) return;
+      audio.volume = volume;
+      // Quando o aplicativo Android toca o som, o elemento fica mudo (só mantém a voz chegando).
+      audio.muted = deaf || !!mic.native;
+      if (mic.native && track) mic.voice(key, track, deaf ? 0 : volume);
+    });
+  }
+
+  function playTrack(key, track) {
+    if (!track || audios.has(key)) return;
+    const audio = new Audio();
+    audio.autoplay = true;
+    audio.srcObject = new MediaStream([track]);
+    audios.set(key, audio);
+    T.setSink(audio, outId()).then(() => audio.play()).catch(() => toast('Clique na página para liberar o som.'));
   }
 
   function syncAudio(peer) {
-    if (!peer.audio) return;
-    let audio = audios.get(peer.id);
-    if (!audio) {
-      audio = new Audio();
-      audio.autoplay = true;
-      audio.srcObject = new MediaStream([peer.audio]);
-      audios.set(peer.id, audio);
-      T.setSink(audio, outId()).then(() => audio.play()).catch(() => toast('Clique na página para liberar o som.'));
-    }
+    playTrack(peer.id, peer.audio);
+    if (peer.state.screen) playTrack(peer.id + SCREEN, peer.screenAudio);
     applyVolume(peer);
   }
 
+  function paintScreen(id, name, track, mine) {
+    let tile = tiles.get(id);
+    if (!tile) {
+      tile = makeTile(id);
+      tile.classList.add('screen', 'has-video');
+      if (mine) tile.classList.add('me');
+      else focusedTile = id; // tela de um amigo abre em destaque
+    }
+    const video = tile.querySelector('video');
+    const current = video.srcObject && video.srcObject.getVideoTracks()[0];
+    if (current !== track) video.srcObject = new MediaStream([track]);
+    if (video.paused) video.play().catch(() => {});
+    tile.classList.toggle('big', focusedTile === id);
+    tile.querySelector('.tag').textContent = mine ? 'Sua tela' : `Tela de ${name}`;
+  }
   function makeTile(id) {
     const tile = el('div', id === 'me' ? 'tile me' : 'tile');
     const video = el('video');
@@ -538,6 +660,11 @@
       b.setAttribute('aria-pressed', !!camStream);
       b.querySelector('use').setAttribute('href', camStream ? '#i-cam' : '#i-cam-off');
     });
+    all('[data-act=screen]').forEach((b) => {
+      b.hidden = !canShare();
+      b.classList.toggle('on', !!screenShare);
+      b.setAttribute('aria-pressed', !!screenShare);
+    });
     const name = cfg.name || 'Você';
     $('me-name').textContent = name;
     paintAvatar($('me-avatar'), name, myPhoto());
@@ -551,8 +678,16 @@
       video: camStream && camStream.getVideoTracks()[0],
     });
     const ids = new Set(['me']);
+    if (screenShare) {
+      ids.add('me' + SCREEN);
+      paintScreen('me' + SCREEN, name, screenShare.stream.getVideoTracks()[0], true);
+    }
     room.peers.forEach((peer) => {
       ids.add(peer.id);
+      if (peer.state.screen && peer.screen) {
+        ids.add(peer.id + SCREEN);
+        paintScreen(peer.id + SCREEN, peer.name, peer.screen, false);
+      }
       paint(peer.id, {
         name: peer.name, ...peer.state, video: peer.video,
         status: peer.connection === 'connected' ? '' : CONNECTION[peer.connection],
@@ -774,7 +909,7 @@
 
   // ---------- início ----------
   function bind() {
-    const actions = { mute: setMute, deaf: setDeaf, cam: toggleCamera, settings: openSettings, leave };
+    const actions = { mute: setMute, deaf: setDeaf, cam: toggleCamera, screen: toggleScreen, settings: openSettings, leave };
     all('[data-act]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.act]()));
 
     $('join-form').addEventListener('submit', (e) => {

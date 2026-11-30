@@ -11,6 +11,8 @@ import android.graphics.Color;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.projection.MediaProjectionConfig;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -37,6 +39,7 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://guigatoledo.github.io/rpg-telepatia/";
     private static final String HOST = "guigatoledo.github.io";
     private static final int ASK_MEDIA = 1;
+    private static final int ASK_SCREEN = 3;
 
     private WebView web;
     private PermissionRequest pending;
@@ -59,7 +62,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.3");
+        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.4");
         web.addJavascriptInterface(new Bridge(), "TelepatiaNative");
 
         web.setWebViewClient(new WebViewClient() {
@@ -107,6 +110,17 @@ public class MainActivity extends Activity {
                 });
             }
         });
+        ScreenService.listener = new ScreenService.Listener() {
+            @Override
+            public void onFrame(final String base64) {
+                runScript("window.__tpScreen&&window.__tpScreen('" + base64 + "')");
+            }
+
+            @Override
+            public void onEnd() {
+                runScript("window.__tpScreenEnd&&window.__tpScreenEnd()");
+            }
+        };
         // Avisa a página quando um microfone ou fone é conectado ou retirado.
         deviceCallback = new AudioDeviceCallback() {
             @Override
@@ -122,6 +136,35 @@ public class MainActivity extends Activity {
         ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).registerAudioDeviceCallback(deviceCallback, null);
         readLogin(getIntent());
         web.loadUrl(APP_URL);
+    }
+
+    private void runScript(final String code) {
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                web.evaluateJavascript(code, null);
+            }
+        });
+    }
+
+    // ---------- compartilhar tela ----------
+    private void askScreen() {
+        MediaProjectionManager manager = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        Intent ask = Build.VERSION.SDK_INT >= 34
+                ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                : manager.createScreenCaptureIntent();
+        startActivityForResult(ask.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION), ASK_SCREEN);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != ASK_SCREEN) return;
+        if (result == RESULT_OK && data != null && inCall) {
+            startForegroundService(new Intent(this, ScreenService.class).putExtra("code", result).putExtra("data", data));
+        } else {
+            runScript("window.__tpScreenEnd&&window.__tpScreenEnd()");
+        }
     }
 
     private void devicesChanged() {
@@ -266,6 +309,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).unregisterAudioDeviceCallback(deviceCallback);
+        ScreenService.listener = null;
+        stopService(new Intent(this, ScreenService.class));
         audio.stop();
         setCall(false);
         web.destroy();
@@ -300,6 +345,7 @@ public class MainActivity extends Activity {
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             stopService(service);
+            stopService(new Intent(this, ScreenService.class));
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
             if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
             else am.setSpeakerphoneOn(false);
@@ -383,6 +429,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void stopAudio() {
             audio.stop();
+        }
+
+        @JavascriptInterface
+        public void startScreen() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    askScreen();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopScreen() {
+            stopService(new Intent(MainActivity.this, ScreenService.class));
         }
 
         @JavascriptInterface

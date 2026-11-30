@@ -9,6 +9,14 @@
   const HEARTBEAT = 4000;
   const LOST_AFTER = 40000;
 
+  // Ordem fixa dos canais de mídia entre dois participantes.
+  const SLOTS = [
+    { name: 'audio', kind: 'audio' },
+    { name: 'video', kind: 'video' },
+    { name: 'screen', kind: 'video' },
+    { name: 'screenAudio', kind: 'audio' },
+  ];
+
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -38,7 +46,9 @@
       this.clients = [];
       this.audioTrack = null;
       this.videoTrack = null;
-      this.state = { muted: false, deaf: false, speaking: false, cam: false };
+      this.screenTrack = null;
+      this.screenAudioTrack = null;
+      this.state = { muted: false, deaf: false, speaking: false, cam: false, screen: false };
       this.closed = false;
     }
 
@@ -129,8 +139,9 @@
         lastSeen: Date.now(),
         chain: Promise.resolve(),
         candidates: [],
-        state: { muted: false, deaf: false, speaking: false, cam: false },
-        audio: null, video: null, audioSender: null, videoSender: null,
+        state: { muted: false, deaf: false, speaking: false, cam: false, screen: false },
+        audio: null, video: null, screen: null, screenAudio: null,
+        audioSender: null, videoSender: null, screenSender: null, screenAudioSender: null,
         connection: 'new',
       };
       peer.channel = pc.createDataChannel('estado', { negotiated: true, id: 0 });
@@ -145,7 +156,8 @@
       };
       pc.onicecandidate = (e) => e.candidate && this._send({ t: 'ice', to: id, candidate: e.candidate });
       pc.ontrack = (e) => {
-        peer[e.track.kind] = e.track;
+        const slot = SLOTS[pc.getTransceivers().indexOf(e.transceiver)];
+        if (slot) peer[slot.name] = e.track;
         this.events.onPeers();
       };
       pc.onconnectionstatechange = () => {
@@ -165,14 +177,14 @@
     }
 
     _startOffer(peer) {
-      const audio = peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
-      const video = peer.pc.addTransceiver('video', { direction: 'sendrecv' });
-      peer.audioSender = audio.sender;
-      peer.videoSender = video.sender;
-      if (this.audioTrack) audio.sender.replaceTrack(this.audioTrack);
-      if (this.videoTrack) video.sender.replaceTrack(this.videoTrack);
+      SLOTS.forEach((slot) => this._attach(peer, slot, peer.pc.addTransceiver(slot.kind, { direction: 'sendrecv' })));
     }
 
+    _attach(peer, slot, transceiver) {
+      peer[slot.name + 'Sender'] = transceiver.sender;
+      const track = this[slot.name + 'Track'];
+      return track ? transceiver.sender.replaceTrack(track) : Promise.resolve();
+    }
     async _offer(peer) {
       if (peer.pc.signalingState !== 'stable') return;
       await peer.pc.setLocalDescription();
@@ -195,11 +207,10 @@
           return;
         }
         await pc.setRemoteDescription(description);
-        for (const tr of pc.getTransceivers()) {
-          const kind = tr.receiver.track.kind;
-          tr.direction = 'sendrecv';
-          peer[kind + 'Sender'] = tr.sender;
-          await tr.sender.replaceTrack(kind === 'audio' ? this.audioTrack : this.videoTrack);
+        const transceivers = pc.getTransceivers();
+        for (let i = 0; i < transceivers.length && i < SLOTS.length; i++) {
+          transceivers[i].direction = 'sendrecv';
+          await this._attach(peer, SLOTS[i], transceivers[i]);
         }
         await pc.setLocalDescription();
         this._send({ t: 'sdp', to: peer.id, description: pc.localDescription });
@@ -247,12 +258,22 @@
       this._applyBitrates();
     }
 
+    setScreenTracks(video, audio) {
+      this.screenTrack = video;
+      this.screenAudioTrack = audio;
+      this.peers.forEach((p) => {
+        if (p.screenSender) p.screenSender.replaceTrack(video).catch(console.warn);
+        if (p.screenAudioSender) p.screenAudioSender.replaceTrack(audio).catch(console.warn);
+      });
+      this._applyBitrates();
+    }
+
     // Quanto mais gente na mesa, menos banda para cada envio de vídeo.
     _applyBitrates() {
       const count = Math.max(1, this.peers.size);
       const video = Math.round(this.bitrate / Math.max(1, Math.sqrt(count)));
       this.peers.forEach((p) => {
-        [[p.audioSender, 64000], [p.videoSender, video]].forEach(([sender, max]) => {
+        [[p.audioSender, 64000], [p.videoSender, video], [p.screenSender, Math.round(2500000 / Math.max(1, Math.sqrt(count)))], [p.screenAudioSender, 128000]].forEach(([sender, max]) => {
           if (!sender) return;
           const params = sender.getParameters();
           if (!params.encodings || !params.encodings.length) return;

@@ -133,7 +133,8 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
   #sidebar > header { height: 42px; }
   #app:not(.in-call) #channel { display: none; }
   #grid { grid-template-columns: repeat(var(--cols-narrow, 1), minmax(0, 1fr)); }
-  #controls { gap: 8px; padding: 8px; }
+  #controls { gap: 6px; padding: 8px 4px; }
+  .ctl { width: 46px; height: 46px; }
   #settings { padding: 0; }
   .sheet { border-radius: 0; padding: 0 16px 28px; }
   #main, .sheet { padding-top: env(safe-area-inset-top); }

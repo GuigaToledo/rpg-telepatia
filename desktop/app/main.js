@@ -1,12 +1,12 @@
 // Programa de Windows do Rpg Telepatia.
 // A tela é carregada do site, então correções chegam sozinhas, sem reinstalar.
-const { app, BrowserWindow, Menu, screen, session, shell } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, screen, session, shell } = require('electron');
 const http = require('http');
 const path = require('path');
 
 const APP_URL = 'https://guigatoledo.github.io/rpg-telepatia/';
 const ORIGIN = new URL(APP_URL).origin;
-const ALLOWED = new Set(['media', 'speaker-selection', 'clipboard-sanitized-write', 'screen-wake-lock']);
+const ALLOWED = new Set(['media', 'speaker-selection', 'clipboard-sanitized-write', 'screen-wake-lock', 'display-capture']);
 const hidden = process.env.RPGT_HIDDEN === '1'; // testes automáticos
 
 app.setName('Rpg Telepatia');
@@ -83,6 +83,36 @@ function exitMini() {
   page('window.Telepatia.setMini(false)').catch(() => {});
 }
 
+// Compartilhar tela: janela própria para escolher o monitor ou o programa.
+async function chooseScreen(request, callback) {
+  let answered = false;
+  const answer = (streams) => {
+    if (answered) return;
+    answered = true;
+    try { callback(streams); } catch (_) { /* pedido cancelado */ }
+  };
+  // Nos testes automáticos compartilha só a própria página, nunca a tela do computador.
+  if (hidden) return answer({ video: request.frame });
+  const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
+  const picker = new BrowserWindow({
+    parent: win, modal: true, width: 760, height: 560, title: 'Compartilhar tela', backgroundColor: '#27222f',
+    webPreferences: { preload: path.join(__dirname, 'picker-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  const onPick = (event, id, sound) => {
+    if (event.sender !== picker.webContents) return;
+    const source = sources.find((s) => s.id === id);
+    answer(source ? { video: source, ...(sound ? { audio: 'loopback' } : {}) } : {});
+    picker.close();
+  };
+  ipcMain.on('screen-picked', onPick);
+  picker.on('closed', () => {
+    ipcMain.removeListener('screen-picked', onPick);
+    answer({});
+  });
+  await picker.loadFile(path.join(__dirname, 'picker.html'));
+  picker.webContents.send('screen-sources', sources.map((s) => ({ id: s.id, name: s.name, image: s.thumbnail.toDataURL() })));
+}
+
 const fromApp = (url) => {
   try { return new URL(url).origin === ORIGIN; } catch (_) { return false; }
 };
@@ -101,7 +131,7 @@ function createWindow() {
   });
 
   const web = win.webContents;
-  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.2`);
+  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.4`);
   web.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(GOOGLE_LOGIN)) startLogin(url);
     else if (url === `${APP_URL}#expandir`) exitMini();
@@ -134,6 +164,10 @@ if (!app.requestSingleInstanceLock()) {
       done(ALLOWED.has(permission) && fromApp(details.requestingUrl));
     });
     session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => ALLOWED.has(permission) && fromApp(origin));
+    session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+      if (!fromApp(request.securityOrigin)) { try { callback({}); } catch (_) { /* recusado */ } return; }
+      chooseScreen(request, callback).catch(() => { try { callback({}); } catch (_) { /* recusado */ } });
+    });
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

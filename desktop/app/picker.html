@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Compartilhar tela</title>
+<style>
+  body { margin: 0; padding: 16px; background: #27222f; color: #ece8f1; font: 14px "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  label { display: block; margin-bottom: 12px; }
+  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  button { background: #322c3c; color: inherit; border: 2px solid transparent; border-radius: 10px; padding: 8px; font: inherit; cursor: pointer; min-width: 0; }
+  button:hover, button:focus-visible { border-color: #e8a33d; outline: none; }
+  img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 6px; }
+  span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+  <h1>Escolha o que compartilhar</h1>
+  <label><input type="checkbox" id="sound"> Enviar também o som do computador (os amigos podem ouvir a própria voz de volta)</label>
+  <div id="list"></div>
+<script>
+  window.picker.onSources((sources) => {
+    document.getElementById('list').replaceChildren(...sources.map((s) => {
+      const button = document.createElement('button');
+      const image = document.createElement('img');
+      const name = document.createElement('span');
+      image.src = s.image;
+      image.alt = '';
+      name.textContent = s.name;
+      button.append(image, name);
+      button.addEventListener('click', () => window.picker.choose(s.id, document.getElementById('sound').checked));
+      return button;
+    }));
+  });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.close(); });
+</script>
+</body>
+</html>
