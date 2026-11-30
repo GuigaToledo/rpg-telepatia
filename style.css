@@ -142,6 +142,18 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
   input:not([type=range]):not([type=checkbox]):not([type=radio]), select { font-size: 16px; }
 }
 .hint { background: var(--card); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+#mini-bar { display: none; }
+body.mini #app { display: flex; }
+body.mini #rail, body.mini #sidebar, body.mini #controls, body.mini #alone, body.mini #settings, body.mini #toast { display: none !important; }
+body.mini #main { flex: 1; padding: 0; }
+body.mini #grid, body.mini #grid.focused { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); gap: 2px; padding: 2px; }
+body.mini #grid.has-others .tile.me, body.mini #grid.focused .tile:not(.big) { display: none; }
+body.mini #grid.focused .tile.big { grid-column: 1 / -1; grid-row: auto; }
+body.mini .tile, body.mini .tile::after { border-radius: 4px; }
+body.mini .tile .avatar { width: 44px; height: 44px; font-size: 20px; }
+body.mini .tag { left: 3px; bottom: 3px; font-size: 10px; padding: 0 5px; }
+body.mini.desktop #mini-bar { display: flex; gap: 4px; position: fixed; top: 6px; right: 6px; z-index: 30; background: #000b; border-radius: 8px; padding: 2px; opacity: .55; }
+body.mini.desktop #mini-bar:hover { opacity: 1; }
 #account { display: flex; flex-direction: column; }
 .btn.google { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; padding: 12px; }
 .btn.google svg { width: 20px; height: 20px; }

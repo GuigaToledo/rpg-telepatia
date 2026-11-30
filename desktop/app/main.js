@@ -1,6 +1,6 @@
 // Programa de Windows do Rpg Telepatia.
 // A tela é carregada do site, então correções chegam sozinhas, sem reinstalar.
-const { app, BrowserWindow, Menu, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, screen, session, shell } = require('electron');
 const http = require('http');
 const path = require('path');
 
@@ -49,6 +49,40 @@ function startLogin(url) {
   setTimeout(() => { if (loginServer === server) stopLogin(); }, 5 * 60 * 1000);
 }
 
+// Janelinha: ao minimizar durante uma chamada, os vídeos ficam sobre os outros programas.
+let mini = null; // posição da janela grande, enquanto a janelinha está ativa
+
+const page = (code) => win.webContents.executeJavaScript(code);
+
+async function enterMini() {
+  if (mini || !win) return;
+  const inCall = await page('!!(window.Telepatia && window.Telepatia.inCall && window.Telepatia.inCall())').catch(() => false);
+  if (!inCall || !win) return;
+  win.restore();
+  const maximized = win.isMaximized();
+  if (maximized) win.unmaximize();
+  mini = { bounds: win.getBounds(), maximized };
+  const area = screen.getDisplayMatching(mini.bounds).workArea;
+  const width = 380;
+  const height = 260;
+  win.setMinimumSize(220, 160);
+  win.setAlwaysOnTop(true, 'floating');
+  win.setBounds({ x: area.x + area.width - width - 16, y: area.y + area.height - height - 16, width, height });
+  page('window.Telepatia.setMini(true)').catch(() => {});
+}
+
+function exitMini() {
+  if (!mini || !win) return;
+  const { bounds, maximized } = mini;
+  mini = null;
+  win.setAlwaysOnTop(false);
+  win.setMinimumSize(380, 560);
+  win.setBounds(bounds);
+  if (maximized) win.maximize();
+  win.focus();
+  page('window.Telepatia.setMini(false)').catch(() => {});
+}
+
 const fromApp = (url) => {
   try { return new URL(url).origin === ORIGIN; } catch (_) { return false; }
 };
@@ -67,9 +101,10 @@ function createWindow() {
   });
 
   const web = win.webContents;
-  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.1`);
+  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.2`);
   web.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(GOOGLE_LOGIN)) startLogin(url);
+    else if (url === `${APP_URL}#expandir`) exitMini();
     return { action: 'deny' };
   });
   web.on('will-navigate', (event, url) => { if (!url.startsWith(APP_URL)) event.preventDefault(); });
@@ -79,7 +114,9 @@ function createWindow() {
   web.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === 'F5') { web.reloadIgnoringCache(); event.preventDefault(); }
   });
-  win.on('closed', () => { win = null; });
+  win.on('minimize', () => { enterMini(); }); // minimizar de novo esconde a janelinha de verdade
+  win.on('maximize', () => { if (mini) { mini.maximized = true; exitMini(); } });
+  win.on('closed', () => { win = null; mini = null; });
   win.loadURL(APP_URL);
 }
 

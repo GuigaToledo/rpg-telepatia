@@ -27,6 +27,7 @@
   <symbol id="i-leave" viewBox="0 0 24 24"><path d="M3 15c0-8 18-8 18 0v2l-5-1v-3c-2-1-6-1-8 0v3l-5 1z"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
 </svg>
 
 <div id="app">
@@ -196,6 +197,11 @@
       </div>
     </details>
   </div>
+</div>
+
+<div id="mini-bar">
+  <button class="icon-btn" data-act="mute" title="Microfone"><svg class="ico"><use href="#i-mic"/></svg></button>
+  <button class="icon-btn" id="mini-expand" title="Voltar à janela grande"><svg class="ico"><use href="#i-expand"/></svg></button>
 </div>
 
 <div id="toast" role="status"></div>

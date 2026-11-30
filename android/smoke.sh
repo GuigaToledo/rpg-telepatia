@@ -27,6 +27,11 @@ echo "--- serviço de chamada"
 adb shell dumpsys activity services $PKG | grep -E 'ServiceRecord|isForeground' || echo "serviço não está ativo"
 tap 301 615 6                     # engrenagem
 adb exec-out screencap -p > telas/4-config.png
+adb shell input keyevent 4; sleep 2   # fecha as configurações
+adb shell input keyevent 3; sleep 5   # botão início: deve virar janela pequena
+adb exec-out screencap -p > telas/5-janela-pequena.png
+echo "--- janela pequena"
+adb shell dumpsys activity activities | grep -iE 'mode=pinned|windowingMode=pinned' | head -3 || echo "sem janela pequena"
 adb logcat -d > telas/logcat.txt
 grep -E 'chromium.*(CONSOLE|ERROR)' telas/logcat.txt | tail -20 || true
 if grep -A15 'FATAL EXCEPTION' telas/logcat.txt; then echo "O app quebrou"; exit 1; fi

@@ -395,7 +395,7 @@
   }
 
   function makeTile(id) {
-    const tile = el('div', 'tile');
+    const tile = el('div', id === 'me' ? 'tile me' : 'tile');
     const video = el('video');
     video.autoplay = true;
     video.playsInline = true;
@@ -529,6 +529,7 @@
     $('grid').style.setProperty('--cols', Math.ceil(Math.sqrt(n)));
     $('grid').style.setProperty('--cols-narrow', n > 3 ? 2 : 1);
     $('alone').hidden = room.peers.size > 0;
+    $('grid').classList.toggle('has-others', room.peers.size > 0);
   }
 
   // Latência de cada amigo, na lista lateral.
@@ -804,6 +805,7 @@
   }
 
   bind();
+  document.body.classList.toggle('desktop', /Electron\//.test(navigator.userAgent));
   $('in-name').value = cfg.name;
   T.login.receiveFromAddress();
   $('in-room').value = (location.hash.includes('sala=') && cleanCode(location.hash)) || cfg.room;
@@ -822,6 +824,14 @@
     closeSettings();
     return true;
   };
+
+  // Janela pequena (picture-in-picture no Android, janelinha flutuante no Windows): só os vídeos.
+  T.inCall = () => !!room;
+  T.setMini = (on) => {
+    document.body.classList.toggle('mini', !!on);
+    render();
+  };
+  $('mini-expand').addEventListener('click', () => window.open(location.origin + location.pathname + '#expandir'));
 
   // Usado pelos testes automáticos.
   T.debug = { get room() { return room; }, mic, get cfg() { return cfg; } };

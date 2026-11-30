@@ -2,15 +2,18 @@ package io.github.guigatoledo.rpgtelepatia;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.PictureInPictureParams;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Rational;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -53,7 +56,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.2");
         web.addJavascriptInterface(new Bridge(), "TelepatiaNative");
 
         web.setWebViewClient(new WebViewClient() {
@@ -101,7 +104,7 @@ public class MainActivity extends Activity {
 
     private void openExternal(Uri url) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, url));
+            startActivity(new Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION));
         } catch (Exception ignored) {
             // Nenhum navegador disponível.
         }
@@ -194,10 +197,39 @@ public class MainActivity extends Activity {
             @Override
             public void onReceiveValue(String handled) {
                 if ("true".equals(handled)) return;
-                if (inCall) moveTaskToBack(true);
-                else finish();
+                if (!inCall) finish();
+                else if (!enterMini()) moveTaskToBack(true);
             }
         });
+    }
+
+    // ---------- janela pequena ----------
+    private PictureInPictureParams miniParams(boolean automatic) {
+        PictureInPictureParams.Builder params = new PictureInPictureParams.Builder().setAspectRatio(new Rational(3, 4));
+        if (Build.VERSION.SDK_INT >= 31) params.setAutoEnterEnabled(automatic);
+        return params.build();
+    }
+
+    private boolean enterMini() {
+        if (!inCall || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false;
+        try {
+            return enterPictureInPictureMode(miniParams(true));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Botão início ou troca de aplicativo durante a chamada. No Android 12 ou mais novo é automático. */
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT < 31) enterMini();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean mini, Configuration config) {
+        super.onPictureInPictureModeChanged(mini, config);
+        web.evaluateJavascript("window.Telepatia&&window.Telepatia.setMini&&window.Telepatia.setMini(" + mini + ")", null);
     }
 
     @Override
@@ -210,6 +242,13 @@ public class MainActivity extends Activity {
     private void setCall(boolean on) {
         if (on == inCall) return;
         inCall = on;
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                setPictureInPictureParams(miniParams(on));
+            } catch (Exception ignored) {
+                // Aparelho sem janela pequena.
+            }
+        }
         Intent service = new Intent(this, CallService.class);
         if (on) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -301,7 +340,7 @@ public class MainActivity extends Activity {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("text/plain");
             send.putExtra(Intent.EXTRA_TEXT, text);
-            startActivity(Intent.createChooser(send, "Convidar para a mesa"));
+            startActivity(Intent.createChooser(send, "Convidar para a mesa").addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION));
         }
 
         @JavascriptInterface
