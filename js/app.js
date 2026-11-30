@@ -13,7 +13,7 @@
     echo: true, noise: true, agc: true,
     quality: '720', mirror: true,
     turn: { url: '', user: '', pass: '' },
-    volumes: {},
+    volumes: {}, musicVol: 40, youtubeKey: '',
   };
 
   let cfg = Object.assign({}, DEFAULTS);
@@ -448,7 +448,7 @@
       cfg.rooms = [code, ...cfg.rooms.filter((r) => r !== code)].slice(0, 8);
       save();
 
-      const chat = T.chatUi.start(code);
+      const chat = T.chatUi.start(code, { onPeer: (id) => T.music.hello(id), onOther: (id, data) => { if (data.t === 'music') T.music.receive(data); } });
       room = new T.Room(code, {
         name,
         iceServers: iceServers(),
@@ -481,6 +481,7 @@
   function leave() {
     stopScreen();
     T.chatUi.stop();
+    T.music.reset();
     if (room) room.leave();
     room = null;
     stopStream(camStream);
@@ -510,6 +511,7 @@
     $('side-title').textContent = inCall ? cfg.room : 'Rpg Telepatia';
     renderRail();
     render();
+    T.music.render();
     if (native) {
       native.setInCall(inCall);
       if (inCall) setTimeout(applyNativeOutput, 700);
@@ -772,6 +774,7 @@
 
   function afterVoiceToggle() {
     applyMicConfig();
+    T.music.volume();
     if (room) room.setState({ muted: muted || deaf, deaf });
     render();
   }
@@ -996,6 +999,7 @@
     toast,
     paintAvatar,
     outputId: () => outId(),
+    command: async (body) => { const reply = await T.music.command(body); if (reply) T.chatUi.notice(reply); },
     identity: () => ({ name: cfg.name || 'Aventureiro', photo: myPhoto() }),
     // Durante a gravação o microfone da chamada fica mudo, para os amigos não ouvirem o recado ao vivo.
     recordingStream: async () => {
@@ -1007,6 +1011,23 @@
       return { stream: source.stream, stop: () => { source.stop(); muted = was; afterVoiceToggle(); } };
     },
   });
+  T.music.init({
+    toast,
+    notice: (text) => T.chatUi.notice(text),
+    inCall: () => !!room,
+    me: () => (T.chatUi.chat ? T.chatUi.chat.me : ''),
+    myName: () => cfg.name || 'Aventureiro',
+    send: (data) => T.chatUi.chat && T.chatUi.chat.peers.forEach((_, id) => T.chatUi.chat.sendTo(id, data)),
+    sendTo: (id, data) => T.chatUi.chat && T.chatUi.chat.sendTo(id, data),
+    outputId: () => outId(),
+    silenced: () => deaf,
+    volume: () => cfg.musicVol,
+    setVolume: (v) => { cfg.musicVol = v; save(); },
+    youtubeKey: () => cfg.youtubeKey,
+    setYoutubeKey: (v) => { cfg.youtubeKey = v; save(); },
+  });
+  T.musicButton = (on) => $('open-music').classList.toggle('on', on);
+  $('open-music').addEventListener('click', () => T.music.toggleAdd());
   bind();
   document.body.classList.toggle('desktop', /Electron\//.test(navigator.userAgent));
   $('in-name').value = cfg.name;

@@ -133,6 +133,9 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
   #sidebar > header { height: 42px; }
   #app:not(.in-call) #channel { display: none; }
   #chat-input { font-size: 16px; }
+  #music { flex-direction: column; max-height: 60%; overflow-y: auto; gap: 8px; }
+  #music-player { width: 100%; }
+  #music-side { overflow: visible; }
   #composer { padding: 8px 6px; gap: 4px; }
   #grid { grid-template-columns: repeat(var(--cols-narrow, 1), minmax(0, 1fr)); }
   #controls { gap: 6px; padding: 8px 4px; }
@@ -186,6 +189,24 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
 @keyframes blink { to { opacity: .2; } }
 #chat-input { flex: 1; min-width: 0; resize: none; background: var(--input); border: 1px solid #ffffff1f; border-radius: 8px; padding: 9px 10px; font: inherit; color: inherit; height: 42px; }
 #composer .icon-btn { height: 42px; width: 38px; }
+#music { display: flex; gap: 12px; padding: 10px 12px; background: var(--side); border-bottom: 1px solid #0006; flex: none; max-height: 55%; overflow: hidden; }
+#music-player { width: 300px; flex: none; }
+#music.idle #music-player { display: none; }
+.music-box, .music-box iframe { width: 100%; height: 200px; border: 0; border-radius: 8px; }
+.music-box audio { width: 100%; }
+#music-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+#music-side > * { flex: none; }
+#music-now { display: flex; flex-direction: column; }
+#music-now strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#music-buttons, #music-form { display: flex; gap: 6px; align-items: center; }
+#music-vol { flex: 1; min-width: 60px; max-width: 160px; }
+#music-form input, #music-key { padding: 6px 8px; font-size: 14px; }
+#music details summary { margin: 0; font-size: 13px; }
+#music-queue { margin: 4px 0; padding-left: 22px; }
+#music-queue li.now { color: var(--accent); }
+.q-name { background: none; border: 0; padding: 2px 0; color: inherit; text-align: left; max-width: calc(100% - 34px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+#music-queue .icon-btn { display: inline-block; vertical-align: middle; padding: 0 6px; }
+body.mini #music { position: fixed; left: -9999px; }
 #mini-bar { display: none; }
 body.mini #app { display: flex; }
 body.mini #chat, body.mini #rail, body.mini #sidebar, body.mini #controls, body.mini #alone, body.mini #settings, body.mini #toast { display: none !important; }
