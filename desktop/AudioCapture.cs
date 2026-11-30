@@ -10,6 +10,13 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Reflection;
+
+[assembly: AssemblyTitle("Rpg Telepatia - captura de som")]
+[assembly: AssemblyProduct("Rpg Telepatia")]
+[assembly: AssemblyCompany("GuigaToledo")]
+[assembly: AssemblyDescription("Captura o som do programa escolhido para transmitir na mesa")]
+[assembly: AssemblyVersion("1.0.0.0")]
 
 [ComImport, Guid("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IAgileObject { }

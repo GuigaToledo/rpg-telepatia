@@ -1,4 +1,5 @@
-# Monta o programa de Windows: baixa o Electron oficial, confere, junta o app e gera o instalador.
+﻿# Monta o programa de Windows: baixa o Electron oficial, confere, junta o app e gera o instalador.
+param([switch]$ExigirInstalador)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -41,14 +42,14 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /nologo /optimize+ /codepage:65001 /platform:x64 "/out:$appDir\TelepatiaAudio.exe" (Join-Path $root 'AudioCapture.cs')
 if ($LASTEXITCODE -ne 0) { throw 'falha ao compilar o capturador' }
 
-$payload = Join-Path $build 'payload.zip'
-if (Test-Path $payload) { Remove-Item $payload }
-[IO.Compression.ZipFile]::CreateFromDirectory($stage, $payload)
-
-$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-$out = Join-Path $dist 'RpgTelepatia-Setup.exe'
-& $csc /nologo /target:winexe /optimize+ /codepage:65001 `
-    /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
-    "/win32icon:$ico" "/resource:$payload,payload.zip" "/out:$out" (Join-Path $root 'Setup.cs')
-if ($LASTEXITCODE -ne 0) { throw 'falha ao compilar o instalador' }
-Get-Item $out | Select-Object Name, Length
+# Instalador padrão (Inno Setup). Sem ele instalado, só a pasta do programa é montada.
+$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) {
+    if ($ExigirInstalador) { throw 'Inno Setup 6 não encontrado' }
+    "Programa montado em $stage (o instalador é gerado pelo GitHub Actions)."
+    return
+}
+$version = (Get-Content (Join-Path $root 'app\package.json') -Raw | ConvertFrom-Json).version
+& $iscc /Q "/DVersion=$version" (Join-Path $root 'installer.iss')
+if ($LASTEXITCODE -ne 0) { throw 'falha ao gerar o instalador' }
+Get-Item (Join-Path $dist 'RpgTelepatia-Setup.exe') | Select-Object Name, Length

@@ -152,7 +152,7 @@ function registerUpdate() {
     const file = path.join(app.getPath('temp'), 'RpgTelepatia-Setup.exe');
     fs.writeFileSync(file, data);
     if (hidden) return 'conferido'; // testes não instalam
-    spawn(file, ['/silent', '/relaunch'], { detached: true, stdio: 'ignore' }).unref();
+    spawn(file, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH'], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => app.quit(), 500);
     return 'instalando';
   });

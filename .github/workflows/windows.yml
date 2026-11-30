@@ -1,0 +1,39 @@
+name: Windows
+on:
+  push:
+    paths: ['desktop/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  instalador:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar o programa e o instalador
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1 -ExigirInstalador
+      - name: Testar instalar e desinstalar
+        shell: powershell
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\Rpg Telepatia"
+          $p = Start-Process desktop\dist\RpgTelepatia-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "instalador saiu com $($p.ExitCode)" }
+          foreach ($f in 'Rpg Telepatia.exe', 'resources\app\main.js', 'resources\app\TelepatiaAudio.exe', 'unins000.exe') {
+            if (-not (Test-Path "$dir\$f")) { throw "faltou $f" }
+          }
+          # instalar por cima (o caminho da atualização automática)
+          $p = Start-Process desktop\dist\RpgTelepatia-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "atualização saiu com $($p.ExitCode)" }
+          Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          Start-Sleep 5
+          if (Test-Path "$dir\Rpg Telepatia.exe") { throw 'a desinstalação não removeu o programa' }
+          'instalar, atualizar e desinstalar: ok'
+      # Registro público de que o arquivo foi gerado por este repositório
+      - uses: actions/attest-build-provenance@v2
+        with: { subject-path: desktop/dist/RpgTelepatia-Setup.exe }
+      - uses: actions/upload-artifact@v4
+        with: { name: setup, path: desktop/dist/RpgTelepatia-Setup.exe }

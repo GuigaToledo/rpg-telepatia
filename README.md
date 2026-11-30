@@ -4,7 +4,7 @@ Chamada de voz e vídeo para jogar RPG online com os amigos.
 
 **Abrir:** https://guigatoledo.github.io/rpg-telepatia/
 
-**Programa para Windows:** [baixar o instalador](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia-Setup.exe). Como não tem assinatura digital, o Windows pode avisar: clique em "Mais informações" e "Executar assim mesmo".
+**Programa para Windows:** [baixar o instalador](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia-Setup.exe). O instalador é gerado publicamente pelo [GitHub Actions](https://github.com/GuigaToledo/rpg-telepatia/actions/workflows/windows.yml) com o Inno Setup. Como não tem assinatura digital paga, o Windows pode avisar: clique em "Mais informações" e "Executar assim mesmo".
 
 **Android:** [baixar o APK](https://github.com/GuigaToledo/rpg-telepatia/releases/latest/download/RpgTelepatia.apk), abrir o arquivo e permitir a instalação. Se você instalou a primeira versão de teste, desinstale-a antes (só desta vez).
 
