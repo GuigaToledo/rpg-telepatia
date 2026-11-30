@@ -28,9 +28,15 @@ jobs:
               -alias teste -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Teste"
             echo "::warning::APK de teste, assinado com chave descartável"
           fi
-          KEYSTORE="$RUNNER_TEMP/release.p12" bash android/build.sh
+          export KEYSTORE="$RUNNER_TEMP/release.p12"
+          DEBUG=1 bash android/build.sh && mv android/build/RpgTelepatia-teste.apk "$RUNNER_TEMP/"
+          bash android/build.sh
+          mv "$RUNNER_TEMP/RpgTelepatia-teste.apk" android/build/
+          rm "$KEYSTORE"
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: android/build/RpgTelepatia.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: apk-teste, path: android/build/RpgTelepatia-teste.apk }
 
   teste:
     needs: apk
@@ -38,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: apk }
+        with: { name: apk-teste }
       - name: Liberar aceleração do emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

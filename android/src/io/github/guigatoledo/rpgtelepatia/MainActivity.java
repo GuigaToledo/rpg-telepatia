@@ -68,6 +68,10 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.rgb(30, 26, 36));
         getWindow().setNavigationBarColor(Color.rgb(21, 18, 26));
 
+        // Depurador do WebView só no APK de teste.
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(39, 34, 47));
         WebSettings s = web.getSettings();
