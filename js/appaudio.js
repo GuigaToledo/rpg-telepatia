@@ -14,7 +14,7 @@
   // Transforma blocos de PCM estéreo (48 kHz, 16 bits) em uma faixa de áudio.
   async function pcmTrack() {
     const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'playback' });
-    await ctx.audioWorklet.addModule('js/worklet.js');
+    await ctx.audioWorklet.addModule(T.workletUrl());
     const node = new AudioWorkletNode(ctx, 'telepatia-pcm-stereo', { numberOfInputs: 0, outputChannelCount: [2] });
     const out = ctx.createMediaStreamDestination();
     node.connect(out);

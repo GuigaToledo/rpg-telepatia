@@ -10,6 +10,12 @@
   };
 
   const sinkSupported = 'setSinkId' in HTMLMediaElement.prototype;
+  // Mesma versão da página, para não misturar arquivos antigos e novos.
+  const workletUrl = () => {
+    const meta = document.querySelector('meta[name="versao"]');
+    return 'js/worklet.js' + (meta && meta.content ? '?v=' + meta.content : '');
+  };
+  T.workletUrl = workletUrl;
 
   async function listDevices() {
     const all = await navigator.mediaDevices.enumerateDevices();
@@ -60,7 +66,7 @@
     async init() {
       if (this.ctx) return;
       const ctx = this.unlock();
-      await ctx.audioWorklet.addModule('js/worklet.js');
+      await ctx.audioWorklet.addModule(workletUrl());
       const node = new AudioWorkletNode(ctx, 'telepatia-mic', {
         numberOfInputs: 1,
         numberOfOutputs: 2,

@@ -27,12 +27,13 @@ static class Setup
     [STAThread]
     static int Main(string[] args)
     {
-        bool silent = false, uninstall = false, test = false;
+        bool silent = false, uninstall = false, test = false, relaunch = false;
         string dir = DefaultDir;
         foreach (string a in args)
         {
             if (a == "/silent") silent = true;
             else if (a == "/uninstall") uninstall = true;
+            else if (a == "/relaunch") relaunch = true; // atualização automática
             else if (a.StartsWith("/dir=")) { dir = Path.GetFullPath(a.Substring(5)); test = true; }
         }
         try
@@ -40,7 +41,9 @@ static class Setup
             if (uninstall) return Uninstall(silent);
             if (!silent && MessageBox.Show("Instalar o Rpg Telepatia neste computador?", Name,
                     MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 1;
+            if (relaunch) System.Threading.Thread.Sleep(1500); // espera o programa fechar
             Install(dir, test);
+            if (relaunch) Process.Start(Path.Combine(dir, ExeName));
             if (!silent)
             {
                 MessageBox.Show("Instalado! O atalho está na área de trabalho.", Name, MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -67,7 +67,8 @@
 
   class Room {
     // events: onPeers(), onStatus(texto, ok), onState(peer), onChannels(peer), onGone(id)
-    constructor(code, { name, iceServers, bitrate, events }) {
+    constructor(code, { name, iceServers, bitrate, previous, events }) {
+      this.previous = previous || ''; // minha sessão antiga (antes de reiniciar para atualizar)
       this.code = code;
       this.id = randomId();
       this.name = name;
@@ -123,6 +124,7 @@
     async _send(msg) {
       if (!this.key) return;
       const body = Object.assign({ from: this.id, name: this.name, m: randomId() }, msg);
+      if (this.previous && (msg.t === 'hello' || msg.t === 'welcome' || msg.t === 'ping')) body.prev = this.previous;
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, enc.encode(JSON.stringify(body))));
       const packet = new Uint8Array(iv.length + data.length);
@@ -151,6 +153,12 @@
         this.gone.add(msg.from);
         this._remove(msg.from);
         return;
+      }
+
+      // Quem reiniciou avisa qual era a sessão antiga, para ela sair da lista na hora.
+      if (msg.prev && msg.prev !== this.id) {
+        this.gone.add(String(msg.prev));
+        this._remove(String(msg.prev));
       }
 
       // Retransmissor configurado por um amigo passa a valer para todos.

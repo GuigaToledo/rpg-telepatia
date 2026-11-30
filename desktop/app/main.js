@@ -1,6 +1,8 @@
 // Programa de Windows do Rpg Telepatia.
 // A tela é carregada do site, então correções chegam sozinhas, sem reinstalar.
-const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, screen, session, shell } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, net, screen, session, shell } = require('electron');
+const crypto = require('crypto');
+const fs = require('fs');
 const http = require('http');
 const { execFile, spawn } = require('child_process');
 const path = require('path');
@@ -138,6 +140,24 @@ function handle(channel, fn) {
   });
 }
 
+// ---------- atualização do programa ----------
+function registerUpdate() {
+  handle('app-update', async (url, sha256) => {
+    if (!String(url).startsWith(DOWNLOADS + 'download/') || !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('endereço inválido');
+    const res = await net.fetch(url);
+    if (!res.ok) throw new Error('não consegui baixar');
+    const data = Buffer.from(await res.arrayBuffer());
+    // Só instala exatamente o arquivo anunciado pelo site.
+    if (crypto.createHash('sha256').update(data).digest('hex') !== sha256) throw new Error('o arquivo baixado não confere');
+    const file = path.join(app.getPath('temp'), 'RpgTelepatia-Setup.exe');
+    fs.writeFileSync(file, data);
+    if (hidden) return 'conferido'; // testes não instalam
+    spawn(file, ['/silent', '/relaunch'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 500);
+    return 'instalando';
+  });
+}
+
 function registerAudio() {
   handle('audio-list', () => new Promise((resolve, reject) => {
     execFile(CAPTURE, ['list'], { encoding: 'utf8', windowsHide: true }, (err, out) => {
@@ -236,6 +256,7 @@ if (!app.requestSingleInstanceLock()) {
       chooseScreen(request, callback).catch(() => { try { callback({}); } catch (_) { /* recusado */ } });
     });
     registerAudio();
+    registerUpdate();
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

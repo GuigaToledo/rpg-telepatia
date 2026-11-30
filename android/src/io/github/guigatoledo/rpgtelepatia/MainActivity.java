@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.7");
+        s.setUserAgentString(s.getUserAgentString() + " RpgTelepatiaAndroid/1.8");
         web.addJavascriptInterface(new Bridge(), "TelepatiaNative");
 
         web.setWebViewClient(new WebViewClient() {
@@ -98,6 +98,9 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 pageReady = url.startsWith(APP_URL);
                 deliverLogin();
+                if (pageReady && isInPictureInPictureMode()) {
+                    view.evaluateJavascript("window.Telepatia&&window.Telepatia.setMini&&window.Telepatia.setMini(true)", null);
+                }
             }
 
             @Override
@@ -606,6 +609,21 @@ public class MainActivity extends Activity {
                 saving = null;
                 savingUri = null;
             }
+        }
+
+        // Atualização do aplicativo.
+        @JavascriptInterface
+        public int appVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (PackageManager.NameNotFoundException e) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean installUpdate(String url, String sha256) {
+            return AppUpdater.start(MainActivity.this, url, sha256);
         }
 
         @JavascriptInterface

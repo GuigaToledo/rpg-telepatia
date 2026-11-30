@@ -151,6 +151,8 @@ shot('7-viva-voz')
 page.js("document.getElementById('close-settings').click();true")
 time.sleep(2)
 
+print('versão do app:', page.js('TelepatiaNative.appVersion()'))
+
 # janela pequena
 adb('shell', 'input', 'keyevent', '3')
 time.sleep(5)

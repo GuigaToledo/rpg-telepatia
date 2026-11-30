@@ -38,6 +38,7 @@
   let focusedTile = null;
   let capturingKey = false;
   let wakeLock = null;
+  let resumeId = '';       // sessão anterior, quando a página reiniciou para atualizar
   const audios = new Map();   // id do participante -> <audio>
   const tiles = new Map();    // id -> elemento do quadro
   const rows = new Map();     // id -> linha na lista
@@ -554,6 +555,7 @@
       cfg.rooms = [code, ...cfg.rooms.filter((r) => r !== code)].slice(0, 8);
       save();
 
+      if (!resumeId) resumeId = '';
       const chat = T.chatUi.start(code, { onPeer: (id) => T.music.hello(id), onOther: (id, data) => {
         if (data.t === 'music') T.music.receive(data);
         else if (String(data.t).startsWith('replay')) T.recovery.receive(id, data);
@@ -561,6 +563,7 @@
       room = new T.Room(code, {
         name,
         iceServers: iceServers(),
+        previous: resumeId,
         bitrate: T.QUALITY[cfg.quality].bitrate,
         events: {
           onPeers: render,
@@ -573,6 +576,7 @@
           },
         },
       });
+      resumeId = '';
       room.audioTrack = mic.track;
       room.buffer = cfg.buffer;
       room.setState({ muted: muted || deaf, deaf, photo: myPhoto() });
@@ -613,7 +617,7 @@
     showCall(false);
   }
 
-  function showCall(inCall) {
+  function showCall(inCall, keepNative) {
     $('app').classList.toggle('in-call', inCall);
     $('lobby').hidden = inCall;
     $('call').hidden = !inCall || !!T.chatUi.channel;
@@ -624,7 +628,7 @@
     renderRail();
     render();
     T.music.render();
-    if (native) {
+    if (native && !keepNative) {
       native.setInCall(inCall);
       if (inCall) setTimeout(applyNativeOutput, 700);
     }
@@ -1216,7 +1220,7 @@
   $('in-name').value = cfg.name;
   T.login.receiveFromAddress();
   $('in-room').value = (location.hash.includes('sala=') && cleanCode(location.hash)) || cfg.room;
-  showCall(false);
+  showCall(false, T.update.hasResume()); // reiniciando por atualização: o serviço do celular continua
   renderAccount();
   // Destaca o instalador do aparelho em uso.
   const platform = /Android/.test(navigator.userAgent) ? 'android' : /Windows/.test(navigator.userAgent) ? 'windows' : '';
@@ -1227,6 +1231,54 @@
   if (!navigator.mediaDevices) {
     $('lobby-error').textContent = 'Este navegador não permite usar microfone aqui. Abra pelo endereço https no Chrome ou Edge.';
   }
+
+  // ---------- atualização com o programa aberto ----------
+  let quietSince = 0;
+  T.update.init({
+    inRoom: () => !!room,
+    // '' = pode atualizar; 'pausa' = alguém falando ou escrevendo; 'manter' = não atrapalhar uma transmissão.
+    busy: () => {
+      if (screenShare || appShare) return 'manter';
+      if (!$('record-bar').hidden || !$('settings').hidden || !$('app-picker').hidden) return 'pausa';
+      if (!room) return document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.value ? 'pausa' : '';
+      if (native && document.hidden) return 'pausa'; // o Android não religa o microfone com o app escondido
+      if ($('chat-input').value) return 'pausa';
+      const talking = speaking || Array.from(room.peers.values()).some((p) => p.state.speaking);
+      if (talking) quietSince = Date.now();
+      return Date.now() - quietSince < 1500 ? 'pausa' : '';
+    },
+    snapshot: () => (room ? {
+      room: cfg.room, name: cfg.name, id: room.id, muted, deaf, cam: !!camStream, channel: T.chatUi.channel,
+      music: T.music.state, mini: document.body.classList.contains('mini'),
+    } : null),
+  });
+
+  // Volta para a mesa depois de atualizar.
+  const resume = T.update.takeResume();
+  if (resume && resume.room && resume.name) {
+    resumeId = resume.id || '';
+    muted = !!resume.muted;
+    deaf = !!resume.deaf;
+    if (native) {
+      if (native.stopScreen) native.stopScreen();
+      if (native.stopAppAudio) native.stopAppAudio();
+    }
+    join(resume.room, resume.name).then(async () => {
+      if (!room) return;
+      if (resume.music && resume.music.queue && resume.music.queue.length) T.music.receive({ state: resume.music });
+      if (resume.channel) T.chatUi.open(resume.channel);
+      if (resume.mini) T.setMini(true);
+      if (resume.cam) await toggleCamera();
+      toast('Atualizado! Você voltou para a mesa.');
+    });
+  }
+
+  // Se o navegador segurar o som (por exemplo depois de reiniciar), um toque libera.
+  $('sound-on').addEventListener('click', () => {
+    mic.unlock();
+    audios.forEach((a) => a.play().catch(() => {}));
+  });
+  setInterval(() => { $('sound-on').hidden = !(room && mic.ctx && mic.ctx.state === 'suspended'); }, 1500);
 
   // Botão voltar do Android: fecha as configurações, se abertas.
   T.back = () => {

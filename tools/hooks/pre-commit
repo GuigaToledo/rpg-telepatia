@@ -1,0 +1,5 @@
+#!/bin/sh
+# Atualiza a versão do site em cada commit (ativar com: git config core.hooksPath tools/hooks).
+root=$(git rev-parse --show-toplevel)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/tools/versao.ps1" || exit 1
+git add "$root/index.html" "$root/version.json"
