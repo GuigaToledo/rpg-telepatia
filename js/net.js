@@ -1,13 +1,19 @@
 // Conexão entre os participantes.
 // Sinalização: mensagens cifradas com o código da sala, por servidores MQTT públicos.
-// Voz e vídeo: WebRTC direto de um participante para o outro (malha).
+// Voz e vídeo: WebRTC direto de um participante para o outro (malha). Quando dois não
+// conseguem ligação direta, um amigo ligado aos dois repassa a voz entre eles.
 (function () {
   const T = (window.Telepatia = window.Telepatia || {});
 
-  const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const BROKERS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
+    'wss://test.mosquitto.org:8081/mqtt',
+  ];
   const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-  const HEARTBEAT = 4000;
-  const LOST_AFTER = 40000;
+  const LOST_AFTER = 45000;   // sem sinal de vida: saiu da mesa
+  const RETRY_AFTER = 12000;  // sem conectar: recomeça a ligação do zero
+  const RELAY_AFTER = 9000;   // sem ligação direta: um amigo começa a repassar a voz
 
   // Ordem fixa dos canais de mídia entre dois participantes.
   const SLOTS = [
@@ -15,7 +21,10 @@
     { name: 'video', kind: 'video' },
     { name: 'screen', kind: 'video' },
     { name: 'screenAudio', kind: 'audio' },
+    { name: 'relay1', kind: 'audio' }, // voz de outra pessoa, repassada
+    { name: 'relay2', kind: 'audio' },
   ];
+  const RELAYS = ['relay1', 'relay2'];
 
   // Pede reenvio dos pacotes de áudio perdidos (o navegador só faz isso se for combinado).
   function withAudioNack(sdp) {
@@ -37,6 +46,8 @@
   const dec = new TextDecoder();
   const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
   const randomId = () => hex(crypto.getRandomValues(new Uint8Array(8)));
+  const sessionOf = (sdp) => (/^o=.*$/m.exec(sdp) || [''])[0];
+  const isTurn = (s) => s && typeof s.urls === 'string' && /^turns?:[^\s]+$/.test(s.urls);
 
   async function deriveRoom(code) {
     const topic = 'rpg-telepatia/v1/' + hex(await crypto.subtle.digest('SHA-256', enc.encode('topic:' + code))).slice(0, 32);
@@ -48,23 +59,23 @@
   }
 
   class Room {
-    // events: onPeers(), onStatus(texto, ok), onState(peer)
+    // events: onPeers(), onStatus(texto, ok), onState(peer), onChannels(peer), onGone(id)
     constructor(code, { name, iceServers, bitrate, events }) {
       this.code = code;
       this.id = randomId();
       this.name = name;
-      this.iceServers = STUN.concat(iceServers || []);
+      this.turn = (iceServers || []).filter(isTurn); // retransmissor meu, repassado aos amigos
+      this.iceServers = STUN.concat(this.turn);
       this.buffer = 200; // folga (ms) do som recebido
       this.bitrate = bitrate;
       this.events = events;
       this.peers = new Map();
       this.seen = new Set();
       this.gone = new Set();
+      this.blocked = new Set(); // usado pelos testes: finge que a ligação direta é impossível
       this.clients = [];
-      this.audioTrack = null;
-      this.videoTrack = null;
-      this.screenTrack = null;
-      this.screenAudioTrack = null;
+      this.ticks = 0;
+      SLOTS.forEach((s) => { this[s.name + 'Track'] = null; });
       this.state = { muted: false, deaf: false, speaking: false, cam: false, screen: false };
       this.closed = false;
     }
@@ -79,15 +90,15 @@
         const client = mqtt.connect(url, {
           clientId: 'tv_' + randomId(),
           clean: true,
-          reconnectPeriod: 3000,
+          reconnectPeriod: 2000,
           connectTimeout: 10000,
-          keepalive: 30,
+          keepalive: 20,
         });
         client.on('connect', () => {
-          client.subscribe(topic, { qos: 0 }, (err) => {
+          client.subscribe(topic, { qos: 1 }, (err) => {
             if (err || this.closed) return;
             this.events.onStatus('Na mesa', true);
-            this._send({ t: 'hello' });
+            this._send({ t: 'hello', turn: this.turn });
           });
         });
         client.on('message', (_, payload) => this._receive(payload));
@@ -99,7 +110,7 @@
         client.on('error', (err) => console.warn('MQTT', url, err.message));
         this.clients.push(client);
       });
-      this.timer = setInterval(() => this._tick(), HEARTBEAT);
+      this.timer = setInterval(() => this._tick(), 1000);
     }
 
     async _send(msg) {
@@ -110,7 +121,8 @@
       const packet = new Uint8Array(iv.length + data.length);
       packet.set(iv);
       packet.set(data, iv.length);
-      this.clients.forEach((c) => c.connected && c.publish(this.topic, packet, { qos: 0 }));
+      const qos = msg.t === 'ping' ? 0 : 1; // o que importa é reenviado pelo servidor
+      this.clients.forEach((c) => c.connected && c.publish(this.topic, packet, { qos }));
     }
 
     async _receive(payload) {
@@ -123,9 +135,9 @@
         return; // não é desta sala
       }
       if (this.closed || msg.from === this.id || (msg.to && msg.to !== this.id)) return;
-      if (this.seen.has(msg.m)) return; // a mesma mensagem chega pelos dois servidores
+      if (this.seen.has(msg.m)) return; // a mesma mensagem chega por vários servidores
       this.seen.add(msg.m);
-      if (this.seen.size > 4000) this.seen.delete(this.seen.values().next().value);
+      if (this.seen.size > 6000) this.seen.delete(this.seen.values().next().value);
       if (this.gone.has(msg.from)) return;
 
       if (msg.t === 'bye') {
@@ -134,39 +146,93 @@
         return;
       }
 
+      // Retransmissor configurado por um amigo passa a valer para todos.
+      if (Array.isArray(msg.turn)) {
+        msg.turn.slice(0, 4).filter(isTurn).forEach((s) => {
+          if (!this.iceServers.some((x) => x.urls === s.urls)) {
+            this.iceServers.push({ urls: s.urls, username: String(s.username || ''), credential: String(s.credential || '') });
+          }
+        });
+      }
+
       let peer = this.peers.get(msg.from);
       const isNew = !peer;
       if (isNew) peer = this._createPeer(msg.from, msg.name);
       peer.lastSeen = Date.now();
+      if (msg.t === 'ping') peer.up = Array.isArray(msg.up) ? msg.up.slice(0, 20).map(String) : [];
 
+      if (msg.t === 'hello' || (msg.t === 'ping' && isNew)) this._send({ t: 'welcome', to: msg.from, turn: this.turn });
       // Quem tem o maior id faz a oferta; o outro apenas responde.
-      if (msg.t === 'hello' || (msg.t === 'ping' && isNew)) this._send({ t: 'welcome', to: msg.from });
-      if (isNew && peer.offerer) this._startOffer(peer);
+      if (isNew && peer.offerer) this._newLink(peer, 1);
 
+      if (this.blocked.has(msg.from)) return;
+      if (msg.t === 'redo' && peer.offerer && msg.link === peer.link && Date.now() - peer.linkAt > 8000) {
+        this._newLink(peer, peer.link + 1);
+      }
       if (msg.t === 'sdp' || msg.t === 'ice') {
-        peer.chain = peer.chain.then(() => this._signal(peer, msg)).catch((err) => console.warn('sinal', err));
+        peer.chain = peer.chain.then(() => this._signal(peer, msg)).catch((err) => { if (err.name !== 'InvalidStateError') console.warn('sinal', err); }); // ligação trocada no meio do caminho
       }
     }
 
     _createPeer(id, name) {
-      const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle' });
       const peer = {
-        id, name: String(name || 'Aventureiro').slice(0, 32), pc,
+        id, name: String(name || 'Aventureiro').slice(0, 32),
         offerer: this.id > id,
+        since: Date.now(),
         lastSeen: Date.now(),
         chain: Promise.resolve(),
         candidates: [],
         state: { muted: false, deaf: false, speaking: false, cam: false, screen: false },
-        audio: null, video: null, screen: null, screenAudio: null,
-        audioSender: null, videoSender: null, screenSender: null, screenAudioSender: null,
+        up: [],        // com quem ele diz estar ligado
+        relayFrom: {}, // canal repassado -> de quem é a voz (o que ele me manda)
+        relayTo: {},   // canal repassado -> de quem é a voz (o que eu mando a ele)
+        link: 0,
+        linkAt: Date.now(),
+        retries: 0,
+        badSince: Date.now(),
+        pc: null,
         connection: 'new',
       };
+      this._clearMedia(peer);
+      this.peers.set(id, peer);
+      this.events.onPeers();
+      return peer;
+    }
+
+    _clearMedia(peer) {
+      SLOTS.forEach((s) => { peer[s.name] = null; peer[s.name + 'Sender'] = null; });
+      peer.channel = peer.chat = peer.files = null;
+      peer.relayFrom = {};
+      peer.relayTo = {};
+      peer.flow = null;
+    }
+
+    _closeLink(peer) {
+      const pc = peer.pc;
+      if (!pc) return;
+      peer.pc = null;
+      pc.close();
+      if (this.events.onGone) this.events.onGone(peer.id);
+      this._clearMedia(peer);
+    }
+
+    // Cria (ou recria) a ligação direta com um participante.
+    _newLink(peer, link) {
+      this._closeLink(peer);
+      const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle' });
+      peer.pc = pc;
+      peer.link = link;
+      peer.linkAt = Date.now();
+      peer.badSince = Date.now();
+      peer.restarted = false;
+      peer.connection = 'new';
       peer.channel = pc.createDataChannel('estado', { negotiated: true, id: 0 });
       peer.channel.onopen = () => this._sendState(peer);
       peer.channel.onmessage = (e) => {
         try {
           const data = JSON.parse(e.data);
-          Object.assign(peer.state, data.state);
+          if (data.relay) peer.relayFrom = data.relay;
+          if (data.state) Object.assign(peer.state, data.state);
           if (data.name) peer.name = String(data.name).slice(0, 32);
           this.events.onState(peer);
         } catch (_) { /* mensagem inválida */ }
@@ -175,31 +241,33 @@
       peer.chat = pc.createDataChannel('chat', { negotiated: true, id: 1 });
       peer.files = pc.createDataChannel('arquivos', { negotiated: true, id: 2 });
       if (this.events.onChannels) this.events.onChannels(peer);
-      pc.onicecandidate = (e) => e.candidate && this._send({ t: 'ice', to: id, candidate: e.candidate });
+      pc.onicecandidate = (e) => e.candidate && this._send({ t: 'ice', to: peer.id, link, candidate: e.candidate });
       pc.ontrack = (e) => {
+        if (peer.pc !== pc) return;
         const slot = SLOTS[pc.getTransceivers().indexOf(e.transceiver)];
         if (slot) peer[slot.name] = e.track;
         if (e.track.kind === 'audio') this._buffer(e.receiver);
         this.events.onPeers();
       };
       pc.onconnectionstatechange = () => {
+        if (peer.pc !== pc) return;
         peer.connection = pc.connectionState;
         if (pc.connectionState === 'connected') this._applyBitrates();
-        if (pc.connectionState === 'failed' && peer.offerer) pc.restartIce();
+        if (pc.connectionState === 'failed' && peer.offerer && !peer.restarted) {
+          peer.restarted = true;
+          pc.restartIce();
+        }
         this.events.onPeers();
       };
       pc.onnegotiationneeded = () => {
-        if (peer.offerer && peer.audioSender) {
-          peer.chain = peer.chain.then(() => this._offer(peer)).catch((err) => console.warn('oferta', err));
+        if (peer.pc === pc && peer.offerer && peer.audioSender) {
+          peer.chain = peer.chain.then(() => this._offer(peer, pc)).catch((err) => console.warn('oferta', err));
         }
       };
-      this.peers.set(id, peer);
+      if (peer.offerer && !this.blocked.has(peer.id)) {
+        SLOTS.forEach((slot) => this._attach(peer, slot, pc.addTransceiver(slot.kind, { direction: 'sendrecv' })));
+      }
       this.events.onPeers();
-      return peer;
-    }
-
-    _startOffer(peer) {
-      SLOTS.forEach((slot) => this._attach(peer, slot, peer.pc.addTransceiver(slot.kind, { direction: 'sendrecv' })));
     }
 
     _buffer(receiver) {
@@ -211,7 +279,7 @@
 
     setBuffer(ms) {
       this.buffer = ms;
-      this.peers.forEach((p) => p.pc.getReceivers().forEach((r) => r.track.kind === 'audio' && this._buffer(r)));
+      this.peers.forEach((p) => p.pc && p.pc.getReceivers().forEach((r) => r.track.kind === 'audio' && this._buffer(r)));
     }
 
     _attach(peer, slot, transceiver) {
@@ -220,26 +288,46 @@
       const track = this[slot.name + 'Track'];
       return track ? transceiver.sender.replaceTrack(track) : Promise.resolve();
     }
-    async _offer(peer) {
-      if (peer.pc.signalingState !== 'stable') return;
-      const offer = await peer.pc.createOffer();
-      await peer.pc.setLocalDescription({ type: 'offer', sdp: withAudioNack(offer.sdp) });
-      this._send({ t: 'sdp', to: peer.id, description: peer.pc.localDescription });
+
+    async _offer(peer, pc) {
+      if (peer.pc !== pc || pc.signalingState !== 'stable') return;
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription({ type: 'offer', sdp: withAudioNack(offer.sdp) });
+      this._sendDescription(peer);
+    }
+
+    _sendDescription(peer) {
+      this._send({ t: 'sdp', to: peer.id, link: peer.link, description: peer.pc.localDescription });
+    }
+
+    // Endereços que vieram dentro de uma mensagem repetida (caso o avulso tenha se perdido).
+    _candidatesFrom(pc, sdp) {
+      const mid = (/^a=mid:(\S+)/m.exec(sdp) || [])[1];
+      (sdp.match(/^a=candidate:.*$/gm) || []).forEach((line) => {
+        pc.addIceCandidate({ candidate: line.slice(2).trim(), sdpMid: mid }).catch(() => {});
+      });
     }
 
     async _signal(peer, msg) {
-      const pc = peer.pc;
-      if (pc.signalingState === 'closed') return;
+      const link = Number(msg.link) || 0;
       if (msg.t === 'ice') {
-        if (!pc.remoteDescription) peer.candidates.push(msg.candidate);
-        else await pc.addIceCandidate(msg.candidate).catch(() => peer.candidates.push(msg.candidate));
+        const pc = peer.pc;
+        if (pc && link === peer.link && pc.remoteDescription) {
+          await pc.addIceCandidate(msg.candidate).catch(() => peer.candidates.push({ link, c: msg.candidate }));
+        } else if (link >= peer.link) {
+          peer.candidates.push({ link, c: msg.candidate });
+          if (peer.candidates.length > 80) peer.candidates.shift();
+        }
         return;
       }
       const description = msg.description;
       if (description.type === 'offer') {
-        if (peer.offerer) return;
-        if (pc.signalingState === 'stable' && pc.remoteDescription && pc.remoteDescription.sdp === description.sdp) {
-          this._send({ t: 'sdp', to: peer.id, description: pc.localDescription }); // a resposta se perdeu
+        if (peer.offerer || link < peer.link) return;
+        if (!peer.pc || link > peer.link) this._newLink(peer, link);
+        const pc = peer.pc;
+        if (pc.remoteDescription && sessionOf(pc.remoteDescription.sdp) === sessionOf(description.sdp)) {
+          this._candidatesFrom(pc, description.sdp);
+          if (pc.signalingState === 'stable') this._sendDescription(peer); // a resposta se perdeu
           return;
         }
         await pc.setRemoteDescription(description);
@@ -250,59 +338,177 @@
         }
         const answer = await pc.createAnswer();
         await pc.setLocalDescription({ type: 'answer', sdp: withAudioNack(answer.sdp) });
-        this._send({ t: 'sdp', to: peer.id, description: pc.localDescription });
+        this._sendDescription(peer);
       } else {
-        if (pc.signalingState !== 'have-local-offer') return;
+        const pc = peer.pc;
+        if (!pc || link !== peer.link) return;
+        if (pc.signalingState !== 'have-local-offer') {
+          if (pc.remoteDescription) this._candidatesFrom(pc, description.sdp);
+          return;
+        }
         await pc.setRemoteDescription(description);
       }
-      const waiting = peer.candidates.splice(0);
-      for (const c of waiting) await pc.addIceCandidate(c).catch(() => {});
+      const pc = peer.pc;
+      const waiting = peer.candidates.filter((x) => x.link === peer.link);
+      peer.candidates = peer.candidates.filter((x) => x.link > peer.link);
+      for (const x of waiting) await pc.addIceCandidate(x.c).catch(() => {});
     }
 
+    // Vigia as ligações: reenvia o que se perdeu, recomeça o que travou.
     _tick() {
-      this._send({ t: 'ping' });
+      this.ticks++;
       const now = Date.now();
-      for (const peer of this.peers.values()) {
+      if (this.ticks % 3 === 1) {
+        const up = Array.from(this.peers.values()).filter((p) => p.connection === 'connected').map((p) => p.id);
+        this._send({ t: 'ping', up });
+      }
+      for (const peer of Array.from(this.peers.values())) {
+        const pc = peer.pc;
         const connected = peer.connection === 'connected';
-        if (!connected && now - peer.lastSeen > LOST_AFTER) {
+        if (connected) {
+          peer.badSince = 0;
+          peer.retries = 0;
+          peer.restarted = false;
+          if (this.ticks % 5 === 0) this._checkFlow(peer);
+          continue;
+        }
+        if (now - peer.lastSeen > LOST_AFTER) {
           this._remove(peer.id);
           continue;
         }
-        if (!connected && peer.offerer && peer.pc.signalingState === 'have-local-offer') {
-          this._send({ t: 'sdp', to: peer.id, description: peer.pc.localDescription });
+        if (!peer.badSince) peer.badSince = now;
+        const age = now - peer.badSince;
+        const patience = Math.min(30000, RETRY_AFTER + peer.retries * 5000);
+        if (peer.offerer) {
+          if (!pc || age > patience) {
+            peer.retries++;
+            this._newLink(peer, peer.link + 1);
+          } else if (peer.connection === 'disconnected' && age > 3000 && !peer.restarted) {
+            peer.restarted = true;
+            pc.restartIce();
+          } else if (this.ticks % 3 === 0 && pc.signalingState === 'have-local-offer') {
+            this._sendDescription(peer);
+          }
+        } else {
+          if (this.ticks % 3 === 0 && pc && pc.signalingState === 'stable' && pc.localDescription) this._sendDescription(peer);
+          if (age > patience + 4000 && this.ticks % 8 === 0) this._send({ t: 'redo', to: peer.id, link: peer.link });
         }
       }
+      if (this.ticks % 2 === 0) this._relay();
+    }
+
+    // Ligado, mas sem som chegando ou sem os canais de dados: recomeça a ligação.
+    async _checkFlow(peer) {
+      const pc = peer.pc;
+      if (!pc || !peer.audio) return;
+      let packets = 0;
+      try {
+        (await pc.getStats(peer.audio)).forEach((s) => { if (s.type === 'inbound-rtp') packets = s.packetsReceived || 0; });
+      } catch (_) { return; }
+      if (peer.pc !== pc) return;
+      const now = Date.now();
+      const healthy = packets > (peer.flow ? peer.flow.packets : -1) && peer.chat && peer.chat.readyState === 'open';
+      if (!peer.flow || healthy) {
+        peer.flow = { packets, at: now };
+      } else if (now - peer.flow.at > 20000 && now - peer.linkAt > 20000) {
+        this.reconnect(peer.id);
+      }
+    }
+
+    // Recomeça a ligação com alguém (botão "reconectar" e vigia).
+    reconnect(id) {
+      const peer = this.peers.get(id);
+      if (!peer) return;
+      if (peer.offerer) this._newLink(peer, peer.link + 1);
+      else this._send({ t: 'redo', to: id, link: peer.link });
+    }
+
+    // A rede mudou (Wi-Fi ↔ dados móveis): avisa e renova todas as ligações.
+    networkChanged() {
+      this._send({ t: 'hello', turn: this.turn });
+      this.peers.forEach((p) => {
+        if (p.offerer && p.pc && p.connection !== 'new') p.pc.restartIce();
+      });
+    }
+
+    // Se dois amigos meus não se ligam entre si, repasso a voz de um para o outro.
+    _relay() {
+      const now = Date.now();
+      const connected = Array.from(this.peers.values()).filter((p) => p.connection === 'connected');
+      connected.forEach((to) => {
+        const needed = connected.filter((from) => {
+          if (from === to) return false;
+          if (now - Math.max(from.since, to.since) < RELAY_AFTER) return false;
+          if (from.up.includes(to.id) && to.up.includes(from.id)) return false;
+          // Entre os que alcançam os dois, só o de menor id repassa.
+          const helpers = from.up.filter((id) => id !== to.id && to.up.includes(id)).concat(this.id).sort();
+          return helpers[0] === this.id;
+        }).map((p) => p.id);
+        let changed = false;
+        RELAYS.forEach((slot) => {
+          if (to.relayTo[slot] && !needed.includes(to.relayTo[slot])) {
+            delete to.relayTo[slot];
+            if (to[slot + 'Sender']) to[slot + 'Sender'].replaceTrack(null).catch(() => {});
+            changed = true;
+          }
+        });
+        needed.forEach((id) => {
+          const from = this.peers.get(id);
+          let slot = RELAYS.find((s) => to.relayTo[s] === id);
+          if (!slot) {
+            slot = RELAYS.find((s) => !to.relayTo[s]);
+            if (!slot) return;
+            to.relayTo[slot] = id;
+            changed = true;
+          }
+          const sender = to[slot + 'Sender'];
+          if (sender && from.audio && sender.track !== from.audio) {
+            sender.replaceTrack(from.audio).catch(console.warn);
+            this._applyBitrates();
+          }
+        });
+        if (changed && to.channel && to.channel.readyState === 'open') to.channel.send(JSON.stringify({ relay: to.relayTo }));
+      });
+    }
+
+    // De onde vem a voz de alguém: direto ou repassada por um amigo.
+    voiceOf(peer) {
+      if (peer.connection === 'connected' && peer.audio) return { track: peer.audio, via: null };
+      for (const helper of this.peers.values()) {
+        if (helper.connection !== 'connected') continue;
+        const slot = RELAYS.find((s) => helper.relayFrom[s] === peer.id);
+        if (slot && helper[slot]) return { track: helper[slot], via: helper };
+      }
+      return { track: peer.connection === 'disconnected' ? peer.audio : null, via: null };
     }
 
     _remove(id) {
       const peer = this.peers.get(id);
       if (!peer) return;
+      this._closeLink(peer);
       this.peers.delete(id);
-      peer.pc.close();
-      if (this.events.onGone) this.events.onGone(id);
       this._applyBitrates();
       this.events.onPeers();
     }
 
+    _setTrack(name, track) {
+      this[name + 'Track'] = track;
+      this.peers.forEach((p) => p[name + 'Sender'] && p[name + 'Sender'].replaceTrack(track).catch(console.warn));
+    }
+
     setAudioTrack(track) {
-      this.audioTrack = track;
-      this.peers.forEach((p) => p.audioSender && p.audioSender.replaceTrack(track).catch(console.warn));
+      this._setTrack('audio', track);
     }
 
     setVideoTrack(track, bitrate) {
-      this.videoTrack = track;
       if (bitrate) this.bitrate = bitrate;
-      this.peers.forEach((p) => p.videoSender && p.videoSender.replaceTrack(track).catch(console.warn));
+      this._setTrack('video', track);
       this._applyBitrates();
     }
 
     setScreenTracks(video, audio) {
-      this.screenTrack = video;
-      this.screenAudioTrack = audio;
-      this.peers.forEach((p) => {
-        if (p.screenSender) p.screenSender.replaceTrack(video).catch(console.warn);
-        if (p.screenAudioSender) p.screenAudioSender.replaceTrack(audio).catch(console.warn);
-      });
+      this._setTrack('screen', video);
+      this._setTrack('screenAudio', audio);
       this._applyBitrates();
     }
 
@@ -310,8 +516,10 @@
     _applyBitrates() {
       const count = Math.max(1, this.peers.size);
       const video = Math.round(this.bitrate / Math.max(1, Math.sqrt(count)));
+      const screen = Math.round(2500000 / Math.max(1, Math.sqrt(count)));
       this.peers.forEach((p) => {
-        [[p.audioSender, 128000], [p.videoSender, video], [p.screenSender, Math.round(2500000 / Math.max(1, Math.sqrt(count)))], [p.screenAudioSender, 128000]].forEach(([sender, max]) => {
+        [[p.audioSender, 128000], [p.videoSender, video], [p.screenSender, screen], [p.screenAudioSender, 128000],
+          [p.relay1Sender, 64000], [p.relay2Sender, 64000]].forEach(([sender, max]) => {
           if (!sender) return;
           const params = sender.getParameters();
           if (!params.encodings || !params.encodings.length) return;
@@ -327,13 +535,14 @@
     }
 
     _sendState(peer) {
-      if (peer.channel.readyState === 'open') {
-        peer.channel.send(JSON.stringify({ name: this.name, state: this.state }));
+      if (peer.channel && peer.channel.readyState === 'open') {
+        peer.channel.send(JSON.stringify({ name: this.name, state: this.state, relay: peer.relayTo }));
       }
     }
 
     // Diz se a ligação com alguém é direta ou passa por um retransmissor (TURN), e a latência.
     async linkInfo(peer) {
+      if (!peer.pc) return null;
       const stats = await peer.pc.getStats();
       let pair = null;
       stats.forEach((s) => {
@@ -352,7 +561,7 @@
       await this._send({ t: 'bye' });
       this.closed = true;
       clearInterval(this.timer);
-      this.peers.forEach((p) => p.pc.close());
+      this.peers.forEach((p) => p.pc && p.pc.close());
       this.peers.clear();
       const clients = this.clients.splice(0);
       setTimeout(() => clients.forEach((c) => c.end(true)), 300);

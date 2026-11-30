@@ -232,6 +232,7 @@
       position: Math.max(0, Number(s.position) || 0),
     };
     since = Date.now();
+    api.send({ t: 'music', state: snapshot() }); // repassa a quem não tem ligação direta
     apply();
   }
 

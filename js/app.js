@@ -546,31 +546,39 @@
 
   function applyVolume(peer) {
     const volume = Math.max(0, Math.min(1, (cfg.outVol / 100) * (volumeFor(peer) / 100)));
-    [[peer.id, peer.audio], [peer.id + SCREEN, peer.screenAudio]].forEach(([key, track]) => {
+    [peer.id, peer.id + SCREEN].forEach((key) => {
       const audio = audios.get(key);
       if (!audio) return;
       audio.volume = volume;
       // Quando o aplicativo Android toca o som, o elemento fica mudo (só mantém a voz chegando).
       audio.muted = deaf || !!mic.native;
-      if (mic.native && track) mic.voice(key, track, deaf ? 0 : volume);
+      if (mic.native) mic.voice(key, audio.srcObject.getAudioTracks()[0], deaf ? 0 : volume);
     });
   }
 
+  // Cria o tocador de uma voz, ou troca a faixa quando a ligação é refeita.
   function playTrack(key, track) {
-    if (!track || audios.has(key)) return;
-    const audio = new Audio();
-    audio.autoplay = true;
+    if (!track) return;
+    let audio = audios.get(key);
+    if (audio && audio.srcObject.getAudioTracks()[0] === track) {
+      if (audio.paused) audio.play().catch(() => {});
+      return;
+    }
+    mic.dropVoice(key);
+    if (!audio) {
+      audio = new Audio();
+      audio.autoplay = true;
+      audios.set(key, audio);
+    }
     audio.srcObject = new MediaStream([track]);
-    audios.set(key, audio);
     T.setSink(audio, outId()).then(() => audio.play()).catch(() => toast('Clique na página para liberar o som.'));
   }
 
   function syncAudio(peer) {
-    playTrack(peer.id, peer.audio);
+    playTrack(peer.id, room.voiceOf(peer).track);
     if (peer.state.screen) playTrack(peer.id + SCREEN, peer.screenAudio);
     applyVolume(peer);
   }
-
   function paintScreen(id, name, track, mine) {
     let tile = tiles.get(id);
     if (!tile) {
@@ -633,13 +641,23 @@
       label.append(range, el('span'));
       li.appendChild(label);
       li.appendChild(replay);
+      const again = el('button', 'link replay', '⟳ reconectar');
+      again.type = 'button';
+      again.addEventListener('click', () => { if (room) { room.reconnect(id); toast('Refazendo a ligação…'); } });
+      li.appendChild(again);
     }
     rows.set(id, li);
     $('members').appendChild(li);
     return li;
   }
 
-  const CONNECTION = { new: 'conectando…', connecting: 'conectando…', disconnected: 'instável…', failed: 'não conectou (veja Avançado nas configurações)', closed: 'saiu' };
+  const CONNECTION = { new: 'conectando…', connecting: 'conectando…', disconnected: 'instável…', failed: 'tentando de novo…', closed: 'reconectando…' };
+
+  function linkStatus(peer) {
+    if (peer.connection === 'connected') return '';
+    const via = room.voiceOf(peer).via;
+    return via ? `voz via ${via.name}` : CONNECTION[peer.connection] || 'conectando…';
+  }
 
   function paint(id, person) {
     const tile = tiles.get(id) || makeTile(id);
@@ -722,7 +740,7 @@
       }
       paint(peer.id, {
         name: peer.name, ...peer.state, video: peer.video,
-        status: peer.connection === 'connected' ? '' : CONNECTION[peer.connection],
+        status: linkStatus(peer),
       });
       syncAudio(peer);
       const range = rows.get(peer.id).querySelector('input[type=range]');
@@ -744,6 +762,23 @@
     $('grid').classList.toggle('has-others', room.peers.size > 0);
   }
 
+  // Vigia o próprio som: microfone parado, processamento suspenso ou voz que parou de tocar.
+  let micRetryAt = 0;
+  setInterval(() => {
+    if (!room) return;
+    if (mic.ctx && mic.ctx.state !== 'running') mic.ctx.resume().catch(() => {});
+    const raw = mic.raw && !mic.native && mic.raw.getAudioTracks()[0];
+    const broken = !mic.raw || (raw && raw.readyState !== 'live');
+    if (broken && Date.now() > micRetryAt) {
+      micRetryAt = Date.now() + 10000;
+      openMic().then(applyMicConfig).catch((err) => console.warn('microfone', err));
+    }
+    $('me-mode').classList.toggle('error', broken || (mic.ctx && mic.ctx.state !== 'running'));
+    if (broken) $('me-mode').textContent = 'microfone parado';
+    audios.forEach((a) => { if (a.paused && a.srcObject) a.play().catch(() => {}); });
+    render();
+  }, 2000);
+
   // Latência de cada amigo, na lista lateral.
   setInterval(() => {
     if (!room) return;
@@ -753,7 +788,7 @@
       const info = peer.connection === 'connected' ? await room.linkInfo(peer).catch(() => null) : null;
       row.querySelector('.member-info').textContent = info
         ? `${info.relay ? 'via retransmissor' : 'direto'}${info.ping != null ? ` · ${info.ping} ms` : ''}`
-        : CONNECTION[peer.connection] || '';
+        : linkStatus(peer);
     });
   }, 2000);
 
@@ -993,7 +1028,10 @@
       if (e.code === cfg.pttKey && pttDown) { e.preventDefault(); setPtt(false); }
     });
     window.addEventListener('blur', () => setPtt(false));
-    window.addEventListener('pagehide', () => room && room.leave());
+    window.addEventListener('pagehide', (e) => { if (!e.persisted && room) room.leave(); });
+    const network = () => room && room.networkChanged();
+    window.addEventListener('online', network);
+    if (navigator.connection) navigator.connection.addEventListener('change', network);
     window.addEventListener('pointerdown', () => {
       audios.forEach((a) => a.paused && a.play().catch(() => {}));
       if (mic.ctx && mic.ctx.state === 'suspended') mic.ctx.resume();

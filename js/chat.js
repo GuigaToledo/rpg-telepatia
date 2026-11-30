@@ -249,6 +249,8 @@
           const msg = clean(item);
           if (!msg || !this._store(msg)) return;
           changed = true;
+          // Repassa a quem talvez não tenha ligação direta com o autor.
+          if (data.t === 'msg') this.peers.forEach((_, id) => { if (id !== peerId) this.sendTo(id, { t: 'msg', msg }); });
           if (!msg.deleted) {
             if (msg.file) this.auto(msg.file);
             this.events.onMessage(msg, data.t === 'msg');
