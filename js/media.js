@@ -1,0 +1,187 @@
+// Dispositivos: microfone (com tratamento), câmera, saída de áudio.
+(function () {
+  const T = (window.Telepatia = window.Telepatia || {});
+
+  const QUALITY = {
+    '360': { width: 640, height: 360, bitrate: 500000 },
+    '480': { width: 854, height: 480, bitrate: 900000 },
+    '720': { width: 1280, height: 720, bitrate: 1700000 },
+    '1080': { width: 1920, height: 1080, bitrate: 3000000 },
+  };
+
+  const sinkSupported = 'setSinkId' in HTMLMediaElement.prototype;
+
+  async function listDevices() {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const pick = (kind) => all.filter((d) => d.kind === kind && d.deviceId);
+    return { mics: pick('audioinput'), speakers: pick('audiooutput'), cameras: pick('videoinput') };
+  }
+
+  // Encontra o aparelho salvo: primeiro pelo id, depois pelo nome (o id muda em alguns celulares).
+  function resolveDevice(list, saved) {
+    if (!saved || !saved.id) return '';
+    if (list.some((d) => d.deviceId === saved.id)) return saved.id;
+    const byName = saved.label && list.find((d) => d.label === saved.label);
+    return byName ? byName.deviceId : '';
+  }
+
+  async function setSink(element, deviceId) {
+    if (!sinkSupported) return;
+    try {
+      await element.setSinkId(deviceId === 'default' ? '' : deviceId || '');
+    } catch (err) {
+      console.warn('Não foi possível usar a saída escolhida', err);
+      try { await element.setSinkId(''); } catch (_) { /* fica na saída padrão */ }
+    }
+  }
+
+  class Microphone {
+    constructor() {
+      this.ctx = null;
+      this.node = null;
+      this.raw = null;
+      this.source = null;
+      this.track = null;      // faixa processada, sempre a mesma durante a sessão
+      this.monitor = null;
+      this.onLevel = null;
+      this.onEnded = null;
+      this.cfg = {};
+      this.queue = Promise.resolve();
+      this.channels = 0;
+    }
+
+    async init() {
+      if (this.ctx) return;
+      const ctx = new AudioContext({ latencyHint: 'interactive' });
+      await ctx.audioWorklet.addModule('js/worklet.js');
+      const node = new AudioWorkletNode(ctx, 'telepatia-mic', {
+        numberOfInputs: 1,
+        numberOfOutputs: 2,
+        outputChannelCount: [1, 1],
+        channelCountMode: 'max',
+        channelInterpretation: 'discrete',
+      });
+      const send = ctx.createMediaStreamDestination();
+      const mon = ctx.createMediaStreamDestination();
+      send.channelCount = 1;
+      mon.channelCount = 1;
+      node.connect(send, 0);
+      node.connect(mon, 1);
+      node.port.onmessage = (e) => this.onLevel && this.onLevel(e.data);
+      node.port.postMessage(this.cfg);
+      this.ctx = ctx;
+      this.node = node;
+      this.track = send.stream.getAudioTracks()[0];
+      this.monitorStream = mon.stream;
+    }
+
+    configure(cfg) {
+      Object.assign(this.cfg, cfg);
+      if (this.node) this.node.port.postMessage(cfg);
+    }
+
+    // Abre (ou troca) o microfone. Chamadas são enfileiradas para não abrir dois ao mesmo tempo.
+    open(options) {
+      const run = () => this._open(options);
+      this.queue = this.queue.then(run, run);
+      return this.queue;
+    }
+
+    async _open({ deviceId, echo, noise, agc }) {
+      await this.init();
+      const audio = {
+        echoCancellation: echo,
+        noiseSuppression: noise,
+        autoGainControl: agc,
+        channelCount: { ideal: 2 },
+      };
+      if (deviceId) audio.deviceId = { exact: deviceId };
+      // Solta o anterior antes: o Chrome reaproveita as opções antigas se o mesmo aparelho ficar aberto.
+      this._release();
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio });
+      } catch (err) {
+        if (!deviceId || err.name === 'NotAllowedError') throw err;
+        delete audio.deviceId;
+        stream = await navigator.mediaDevices.getUserMedia({ audio });
+      }
+      this.raw = stream;
+      const track = stream.getAudioTracks()[0];
+      this.channels = track.getSettings().channelCount || 1;
+      this.label = track.label;
+      track.onended = () => this.onEnded && this.onEnded();
+      this.source = this.ctx.createMediaStreamSource(stream);
+      this.source.connect(this.node);
+      if (this.ctx.state !== 'running') await this.ctx.resume().catch(() => {});
+    }
+
+    _release() {
+      if (this.source) this.source.disconnect();
+      if (this.raw) this.raw.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+      this.source = null;
+      this.raw = null;
+    }
+
+    async startMonitor(outputId) {
+      await this.init();
+      this.stopMonitor();
+      const el = new Audio();
+      el.srcObject = this.monitorStream;
+      this.monitor = el;
+      await setSink(el, outputId);
+      await el.play();
+    }
+
+    stopMonitor() {
+      if (!this.monitor) return;
+      this.monitor.pause();
+      this.monitor.srcObject = null;
+      this.monitor = null;
+    }
+
+    close() {
+      this.stopMonitor();
+      this._release();
+    }
+  }
+
+  async function openCamera(deviceId, quality) {
+    const q = QUALITY[quality] || QUALITY['720'];
+    const video = { width: { ideal: q.width }, height: { ideal: q.height }, frameRate: { ideal: 30 } };
+    if (deviceId) video.deviceId = { exact: deviceId };
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video });
+    } catch (err) {
+      if (!deviceId || err.name !== 'OverconstrainedError') throw err;
+      delete video.deviceId;
+      return navigator.mediaDevices.getUserMedia({ video });
+    }
+  }
+
+  // Toca três notas na saída escolhida.
+  async function playTestSound(outputId, volume) {
+    const ctx = new AudioContext();
+    const dest = ctx.createMediaStreamDestination();
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const at = ctx.currentTime + 0.05 + i * 0.22;
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(0.35, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.4);
+      osc.connect(gain).connect(dest);
+      osc.start(at);
+      osc.stop(at + 0.45);
+    });
+    const el = new Audio();
+    el.srcObject = dest.stream;
+    el.volume = volume;
+    await setSink(el, outputId);
+    await el.play();
+    setTimeout(() => { el.srcObject = null; ctx.close(); }, 1300);
+  }
+
+  Object.assign(T, { QUALITY, sinkSupported, listDevices, resolveDevice, setSink, Microphone, openCamera, playTestSound });
+})();

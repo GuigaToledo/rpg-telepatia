@@ -1,0 +1,19 @@
+# Rpg Telepatia
+
+Chamada de voz e vídeo para jogar RPG online com os amigos.
+
+**Abrir:** https://guigatoledo.github.io/rpg-telepatia/
+
+## Como usar
+1. Escreva seu nome, clique em **Criar** e depois em **Entrar na mesa**.
+2. Copie o link de convite (ícone de corrente) e mande para os amigos.
+3. Na engrenagem você escolhe microfone, saída de som, câmera, canal da placa de áudio e o modo de voz.
+
+## Bom saber
+- Use Chrome ou Edge no computador. No celular a escolha de saída de som depende do aparelho.
+- Voz e vídeo vão direto entre os participantes (WebRTC, cifrados). O encontro inicial usa servidores MQTT públicos, com mensagens cifradas pelo código da mesa.
+- Quem tiver o código entra na mesa. Quem participa consegue ver o endereço IP dos outros, como em qualquer chamada direta.
+- Indicado para até cerca de 6 pessoas com vídeo.
+- Algumas redes bloqueiam ligação direta; nesse caso configure um retransmissor TURN em "Avançado".
+
+Inclui [MQTT.js](https://github.com/mqttjs/MQTT.js) (licença MIT).

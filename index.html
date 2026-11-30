@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e1a24">
+<meta name="referrer" content="no-referrer">
+<title>Rpg Telepatia</title>
+<link rel="icon" href="img/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></symbol>
+  <symbol id="i-mic-off" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8M4 3l16 18"/></symbol>
+  <symbol id="i-head" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="2"/><rect x="17" y="14" width="4" height="6" rx="2"/></symbol>
+  <symbol id="i-head-off" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="2"/><rect x="17" y="14" width="4" height="6" rx="2"/><path d="M4 3l16 18"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/></symbol>
+  <symbol id="i-cam-off" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3M4 3l16 18"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-leave" viewBox="0 0 24 24"><path d="M3 15c0-8 18-8 18 0v2l-5-1v-3c-2-1-6-1-8 0v3l-5 1z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<div id="app">
+  <nav id="rail" aria-label="Salas recentes">
+    <button id="rail-new" class="rail-btn" title="Nova mesa"><svg class="ico"><use href="#i-plus"/></svg></button>
+    <div id="rail-rooms"></div>
+  </nav>
+
+  <aside id="sidebar">
+    <header>
+      <strong id="side-title">Rpg Telepatia</strong>
+      <button id="copy-link" class="icon-btn" title="Copiar link de convite" hidden><svg class="ico"><use href="#i-link"/></svg></button>
+    </header>
+    <div id="channel">
+      <div class="channel-name">🎲 Mesa de jogo</div>
+      <ul id="members"></ul>
+      <p id="side-empty" class="muted-text">Entre em uma mesa para ver quem está nela.</p>
+    </div>
+    <div id="status" hidden><span class="dot"></span><span id="status-text"></span></div>
+    <div id="user-panel">
+      <div class="avatar" id="me-avatar">?</div>
+      <div class="me-name"><strong id="me-name">Você</strong><small id="me-mode">fora da mesa</small></div>
+      <button class="icon-btn" data-act="mute" title="Microfone"><svg class="ico"><use href="#i-mic"/></svg></button>
+      <button class="icon-btn" data-act="deaf" title="Áudio dos outros"><svg class="ico"><use href="#i-head"/></svg></button>
+      <button class="icon-btn" data-act="settings" title="Voz e vídeo"><svg class="ico"><use href="#i-gear"/></svg></button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <section id="lobby">
+      <form id="join-form" autocomplete="off">
+        <img src="img/icon-192.png" alt="" width="84" height="84">
+        <h1>Rpg Telepatia</h1>
+        <p>Voz e vídeo para a sua mesa de RPG.</p>
+        <label>Seu nome
+          <input id="in-name" maxlength="32" required placeholder="Como os amigos vão te ver">
+        </label>
+        <label>Código da mesa
+          <span class="row">
+            <input id="in-room" maxlength="60" required placeholder="cole o código ou crie um novo">
+            <button type="button" id="new-code" class="btn">Criar</button>
+          </span>
+        </label>
+        <button type="submit" class="btn primary big">Entrar na mesa</button>
+        <button type="button" class="btn ghost" data-act="settings">Testar microfone, fone e câmera</button>
+        <p class="muted-text">Quem tiver o código ou o link entra na mesa. Compartilhe só com seus amigos.</p>
+        <p id="lobby-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="call" hidden>
+      <div id="grid"></div>
+      <p id="alone" class="muted-text">Você está só na mesa. <button type="button" class="link" id="copy-link-2">Copie o link de convite</button> e mande para os amigos.</p>
+      <div id="controls">
+        <button class="ctl" data-act="mute" title="Microfone"><svg class="ico"><use href="#i-mic"/></svg></button>
+        <button class="ctl" data-act="deaf" title="Áudio dos outros"><svg class="ico"><use href="#i-head"/></svg></button>
+        <button class="ctl" data-act="cam" title="Câmera"><svg class="ico"><use href="#i-cam-off"/></svg></button>
+        <button class="ctl" data-act="settings" title="Voz e vídeo"><svg class="ico"><use href="#i-gear"/></svg></button>
+        <button class="ctl danger" data-act="leave" title="Sair da mesa"><svg class="ico"><use href="#i-leave"/></svg></button>
+        <button class="ctl talk" id="ptt-btn" hidden>Segure para falar</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="settings" role="dialog" aria-modal="true" aria-label="Voz e vídeo" hidden>
+  <div class="sheet">
+    <header>
+      <h2>Voz e vídeo</h2>
+      <button id="close-settings" class="btn">Fechar (Esc)</button>
+    </header>
+    <p id="settings-error" class="error" role="alert"></p>
+
+    <div class="cols">
+      <label>Dispositivo de entrada (microfone)
+        <select id="sel-mic"></select>
+      </label>
+      <label>Dispositivo de saída (fone / caixa)
+        <select id="sel-out"></select>
+        <small id="out-note" class="muted-text"></small>
+      </label>
+      <label>Volume de entrada <output id="out-ingain"></output>
+        <input type="range" id="rng-ingain" min="0" max="300" step="5">
+      </label>
+      <label>Volume de saída <output id="out-outvol"></output>
+        <input type="range" id="rng-outvol" min="0" max="100" step="1">
+      </label>
+      <label>Canal da entrada (placas de áudio)
+        <select id="sel-channel">
+          <option value="mix">Misturar os dois canais</option>
+          <option value="left">Somente entrada 1 (esquerdo)</option>
+          <option value="right">Somente entrada 2 (direito)</option>
+        </select>
+        <small id="channel-note" class="muted-text"></small>
+      </label>
+      <div class="field">Teste de saída
+        <button type="button" class="btn" id="test-out">Tocar som de teste</button>
+      </div>
+    </div>
+
+    <h3>Teste de microfone</h3>
+    <div class="row">
+      <button type="button" class="btn primary" id="test-mic">Ouvir meu microfone</button>
+      <div id="meter"><div id="meter-fill"></div><div id="meter-mark"></div></div>
+    </div>
+    <small class="muted-text">Use fone de ouvido durante o teste para não dar microfonia.</small>
+
+    <h3>Modo de entrada</h3>
+    <div class="radios">
+      <label><input type="radio" name="mode" value="voice"> Detecção de voz</label>
+      <label><input type="radio" name="mode" value="ptt"> Aperte para falar</label>
+      <label><input type="radio" name="mode" value="open"> Sempre aberto</label>
+    </div>
+    <label id="row-threshold">Sensibilidade: abre acima de <output id="out-threshold"></output>
+      <input type="range" id="rng-threshold" min="-80" max="-10" step="1">
+    </label>
+    <div id="row-ptt" class="row">
+      <button type="button" class="btn" id="set-ptt"></button>
+      <small class="muted-text">A tecla funciona enquanto a janela do Rpg Telepatia estiver em foco.</small>
+    </div>
+
+    <h3>Tratamento de voz</h3>
+    <label class="check"><input type="checkbox" id="chk-echo"> Cancelamento de eco</label>
+    <label class="check"><input type="checkbox" id="chk-noise"> Supressão de ruído</label>
+    <label class="check"><input type="checkbox" id="chk-agc"> Ganho automático</label>
+    <small class="muted-text">Com placa de áudio ou microfone profissional, desligue os três para ter o som puro (e usar os dois canais separados).</small>
+
+    <h3>Vídeo</h3>
+    <div class="cols">
+      <label>Câmera
+        <select id="sel-cam"></select>
+      </label>
+      <label>Qualidade
+        <select id="sel-quality">
+          <option value="360">360p (internet fraca)</option>
+          <option value="480">480p</option>
+          <option value="720">720p (recomendado)</option>
+          <option value="1080">1080p</option>
+        </select>
+      </label>
+    </div>
+    <div id="preview-box">
+      <video id="preview" autoplay playsinline muted></video>
+      <button type="button" class="btn" id="test-cam">Ver prévia da câmera</button>
+    </div>
+    <label class="check"><input type="checkbox" id="chk-mirror"> Espelhar minha imagem (só para mim)</label>
+
+    <details>
+      <summary>Avançado: retransmissor (TURN)</summary>
+      <small class="muted-text">Só é preciso se algum amigo aparecer como "não conectou". Preencha com os dados de um serviço TURN e entre na mesa de novo.</small>
+      <div class="cols">
+        <label>Endereço <input id="turn-url" placeholder="turn:servidor.exemplo:3478"></label>
+        <label>Usuário <input id="turn-user" autocomplete="off"></label>
+        <label>Senha <input id="turn-pass" type="password" autocomplete="off"></label>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script src="vendor/mqtt.min.js"></script>
+<script src="js/media.js"></script>
+<script src="js/net.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

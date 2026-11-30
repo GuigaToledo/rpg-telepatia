@@ -1,0 +1,726 @@
+// Interface do Rpg Telepatia.
+(function () {
+  const T = window.Telepatia;
+  const $ = (id) => document.getElementById(id);
+  const all = (sel) => Array.from(document.querySelectorAll(sel));
+
+  const DEFAULTS = {
+    name: '', room: '', rooms: [],
+    mic: null, out: null, cam: null,
+    inGain: 100, outVol: 100, channel: 'mix',
+    mode: 'voice', threshold: -50, pttKey: 'Space',
+    echo: true, noise: true, agc: true,
+    quality: '720', mirror: true,
+    turn: { url: '', user: '', pass: '' },
+    volumes: {},
+  };
+
+  let cfg = Object.assign({}, DEFAULTS);
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem('rpg-telepatia') || '{}')); } catch (_) { /* sem armazenamento */ }
+  const save = () => { try { localStorage.setItem('rpg-telepatia', JSON.stringify(cfg)); } catch (_) { /* sem armazenamento */ } };
+
+  const mic = new T.Microphone();
+  let devices = { mics: [], speakers: [], cameras: [] };
+  let room = null;
+  let joining = false;
+  let muted = false;
+  let deaf = false;
+  let speaking = false;
+  let pttDown = false;
+  let camStream = null;
+  let camBusy = false;
+  let previewStream = null;
+  let focusedTile = null;
+  let capturingKey = false;
+  let wakeLock = null;
+  const audios = new Map();   // id do participante -> <audio>
+  const tiles = new Map();    // id -> elemento do quadro
+  const rows = new Map();     // id -> linha na lista
+
+  // ---------- utilidades ----------
+  let toastTimer;
+  function toast(text) {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+  }
+
+  function explain(err, what) {
+    if (err.name === 'NotAllowedError') return `Permissão negada para ${what}. Libere no cadeado ao lado do endereço e tente de novo.`;
+    if (err.name === 'NotFoundError') return `Nenhum aparelho encontrado para ${what}.`;
+    if (err.name === 'NotReadableError') return `Não consegui abrir ${what}. Feche outros programas que estejam usando (Discord, OBS, etc.).`;
+    return `Erro ao abrir ${what}: ${err.message || err.name}`;
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ico');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#i-' + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function newCode() {
+    const words = ['dragao', 'grifo', 'taverna', 'runa', 'espada', 'elfo', 'anao', 'orc', 'bardo', 'mago', 'torre', 'lobo', 'coruja', 'calice', 'dado', 'mapa'];
+    const rnd = crypto.getRandomValues(new Uint32Array(3));
+    const tail = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+    return `${words[rnd[0] % words.length]}-${words[rnd[1] % words.length]}-${tail}`;
+  }
+
+  const cleanCode = (text) => {
+    const found = /[#?&]sala=([^&]+)/.exec(text);
+    const raw = found ? decodeURIComponent(found[1]) : text;
+    return raw.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 60);
+  };
+
+  // ---------- dispositivos ----------
+  function fillSelect(select, list, saved, kind) {
+    const chosen = T.resolveDevice(list, saved);
+    select.replaceChildren();
+    select.add(new Option('Padrão do sistema', ''));
+    list.forEach((d, i) => select.add(new Option(d.label || `${kind} ${i + 1}`, d.deviceId)));
+    if (saved && saved.id && !chosen) {
+      select.add(new Option(`${saved.label || kind} (desconectado)`, saved.id));
+      select.value = saved.id;
+    } else {
+      select.value = chosen;
+    }
+  }
+
+  async function refreshDevices() {
+    devices = await T.listDevices();
+    fillSelect($('sel-mic'), devices.mics, cfg.mic, 'Microfone');
+    fillSelect($('sel-out'), devices.speakers, cfg.out, 'Saída');
+    fillSelect($('sel-cam'), devices.cameras, cfg.cam, 'Câmera');
+    $('sel-out').disabled = !T.sinkSupported;
+    $('out-note').textContent = !T.sinkSupported
+      ? 'Este navegador não deixa escolher a saída: use as opções de som do aparelho.'
+      : (devices.speakers.length ? '' : 'Neste aparelho a saída segue o que o sistema estiver usando.');
+  }
+
+  const micId = () => T.resolveDevice(devices.mics, cfg.mic);
+  const outId = () => T.resolveDevice(devices.speakers, cfg.out);
+  const camId = () => T.resolveDevice(devices.cameras, cfg.cam);
+
+  let openedMic = null; // id pedido na última abertura
+
+  async function openMic() {
+    await refreshDevices();
+    const wanted = micId();
+    await mic.open({ deviceId: wanted, echo: cfg.echo, noise: cfg.noise, agc: cfg.agc });
+    openedMic = wanted;
+    await refreshDevices(); // agora o navegador mostra os nomes
+    $('channel-note').textContent = mic.channels > 1
+      ? 'Entrada com 2 canais detectada.'
+      : 'A entrada atual está em 1 canal. Para separar os canais, desligue o tratamento de voz.';
+  }
+
+  function applyMicConfig() {
+    mic.configure({
+      gain: cfg.inGain / 100,
+      channel: cfg.channel,
+      mode: cfg.mode,
+      threshold: cfg.threshold,
+      muted: muted || deaf,
+      ptt: pttDown,
+    });
+  }
+
+  mic.onLevel = (data) => {
+    if (!$('settings').hidden) {
+      const pct = Math.max(0, Math.min(100, ((data.level + 80) / 70) * 100));
+      $('meter-fill').style.width = pct + '%';
+      $('meter-fill').classList.toggle('open', data.open);
+    }
+    if (data.speaking !== speaking) {
+      speaking = data.speaking;
+      if (room) {
+        room.setState({ speaking });
+        paintSpeaking('me', speaking);
+      }
+      $('me-avatar').classList.toggle('speaking', speaking && !!room);
+    }
+  };
+
+  mic.onEnded = () => {
+    toast('O microfone foi desconectado. Trocando para outro…');
+    openMic().catch((err) => toast(explain(err, 'o microfone')));
+  };
+
+  navigator.mediaDevices && navigator.mediaDevices.addEventListener('devicechange', async () => {
+    await refreshDevices();
+    audios.forEach((a) => T.setSink(a, outId()));
+    if (mic.monitor) T.setSink(mic.monitor, outId());
+    // O aparelho escolhido voltou (ou sumiu): reabre no certo.
+    if ((room || !$('settings').hidden) && (!mic.raw || micId() !== openedMic)) {
+      openMic().catch((err) => toast(explain(err, 'o microfone')));
+    }
+  });
+
+  // ---------- câmera ----------
+  function stopStream(stream) {
+    if (stream) stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+  }
+
+  async function startCamera() {
+    const stream = await T.openCamera(camId(), cfg.quality);
+    if (!room) { stopStream(stream); return; }
+    stopStream(camStream);
+    camStream = stream;
+    const track = stream.getVideoTracks()[0];
+    track.contentHint = 'motion';
+    track.onended = () => { toast('A câmera foi desconectada.'); stopCamera(); };
+    room.setVideoTrack(track, T.QUALITY[cfg.quality].bitrate);
+    room.setState({ cam: true });
+    await refreshDevices();
+    render();
+  }
+
+  function stopCamera() {
+    stopStream(camStream);
+    camStream = null;
+    if (room) {
+      room.setVideoTrack(null);
+      room.setState({ cam: false });
+    }
+    render();
+  }
+
+  async function toggleCamera() {
+    if (!room || camBusy) return;
+    camBusy = true;
+    try {
+      if (camStream) stopCamera();
+      else await startCamera();
+    } catch (err) {
+      toast(explain(err, 'a câmera'));
+    } finally {
+      camBusy = false;
+    }
+  }
+
+  async function startPreview() {
+    stopPreview();
+    const stream = await T.openCamera(camId(), cfg.quality);
+    if ($('settings').hidden) { stopStream(stream); return; }
+    previewStream = stream;
+    $('preview').srcObject = stream;
+    $('preview-box').classList.add('live');
+    const s = stream.getVideoTracks()[0].getSettings();
+    $('test-cam').textContent = `Parar prévia (${s.width}×${s.height})`;
+    await refreshDevices();
+  }
+
+  function stopPreview() {
+    stopStream(previewStream);
+    previewStream = null;
+    $('preview').srcObject = null;
+    $('preview-box').classList.remove('live');
+    $('test-cam').textContent = 'Ver prévia da câmera';
+  }
+
+  // ---------- mesa ----------
+  function iceServers() {
+    const t = cfg.turn;
+    return /^turns?:/.test(t.url) ? [{ urls: t.url.trim(), username: t.user, credential: t.pass }] : [];
+  }
+
+  async function join(code, name) {
+    if (room || joining) return;
+    joining = true;
+    $('lobby-error').textContent = '';
+    try {
+      if (!window.isSecureContext) throw new Error('Abra pelo endereço https.');
+      try {
+        await openMic();
+      } catch (err) {
+        $('lobby-error').textContent = explain(err, 'o microfone') + ' Você entrou só para ouvir.';
+        toast('Entrando sem microfone.');
+      }
+      applyMicConfig();
+      cfg.name = name;
+      cfg.room = code;
+      cfg.rooms = [code, ...cfg.rooms.filter((r) => r !== code)].slice(0, 8);
+      save();
+
+      room = new T.Room(code, {
+        name,
+        iceServers: iceServers(),
+        bitrate: T.QUALITY[cfg.quality].bitrate,
+        events: {
+          onPeers: render,
+          onState: render,
+          onStatus: (text, ok) => {
+            $('status-text').textContent = text;
+            $('status').classList.toggle('ok', ok);
+          },
+        },
+      });
+      room.audioTrack = mic.track;
+      room.setState({ muted: muted || deaf, deaf });
+      history.replaceState(null, '', '#sala=' + encodeURIComponent(code));
+      showCall(true);
+      await room.join();
+      try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) { /* opcional */ }
+    } catch (err) {
+      $('lobby-error').textContent = err.message || String(err);
+      leave();
+    } finally {
+      joining = false;
+    }
+  }
+
+  function leave() {
+    if (room) room.leave();
+    room = null;
+    stopStream(camStream);
+    camStream = null;
+    if ($('settings').hidden) mic.close();
+    audios.forEach((a) => { a.srcObject = null; });
+    audios.clear();
+    tiles.clear();
+    rows.clear();
+    $('grid').replaceChildren();
+    $('members').replaceChildren();
+    focusedTile = null;
+    speaking = false;
+    if (wakeLock) wakeLock.release().catch(() => {});
+    wakeLock = null;
+    history.replaceState(null, '', location.pathname + location.search);
+    showCall(false);
+  }
+
+  function showCall(inCall) {
+    $('app').classList.toggle('in-call', inCall);
+    $('lobby').hidden = inCall;
+    $('call').hidden = !inCall;
+    $('status').hidden = !inCall;
+    $('copy-link').hidden = !inCall;
+    $('side-empty').hidden = inCall;
+    $('side-title').textContent = inCall ? cfg.room : 'Rpg Telepatia';
+    renderRail();
+    render();
+  }
+
+  function volumeFor(peer) {
+    const v = cfg.volumes[peer.name];
+    return v == null ? 100 : v;
+  }
+
+  function applyVolume(peer) {
+    const audio = audios.get(peer.id);
+    if (!audio) return;
+    audio.volume = Math.max(0, Math.min(1, (cfg.outVol / 100) * (volumeFor(peer) / 100)));
+    audio.muted = deaf;
+  }
+
+  function syncAudio(peer) {
+    if (!peer.audio) return;
+    let audio = audios.get(peer.id);
+    if (!audio) {
+      audio = new Audio();
+      audio.autoplay = true;
+      audio.srcObject = new MediaStream([peer.audio]);
+      audios.set(peer.id, audio);
+      T.setSink(audio, outId()).then(() => audio.play()).catch(() => toast('Clique na página para liberar o som.'));
+    }
+    applyVolume(peer);
+  }
+
+  function makeTile(id) {
+    const tile = el('div', 'tile');
+    const video = el('video');
+    video.autoplay = true;
+    video.playsInline = true;
+    video.muted = true;
+    tile.append(video, el('div', 'avatar'), el('div', 'tag'));
+    tile.title = 'Clique para ampliar';
+    tile.addEventListener('click', () => {
+      focusedTile = focusedTile === id ? null : id;
+      render();
+    });
+    tiles.set(id, tile);
+    $('grid').appendChild(tile);
+    return tile;
+  }
+
+  function makeRow(id) {
+    const li = el('li');
+    const top = el('div', 'member-row');
+    top.append(el('div', 'avatar'), el('span', 'member-name'), el('span', 'flags'));
+    li.appendChild(top);
+    if (id !== 'me') {
+      li.appendChild(el('div', 'member-info'));
+      const label = el('div', 'member-volume');
+      const range = el('input');
+      range.type = 'range';
+      range.min = 0;
+      range.max = 100;
+      range.setAttribute('aria-label', 'Volume desta pessoa');
+      range.addEventListener('input', () => {
+        const peer = room && room.peers.get(id);
+        if (!peer) return;
+        cfg.volumes[peer.name] = Number(range.value);
+        save();
+        applyVolume(peer);
+        range.nextSibling.textContent = range.value + '%';
+      });
+      label.append(range, el('span'));
+      li.appendChild(label);
+    }
+    rows.set(id, li);
+    $('members').appendChild(li);
+    return li;
+  }
+
+  const CONNECTION = { new: 'conectando…', connecting: 'conectando…', disconnected: 'instável…', failed: 'não conectou (veja Avançado nas configurações)', closed: 'saiu' };
+
+  function paint(id, person) {
+    const tile = tiles.get(id) || makeTile(id);
+    const row = rows.get(id) || makeRow(id);
+    const initial = Array.from(person.name || '?')[0];
+
+    const video = tile.querySelector('video');
+    const track = person.video;
+    const current = video.srcObject && video.srcObject.getVideoTracks()[0];
+    const wanted = person.cam && track ? track : null;
+    if ((current || null) !== wanted) video.srcObject = wanted ? new MediaStream([wanted]) : null;
+    if (wanted && video.paused) video.play().catch(() => {});
+    tile.classList.toggle('has-video', !!wanted);
+    tile.classList.toggle('mirror', id === 'me' && cfg.mirror);
+    tile.classList.toggle('big', focusedTile === id);
+    tile.querySelector('.avatar').textContent = initial;
+    const suffix = person.deaf ? ' 🔇' : person.muted ? ' (mudo)' : '';
+    tile.querySelector('.tag').textContent = person.name + suffix + (person.status ? ` — ${person.status}` : '');
+
+    row.querySelector('.avatar').textContent = initial;
+    row.querySelector('.member-name').textContent = person.name + (id === 'me' ? ' (você)' : '');
+    const flags = row.querySelector('.flags');
+    flags.replaceChildren();
+    flags.style.display = 'flex';
+    if (person.muted) flags.appendChild(icon('mic-off'));
+    if (person.deaf) flags.appendChild(icon('head-off'));
+    paintSpeaking(id, person.speaking);
+  }
+
+  function paintSpeaking(id, on) {
+    const tile = tiles.get(id);
+    const row = rows.get(id);
+    if (tile) tile.classList.toggle('speaking', on);
+    if (row) row.classList.toggle('speaking', on);
+  }
+
+  function render() {
+    const silent = muted || deaf;
+    all('[data-act=mute]').forEach((b) => {
+      b.classList.toggle('off', silent);
+      b.setAttribute('aria-pressed', silent);
+      b.querySelector('use').setAttribute('href', silent ? '#i-mic-off' : '#i-mic');
+    });
+    all('[data-act=deaf]').forEach((b) => {
+      b.classList.toggle('off', deaf);
+      b.setAttribute('aria-pressed', deaf);
+      b.querySelector('use').setAttribute('href', deaf ? '#i-head-off' : '#i-head');
+    });
+    all('[data-act=cam]').forEach((b) => {
+      b.classList.toggle('on', !!camStream);
+      b.setAttribute('aria-pressed', !!camStream);
+      b.querySelector('use').setAttribute('href', camStream ? '#i-cam' : '#i-cam-off');
+    });
+    const name = cfg.name || 'Você';
+    $('me-name').textContent = name;
+    $('me-avatar').textContent = Array.from(name)[0];
+    const key = cfg.pttKey.replace(/^Key|^Digit/, '');
+    $('me-mode').textContent = !room ? 'fora da mesa' : { voice: 'detecção de voz', ptt: `aperte ${key} para falar`, open: 'microfone aberto' }[cfg.mode];
+    $('ptt-btn').hidden = cfg.mode !== 'ptt';
+    if (!room) return;
+
+    paint('me', {
+      name, muted: silent, deaf, speaking, cam: !!camStream,
+      video: camStream && camStream.getVideoTracks()[0],
+    });
+    const ids = new Set(['me']);
+    room.peers.forEach((peer) => {
+      ids.add(peer.id);
+      paint(peer.id, {
+        name: peer.name, ...peer.state, video: peer.video,
+        status: peer.connection === 'connected' ? '' : CONNECTION[peer.connection],
+      });
+      syncAudio(peer);
+      const range = rows.get(peer.id).querySelector('input[type=range]');
+      if (document.activeElement !== range) range.value = volumeFor(peer);
+      range.nextSibling.textContent = range.value + '%';
+    });
+    [tiles, rows].forEach((map) => map.forEach((node, id) => {
+      if (!ids.has(id)) { node.remove(); map.delete(id); }
+    }));
+    audios.forEach((audio, id) => {
+      if (!ids.has(id)) { audio.srcObject = null; audios.delete(id); }
+    });
+    if (focusedTile && !ids.has(focusedTile)) focusedTile = null;
+    const n = tiles.size;
+    $('grid').classList.toggle('focused', !!focusedTile && n > 1);
+    $('grid').style.setProperty('--cols', Math.ceil(Math.sqrt(n)));
+    $('grid').style.setProperty('--cols-narrow', n > 3 ? 2 : 1);
+    $('alone').hidden = room.peers.size > 0;
+  }
+
+  // Latência de cada amigo, na lista lateral.
+  setInterval(() => {
+    if (!room) return;
+    room.peers.forEach(async (peer) => {
+      const row = rows.get(peer.id);
+      if (!row) return;
+      const info = peer.connection === 'connected' ? await room.linkInfo(peer).catch(() => null) : null;
+      row.querySelector('.member-info').textContent = info
+        ? `${info.relay ? 'via retransmissor' : 'direto'}${info.ping != null ? ` · ${info.ping} ms` : ''}`
+        : CONNECTION[peer.connection] || '';
+    });
+  }, 2000);
+
+  function renderRail() {
+    $('rail-rooms').replaceChildren(...cfg.rooms.map((code) => {
+      const b = el('button', 'rail-btn', code.slice(0, 2));
+      b.title = code;
+      if (room && cfg.room === code) b.classList.add('active');
+      b.addEventListener('click', () => {
+        if (room && cfg.room === code) return;
+        if (room) leave();
+        $('in-room').value = code;
+        $('in-name').focus();
+      });
+      b.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        cfg.rooms = cfg.rooms.filter((r) => r !== code);
+        save();
+        renderRail();
+        toast('Mesa removida da lista.');
+      });
+      return b;
+    }));
+  }
+
+  function copyInvite() {
+    const link = location.origin + location.pathname + '#sala=' + encodeURIComponent(cfg.room);
+    navigator.clipboard.writeText(link)
+      .then(() => toast('Link de convite copiado!'))
+      .catch(() => toast('Código da mesa: ' + cfg.room));
+  }
+
+  // ---------- ações ----------
+  function setMute() {
+    if (deaf) { deaf = false; muted = false; } else muted = !muted;
+    afterVoiceToggle();
+  }
+
+  function setDeaf() {
+    deaf = !deaf;
+    afterVoiceToggle();
+  }
+
+  function afterVoiceToggle() {
+    applyMicConfig();
+    if (room) room.setState({ muted: muted || deaf, deaf });
+    render();
+  }
+
+  function setPtt(down) {
+    if (pttDown === down) return;
+    pttDown = down;
+    applyMicConfig();
+    $('ptt-btn').classList.toggle('on', down);
+  }
+
+  // ---------- configurações ----------
+  function syncForm() {
+    $('rng-ingain').value = cfg.inGain;
+    $('out-ingain').textContent = cfg.inGain + '%';
+    $('rng-outvol').value = cfg.outVol;
+    $('out-outvol').textContent = cfg.outVol + '%';
+    $('sel-channel').value = cfg.channel;
+    all('input[name=mode]').forEach((r) => { r.checked = r.value === cfg.mode; });
+    $('rng-threshold').value = cfg.threshold;
+    $('out-threshold').textContent = cfg.threshold + ' dB';
+    $('meter-mark').style.left = ((cfg.threshold + 80) / 70) * 100 + '%';
+    $('meter-mark').hidden = cfg.mode !== 'voice';
+    $('row-threshold').hidden = cfg.mode !== 'voice';
+    $('row-ptt').hidden = cfg.mode !== 'ptt';
+    $('set-ptt').textContent = capturingKey ? 'Aperte uma tecla…' : `Tecla: ${cfg.pttKey.replace(/^Key|^Digit/, '')} (mudar)`;
+    $('chk-echo').checked = cfg.echo;
+    $('chk-noise').checked = cfg.noise;
+    $('chk-agc').checked = cfg.agc;
+    $('sel-quality').value = cfg.quality;
+    $('chk-mirror').checked = cfg.mirror;
+    $('preview').classList.toggle('mirror', cfg.mirror);
+    $('turn-url').value = cfg.turn.url;
+    $('turn-user').value = cfg.turn.user;
+    $('turn-pass').value = cfg.turn.pass;
+  }
+
+  async function openSettings() {
+    $('settings').hidden = false;
+    $('settings-error').textContent = '';
+    syncForm();
+    $('close-settings').focus();
+    try {
+      await refreshDevices();
+      if (!mic.raw) await openMic();
+      if ($('settings').hidden && !room) return mic.close(); // fechou enquanto abria
+      applyMicConfig();
+    } catch (err) {
+      $('settings-error').textContent = explain(err, 'o microfone');
+    }
+  }
+
+  function stopMicTest() {
+    mic.stopMonitor();
+    $('test-mic').textContent = 'Ouvir meu microfone';
+    $('test-mic').classList.remove('live');
+  }
+
+  function closeSettings() {
+    capturingKey = false;
+    stopMicTest();
+    stopPreview();
+    $('settings').hidden = true;
+    if (!room) mic.close();
+  }
+
+  function choose(list, id) {
+    if (!id) return null;
+    const d = list.find((x) => x.deviceId === id);
+    return d ? { id, label: d.label } : null;
+  }
+
+  function bindSettings() {
+    const reopenMic = () => openMic().then(() => { $('settings-error').textContent = ''; })
+      .catch((err) => { $('settings-error').textContent = explain(err, 'o microfone'); });
+    const reopenCam = () => {
+      const jobs = [];
+      if (camStream) jobs.push(startCamera());
+      if (previewStream) jobs.push(startPreview());
+      Promise.all(jobs).catch((err) => { $('settings-error').textContent = explain(err, 'a câmera'); });
+    };
+    const on = (id, event, fn) => $(id).addEventListener(event, (e) => { fn(e.target); save(); syncForm(); });
+
+    on('sel-mic', 'change', (t) => { cfg.mic = choose(devices.mics, t.value); reopenMic(); });
+    on('sel-out', 'change', (t) => {
+      cfg.out = choose(devices.speakers, t.value);
+      audios.forEach((a) => T.setSink(a, outId()));
+      if (mic.monitor) T.setSink(mic.monitor, outId());
+    });
+    on('sel-cam', 'change', (t) => { cfg.cam = choose(devices.cameras, t.value); reopenCam(); });
+    on('sel-quality', 'change', (t) => { cfg.quality = t.value; reopenCam(); });
+    on('rng-ingain', 'input', (t) => { cfg.inGain = Number(t.value); applyMicConfig(); });
+    on('rng-outvol', 'input', (t) => {
+      cfg.outVol = Number(t.value);
+      if (room) room.peers.forEach(applyVolume);
+    });
+    on('sel-channel', 'change', (t) => { cfg.channel = t.value; applyMicConfig(); });
+    on('rng-threshold', 'input', (t) => { cfg.threshold = Number(t.value); applyMicConfig(); });
+    all('input[name=mode]').forEach((r) => r.addEventListener('change', () => {
+      cfg.mode = r.value;
+      save(); syncForm(); applyMicConfig(); render();
+    }));
+    ['echo', 'noise', 'agc'].forEach((key) => on('chk-' + key, 'change', (t) => { cfg[key] = t.checked; reopenMic(); }));
+    on('chk-mirror', 'change', (t) => { cfg.mirror = t.checked; render(); });
+    ['url', 'user', 'pass'].forEach((key) => on('turn-' + key, 'change', (t) => { cfg.turn[key] = t.value; }));
+
+    $('test-out').addEventListener('click', () => T.playTestSound(outId(), cfg.outVol / 100)
+      .catch((err) => { $('settings-error').textContent = 'Não consegui tocar o som: ' + err.message; }));
+    $('test-mic').addEventListener('click', async () => {
+      if (mic.monitor) return stopMicTest();
+      try {
+        if (!mic.raw) await openMic();
+        await mic.startMonitor(outId());
+        $('test-mic').textContent = 'Parar teste';
+        $('test-mic').classList.add('live');
+      } catch (err) {
+        $('settings-error').textContent = explain(err, 'o microfone');
+      }
+    });
+    $('test-cam').addEventListener('click', () => {
+      if (previewStream) return stopPreview();
+      startPreview().catch((err) => { $('settings-error').textContent = explain(err, 'a câmera'); });
+    });
+    $('set-ptt').addEventListener('click', () => { capturingKey = true; syncForm(); });
+    $('close-settings').addEventListener('click', closeSettings);
+  }
+
+  // ---------- início ----------
+  function bind() {
+    const actions = { mute: setMute, deaf: setDeaf, cam: toggleCamera, settings: openSettings, leave };
+    all('[data-act]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.act]()));
+
+    $('join-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = cleanCode($('in-room').value);
+      const name = $('in-name').value.trim();
+      if (code.length < 8) { $('lobby-error').textContent = 'Use um código com pelo menos 8 letras (ou clique em Criar).'; return; }
+      if (name) join(code, name);
+    });
+    $('new-code').addEventListener('click', () => { $('in-room').value = newCode(); });
+    $('rail-new').addEventListener('click', () => {
+      if (room) leave();
+      $('in-room').value = newCode();
+      $('in-name').focus();
+    });
+    $('copy-link').addEventListener('click', copyInvite);
+    $('copy-link-2').addEventListener('click', copyInvite);
+
+    const talk = $('ptt-btn');
+    talk.addEventListener('pointerdown', (e) => { talk.setPointerCapture(e.pointerId); setPtt(true); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => talk.addEventListener(n, () => setPtt(false)));
+    talk.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('keydown', (e) => {
+      if (capturingKey) {
+        e.preventDefault();
+        if (e.code !== 'Escape') cfg.pttKey = e.code;
+        capturingKey = false;
+        save(); syncForm(); render();
+        return;
+      }
+      if (e.key === 'Escape' && !$('settings').hidden) return closeSettings();
+      const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+      if (room && cfg.mode === 'ptt' && e.code === cfg.pttKey && !typing) {
+        e.preventDefault();
+        setPtt(true);
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === cfg.pttKey && pttDown) { e.preventDefault(); setPtt(false); }
+    });
+    window.addEventListener('blur', () => setPtt(false));
+    window.addEventListener('pagehide', () => room && room.leave());
+    window.addEventListener('pointerdown', () => {
+      audios.forEach((a) => a.paused && a.play().catch(() => {}));
+      if (mic.ctx && mic.ctx.state === 'suspended') mic.ctx.resume();
+    });
+    window.addEventListener('hashchange', () => {
+      if (!room) $('in-room').value = cleanCode(location.hash) || $('in-room').value;
+    });
+    bindSettings();
+  }
+
+  bind();
+  $('in-name').value = cfg.name;
+  $('in-room').value = (location.hash.includes('sala=') && cleanCode(location.hash)) || cfg.room;
+  showCall(false);
+  if (!navigator.mediaDevices) {
+    $('lobby-error').textContent = 'Este navegador não permite usar microfone aqui. Abra pelo endereço https no Chrome ou Edge.';
+  }
+
+  // Usado pelos testes automáticos.
+  T.debug = { get room() { return room; }, mic, get cfg() { return cfg; } };
+})();
