@@ -223,6 +223,9 @@
       const track = stream.getAudioTracks()[0];
       this.channels = track.getSettings().channelCount || 1;
       this.label = track.label;
+      if (T.log) T.log('microfone', track.label, track.getSettings());
+      track.addEventListener('mute', () => T.log && T.log('microfone', 'parou de entregar som'));
+      track.addEventListener('unmute', () => T.log && T.log('microfone', 'voltou a entregar som'));
       track.onended = () => this.onEnded && this.onEnded();
       this.source = this.ctx.createMediaStreamSource(stream);
       this.source.connect(this.node);

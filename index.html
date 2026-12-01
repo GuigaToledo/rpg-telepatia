@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
-<meta name="numero" content="1.13.1">
-<meta name="versao" content="74d67a4493ba">
+<meta name="numero" content="1.14.0">
+<meta name="versao" content="1cc40a5888a8">
 <meta name="referrer" content="no-referrer">
 <title>Rpg Telepatia</title>
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=74d67a4493ba">
+<link rel="stylesheet" href="style.css?v=1cc40a5888a8">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -279,6 +279,23 @@
     </label>
     <small class="muted-text">Se alguém tiver lag, a imagem (tela e câmera) baixa sozinha só para essa pessoa e volta quando melhorar. O som nunca baixa: vai sempre no máximo.</small>
 
+    <div id="gpu-row" hidden>
+      <label class="check"><input type="checkbox" id="chk-gpu"> Desenhar a tela pela placa de vídeo</label>
+      <small class="muted-text">Desligado evita partes da tela piscando de preto. Ligado usa menos processador. O programa reinicia ao mudar.</small>
+    </div>
+
+    <details id="logs-box">
+      <summary>Registros (para investigar problemas)</summary>
+      <small class="muted-text">O que aconteceu na chamada: conexões, microfone, câmera, qualidade e erros. Não guarda o código da mesa, mensagens nem endereços de internet.</small>
+      <textarea id="logs-view" readonly rows="14" spellcheck="false" aria-label="Registros"></textarea>
+      <div class="row wrap">
+        <button type="button" class="btn small" id="logs-copy">Copiar tudo</button>
+        <button type="button" class="btn small" id="logs-save">Salvar arquivo</button>
+        <button type="button" class="btn small" id="logs-open" hidden>Abrir pasta</button>
+        <button type="button" class="btn small" id="logs-clear">Limpar</button>
+      </div>
+    </details>
+
     <details>
       <summary>Avançado: retransmissor (TURN)</summary>
       <small class="muted-text">Algumas redes (principalmente internet móvel) não deixam ligar direto: a voz passa pelo servidor, mas sem vídeo. Para ter vídeo, uma pessoa preenche aqui os dados de um serviço TURN: aplica na hora e vale para a mesa toda.</small>
@@ -327,19 +344,20 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=74d67a4493ba"></script>
-<script src="js/config.js?v=74d67a4493ba"></script>
-<script src="js/login.js?v=74d67a4493ba"></script>
-<script src="js/media.js?v=74d67a4493ba"></script>
-<script src="js/quality.js?v=74d67a4493ba"></script>
-<script src="js/net.js?v=74d67a4493ba"></script>
-<script src="js/chat.js?v=74d67a4493ba"></script>
-<script src="js/chat-ui.js?v=74d67a4493ba"></script>
-<script src="js/music.js?v=74d67a4493ba"></script>
-<script src="js/recovery.js?v=74d67a4493ba"></script>
-<script src="js/appaudio.js?v=74d67a4493ba"></script>
-<script src="js/update.js?v=74d67a4493ba"></script>
-<script src="js/fallback.js?v=74d67a4493ba"></script>
-<script src="js/app.js?v=74d67a4493ba"></script>
+<script src="vendor/mqtt.min.js?v=1cc40a5888a8"></script>
+<script src="js/logs.js?v=1cc40a5888a8"></script>
+<script src="js/config.js?v=1cc40a5888a8"></script>
+<script src="js/login.js?v=1cc40a5888a8"></script>
+<script src="js/media.js?v=1cc40a5888a8"></script>
+<script src="js/quality.js?v=1cc40a5888a8"></script>
+<script src="js/net.js?v=1cc40a5888a8"></script>
+<script src="js/chat.js?v=1cc40a5888a8"></script>
+<script src="js/chat-ui.js?v=1cc40a5888a8"></script>
+<script src="js/music.js?v=1cc40a5888a8"></script>
+<script src="js/recovery.js?v=1cc40a5888a8"></script>
+<script src="js/appaudio.js?v=1cc40a5888a8"></script>
+<script src="js/update.js?v=1cc40a5888a8"></script>
+<script src="js/fallback.js?v=1cc40a5888a8"></script>
+<script src="js/app.js?v=1cc40a5888a8"></script>
 </body>
 </html>

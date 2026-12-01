@@ -265,6 +265,7 @@
   // Frequências que o anti-microfonia está abaixando.
   let notchCount = 0;
   mic.onNotches = (list) => {
+    if (list.length !== notchCount) T.log('antimicrofonia', 'frequências abaixadas', list.map((n) => n.freq));
     const hz = (f) => (f >= 1000 ? `${(f / 1000).toFixed(2).replace('.', ',')} kHz` : `${f} Hz`);
     const time = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (list.length > notchCount) toast(`Microfonia detectada em ${hz(list[list.length - 1].freq)}: abaixei essa frequência por 5 minutos.`);
@@ -302,11 +303,33 @@
     camStream = stream;
     const track = stream.getVideoTracks()[0];
     track.contentHint = 'motion';
+    const info = track.getSettings();
+    T.log('camera', `ligada: ${track.label} ${info.width}x${info.height} @${Math.round(info.frameRate || 0)}`);
+    track.addEventListener('mute', () => T.log('camera', 'parou de entregar imagem'));
+    track.addEventListener('unmute', () => T.log('camera', 'voltou a entregar imagem'));
+    watchFrames(track);
     track.onended = () => { toast('A câmera foi desconectada.'); stopCamera(); };
     room.setVideoTrack(track, T.QUALITY[cfg.quality].bitrate);
     room.setState({ cam: true });
     await refreshDevices();
     render();
+  }
+
+  // Anota quando a câmera fica um tempo sem entregar quadros.
+  function watchFrames(track) {
+    const video = el('video');
+    video.muted = true;
+    video.srcObject = new MediaStream([track]);
+    video.play().catch(() => {});
+    if (!video.requestVideoFrameCallback) return;
+    let previous = 0;
+    const frame = (now) => {
+      if (track.readyState !== 'live') { video.srcObject = null; return; }
+      if (previous && now - previous > 700 && !document.hidden) T.log('camera', `${Math.round(now - previous)} ms sem quadros`);
+      previous = now;
+      video.requestVideoFrameCallback(frame);
+    };
+    video.requestVideoFrameCallback(frame);
   }
 
   function stopCamera() {
@@ -611,6 +634,7 @@
       room.setState({ muted: muted || deaf, deaf, photo: myPhoto() });
       history.replaceState(null, '', '#sala=' + encodeURIComponent(code));
       showCall(true);
+      T.log('mesa', 'entrou', { camera: cfg.quality, modo: cfg.mode, eco: cfg.echo, ruido: cfg.noise, ganho: cfg.agc, antimicrofonia: cfg.antiFeedback });
       await room.join();
       try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) { /* opcional */ }
     } catch (err) {
@@ -622,6 +646,7 @@
   }
 
   function leave() {
+    if (room) T.log('mesa', 'saiu');
     exitTheater();
     stopScreen();
     stopAppAudio();
@@ -1390,6 +1415,48 @@
     node.title = `Versão ${number}${appLabel}`;
   });
   if (appLabel) document.querySelector('#join-form [data-version]').textContent += appLabel;
+  // ---------- registros nas configurações ----------
+  function showLogs() {
+    if (!$('logs-box').open || $('settings').hidden) return;
+    const box = $('logs-view');
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+    box.value = T.logs.all().slice(-250).join('\n');
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  }
+  $('logs-box').addEventListener('toggle', () => { showLogs(); $('logs-view').scrollTop = $('logs-view').scrollHeight; });
+  T.logs.onChange(showLogs);
+  $('logs-copy').addEventListener('click', async () => {
+    const text = await T.logs.text();
+    navigator.clipboard.writeText(text).then(() => toast('Registros copiados.')).catch(() => toast('Não consegui copiar.'));
+  });
+  $('logs-save').addEventListener('click', async () => {
+    const blob = new Blob([await T.logs.text()], { type: 'text/plain' });
+    const name = 'rpg-telepatia-registros.txt';
+    if (native && native.saveBegin) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      native.saveBegin(name, 'text/plain');
+      native.saveChunk(btoa(binary));
+      return toast(native.saveEnd() ? 'Salvo na pasta Downloads.' : 'Não consegui salvar.');
+    }
+    const a = el('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    return undefined;
+  });
+  $('logs-clear').addEventListener('click', () => T.logs.clear());
+  const desktop = window.desktopApp;
+  $('logs-open').hidden = !(desktop && desktop.openLogs);
+  $('logs-open').addEventListener('click', () => desktop.openLogs());
+  // Programa de Windows: escolher se a tela é desenhada pela placa de vídeo.
+  if (desktop && desktop.getGraphics) {
+    $('gpu-row').hidden = false;
+    desktop.getGraphics().then((on) => { $('chk-gpu').checked = on; }).catch(() => {});
+    $('chk-gpu').addEventListener('change', (e) => { toast('Reiniciando o programa…'); desktop.setGraphics(e.target.checked); });
+  }
+
   bind();
   document.body.classList.toggle('desktop', /Electron\//.test(navigator.userAgent));
   $('in-name').value = cfg.name;

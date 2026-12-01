@@ -12,6 +12,12 @@ contextBridge.exposeInMainWorld('desktopApp', {
   listApps: () => ipcRenderer.invoke('audio-list'),
   startApp: (mode, pid) => ipcRenderer.invoke('audio-start', mode, pid),
   stopApp: () => ipcRenderer.invoke('audio-stop'),
+  log: (lines) => ipcRenderer.invoke('log-write', lines),
+  readLog: () => ipcRenderer.invoke('log-read'),
+  clearLog: () => ipcRenderer.invoke('log-clear'),
+  openLogs: () => ipcRenderer.invoke('log-open'),
+  getGraphics: () => ipcRenderer.invoke('graphics-get'),
+  setGraphics: (gpu) => ipcRenderer.invoke('graphics-set', gpu),
   update: (url, sha256, progress) => {
     onProgress = progress || null;
     return ipcRenderer.invoke('app-update', url, sha256);

@@ -27,6 +27,60 @@ let loginServer = null;
 const DOWNLOADS = 'https://github.com/GuigaToledo/rpg-telepatia/releases/';
 const GOOGLE_LOGIN = 'https://accounts.google.com/o/oauth2/v2/auth?';
 
+// ---------- registros (para investigar problemas) ----------
+const LOG_DIR = path.join(app.getPath('userData'), 'logs');
+const LOG_FILE = path.join(LOG_DIR, 'rpg-telepatia.log');
+const LOG_LIMIT = 2 * 1024 * 1024;
+
+function writeLog(lines) {
+  try {
+    fs.mkdirSync(LOG_DIR, { recursive: true });
+    // Guarda o arquivo anterior quando fica grande.
+    if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > LOG_LIMIT) fs.renameSync(LOG_FILE, LOG_FILE + '.antigo');
+    fs.appendFileSync(LOG_FILE, lines.join('\n') + '\n', 'utf8');
+  } catch (_) { /* sem permissão para gravar */ }
+}
+
+const log = (area, message) => {
+  const d = new Date();
+  const p = (v, n = 2) => String(v).padStart(n, '0');
+  writeLog([`${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)} [programa:${area}] ${message}`]);
+};
+
+// ---------- placa de vídeo ----------
+// O desenho pela placa de vídeo faz partes da tela piscarem de preto em alguns computadores,
+// por isso vem desligado. Dá para religar nas configurações.
+const OPTIONS_FILE = path.join(app.getPath('userData'), 'programa.json');
+let options = { gpu: false };
+try { options = { ...options, ...JSON.parse(fs.readFileSync(OPTIONS_FILE, 'utf8')) }; } catch (_) { /* primeira vez */ }
+if (!options.gpu) app.disableHardwareAcceleration();
+
+app.on('child-process-gone', (_e, details) => log('falha', `processo ${details.type} parou: ${details.reason} (${details.exitCode})`));
+process.on('uncaughtException', (err) => { log('erro', err.stack || err.message); });
+
+function registerLogs() {
+  handle('log-write', (lines) => {
+    if (Array.isArray(lines)) writeLog(lines.slice(0, 500).map((l) => String(l).replace(/[\r\n]+/g, ' ').slice(0, 700)));
+  });
+  handle('log-read', () => {
+    try {
+      const text = fs.readFileSync(LOG_FILE, 'utf8');
+      return text.slice(-400000);
+    } catch (_) {
+      return '';
+    }
+  });
+  handle('log-clear', () => { try { fs.rmSync(LOG_FILE, { force: true }); fs.rmSync(LOG_FILE + '.antigo', { force: true }); } catch (_) { /* em uso */ } });
+  handle('log-open', () => { fs.mkdirSync(LOG_DIR, { recursive: true }); return shell.openPath(LOG_DIR); });
+  handle('graphics-get', () => !!options.gpu);
+  handle('graphics-set', (gpu) => {
+    options.gpu = !!gpu;
+    fs.writeFileSync(OPTIONS_FILE, JSON.stringify(options));
+    log('video', `desenho pela placa de vídeo: ${options.gpu ? 'ligado' : 'desligado'} (reiniciando)`);
+    setTimeout(() => { app.relaunch(); app.exit(0); }, 300);
+  });
+}
+
 function stopLogin() {
   if (loginServer) loginServer.close();
   loginServer = null;
@@ -262,6 +316,11 @@ function createWindow() {
   });
   win.on('minimize', () => { enterMini(); }); // minimizar de novo esconde a janelinha de verdade
   win.on('maximize', () => { if (mini) { mini.maximized = true; exitMini(); } });
+  web.on('console-message', (event) => {
+    if (event.level === 'error') log('pagina', String(event.message).slice(0, 400));
+  });
+  web.on('render-process-gone', (_e, details) => log('falha', `a tela do programa parou: ${details.reason} (${details.exitCode})`));
+  win.on('unresponsive', () => log('falha', 'o programa parou de responder'));
   win.on('closed', () => { stopCapture(); win = null; mini = null; });
   web.on('did-start-navigation', (event) => { if (event.isMainFrame && !event.isSameDocument) stopCapture(); });
   win.loadURL(APP_URL);
@@ -286,6 +345,10 @@ if (!app.requestSingleInstanceLock()) {
       chooseScreen(request, callback).catch(() => { try { callback({}); } catch (_) { /* recusado */ } });
     });
     registerAudio();
+    registerLogs();
+    log('inicio', `versão ${app.getVersion()}, Electron ${process.versions.electron}, desenho pela placa: ${options.gpu ? 'ligado' : 'desligado'}`);
+    app.getGPUInfo('basic').then((info) => log('video', `placas: ${(info.gpuDevice || []).map((d) => `vendor ${d.vendorId} device ${d.deviceId}${d.active ? ' (ativa)' : ''}`).join('; ')}`)).catch(() => {});
+    setTimeout(() => log('video', `recursos: ${JSON.stringify(app.getGPUFeatureStatus())}`), 5000);
     registerUpdate();
     createWindow();
   });

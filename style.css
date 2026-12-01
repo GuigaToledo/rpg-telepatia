@@ -249,6 +249,8 @@ body.theater #theater-bar { display: flex; align-items: center; gap: 8px; positi
 body.theater.idle #theater-bar, body.theater.idle .tile-full, body.theater.idle .call-clock { opacity: 0; pointer-events: none; }
 body.theater.idle { cursor: none; }
 @media (max-width: 760px) and (orientation: portrait) { body.theater #grid { grid-template-columns: repeat(var(--cols-narrow, 1), minmax(0, 1fr)); } body.theater #grid.solo { grid-template-columns: 1fr; } }
+#logs-view { width: 100%; resize: vertical; background: var(--input); color: var(--muted); border: 1px solid #ffffff1f; border-radius: 8px; padding: 8px; font: 11px/1.45 Consolas, monospace; white-space: pre; margin: 8px 0; }
+.row.wrap { flex-wrap: wrap; }
 #mini-bar { display: none; }
 body.mini #app { display: flex; }
 body.mini #chat, body.mini #rail, body.mini #sidebar, body.mini #controls, body.mini #alone, body.mini #settings, body.mini #toast { display: none !important; }

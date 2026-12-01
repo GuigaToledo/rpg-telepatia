@@ -135,6 +135,7 @@
           }
         });
         client.on('error', (err) => console.warn('MQTT', url, err.message));
+        client.on('connect', () => T.log && T.log('servidor', `ligado a ${new URL(url).hostname}`));
         this.clients.push(client);
       });
       this.timer = setInterval(() => this._tick(), 1000);
@@ -280,9 +281,14 @@
       return config;
     }
 
+    _log(peer, message) {
+      if (T.log) T.log('conexao', `${peer.name}: ${message}`);
+    }
+
     // Cria (ou recria) a ligação direta com um participante.
     _newLink(peer, link) {
       this._closeLink(peer);
+      this._log(peer, `nova tentativa ${link} (caminho ${peer.retries % 4}, ${peer.offerer ? 'eu ofereço' : 'ele oferece'}${peer.mobile ? ', celular' : ''})`);
       const pc = new RTCPeerConnection(this._strategy(peer));
       peer.pc = pc;
       peer.link = link;
@@ -328,6 +334,7 @@
       pc.onconnectionstatechange = () => {
         if (peer.pc !== pc) return;
         peer.connection = pc.connectionState;
+        this._log(peer, `ligação ${pc.connectionState}`);
         if (pc.connectionState === 'connected') this._applyBitrates();
         if (pc.connectionState === 'failed' && peer.offerer && !peer.restarted) {
           peer.restarted = true;
@@ -534,6 +541,7 @@
 
     _reviveServers() {
       this.revivedAt = Date.now();
+      if (T.log) T.log('conexao', 'refazendo as conexões com os servidores de encontro');
       this.clients.forEach((c) => {
         try { if (c.connected) c.end(true, {}, () => !this.closed && c.reconnect()); else c.reconnect(); } catch (_) { /* tenta depois */ }
       });
@@ -641,6 +649,7 @@
     _remove(id) {
       const peer = this.peers.get(id);
       if (!peer) return;
+      this._log(peer, 'saiu da lista');
       this._closeLink(peer);
       this.peers.delete(id);
       this._applyBitrates();
