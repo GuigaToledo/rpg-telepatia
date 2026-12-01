@@ -1,4 +1,4 @@
-﻿// Programa de Windows do Rpg Telepatia.
+// Programa de Windows do Rpg Telepatia.
 // A tela Ã© carregada do site, entÃ£o correÃ§Ãµes chegam sozinhas, sem reinstalar.
 const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, net, screen, session, shell } = require('electron');
 const crypto = require('crypto');
