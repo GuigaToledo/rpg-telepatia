@@ -187,7 +187,6 @@ class MicProcessor extends AudioWorkletProcessor {
       if (this.phase >= 1) {
         this.phase -= 1;
         const value = (this.acc / this.accCount) * 32767;
-        if (this.cfg.stream) this.stream(value);
         this.ring[this.written % this.ring.length] = value;
         this.written++;
         this.acc = 0;
@@ -196,17 +195,19 @@ class MicProcessor extends AudioWorkletProcessor {
     }
   }
 
-  // Blocos de 60 ms para o envio da voz pelo servidor; silêncio não é enviado.
-  stream(value) {
-    if (!this.chunk) { this.chunk = new Int16Array(960); this.chunkAt = 0; }
-    this.chunk[this.chunkAt++] = value;
-    if (this.chunkAt < this.chunk.length) return;
-    const loud = this.chunk.some((v) => v > 200 || v < -200);
-    this.tail = loud ? 6 : Math.max(0, (this.tail || 0) - 1);
-    if (this.tail) this.port.postMessage({ voice: this.chunk }, [this.chunk.buffer]);
-    this.chunk = null;
+  // Blocos de 60 ms, na qualidade total, para o envio da voz pelo servidor; silêncio não é enviado.
+  stream(out) {
+    const size = Math.round(sampleRate * 0.06);
+    for (let i = 0; i < out.length; i++) {
+      if (!this.chunk) { this.chunk = new Float32Array(size); this.chunkAt = 0; }
+      this.chunk[this.chunkAt++] = out[i];
+      if (this.chunkAt < size) continue;
+      const loud = this.chunk.some((v) => v > 0.006 || v < -0.006);
+      this.tail = loud ? 10 : Math.max(0, (this.tail || 0) - 1); // 0,6 s de cauda para não cortar o fim das palavras
+      if (this.tail) this.port.postMessage({ voice: this.chunk }, [this.chunk.buffer]);
+      this.chunk = null;
+    }
   }
-
   sendClip({ id, ago, dur }) {
     const oldest = Math.max(0, this.written - this.ring.length);
     const from = Math.max(oldest, this.written - Math.round(ago * this.rate));
@@ -278,6 +279,7 @@ class MicProcessor extends AudioWorkletProcessor {
     }
 
     this.remember(out);
+    if (this.cfg.stream) this.stream(out);
 
     this.count += n;
     if (this.count >= sampleRate / 20) {
@@ -295,8 +297,11 @@ registerProcessor('telepatia-mic', MicProcessor);
 
 // App Android: som do microfone gravado pelo próprio aplicativo, recebido em blocos de 20 ms.
 class NativeInput extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
+    const opts = (options && options.processorOptions) || {};
+    this.prime = opts.prime || 0.1;   // segundos juntados antes de começar a tocar
+    this.cap = opts.cap || 0.4;       // atraso máximo acumulado
     this.chunks = [];
     this.offset = 0;
     this.queued = 0;
@@ -305,7 +310,7 @@ class NativeInput extends AudioWorkletProcessor {
       this.chunks.push(e.data);
       this.queued += e.data.length;
       // Limita o atraso: descarta o mais antigo se acumular demais.
-      while (this.queued > sampleRate * 0.4 && this.chunks.length > 1) {
+      while (this.queued > sampleRate * this.cap && this.chunks.length > 1) {
         this.queued -= this.chunks.shift().length - this.offset;
         this.offset = 0;
       }
@@ -314,7 +319,7 @@ class NativeInput extends AudioWorkletProcessor {
 
   process(inputs, outputs) {
     const out = outputs[0][0];
-    if (!this.playing && this.queued >= sampleRate * 0.1) this.playing = true;
+    if (!this.playing && this.queued >= sampleRate * this.prime) this.playing = true;
     for (let i = 0; this.playing && i < out.length; i++) {
       const chunk = this.chunks[0];
       if (!chunk) { this.playing = false; break; }

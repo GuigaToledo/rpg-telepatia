@@ -209,7 +209,7 @@
       if (isNew && peer.offerer) this._newLink(peer, 1);
 
       if (msg.t === 'voz') {
-        if (Array.isArray(msg.alvo) && msg.alvo.includes(this.id) && this.events.onVoice) this.events.onVoice(peer, msg.d);
+        if (Array.isArray(msg.alvo) && msg.alvo.includes(this.id) && this.events.onVoice) this.events.onVoice(peer, msg.d, msg.s);
         return;
       }
       if (this.blocked.has(msg.from)) return;
@@ -254,7 +254,7 @@
       peer.relayFrom = {};
       peer.relayTo = {};
       peer.flow = null;
-      peer.want = { a: 0, v: 0, s: 0, h: 0 }; // o que ele me pede para enviar
+      peer.want = { v: 0, s: 0, h: 0 };       // o que ele me pede para enviar
       peer.asked = null;                        // o que eu peço a ele
       peer.meter = null;
       peer.applied = new Map();
@@ -294,14 +294,14 @@
       peer.channel = pc.createDataChannel('estado', { negotiated: true, id: 0 });
       peer.channel.onopen = () => {
         this._sendState(peer);
-        this._ask(peer, peer.asked || { a: 0, v: 0, s: 0 });
+        this._ask(peer, peer.asked || { v: 0, s: 0 });
       };
       peer.channel.onmessage = (e) => {
         try {
           const data = JSON.parse(e.data);
           if (data.want) {
             const level = (v) => Math.max(0, Math.min(3, Math.floor(Number(v) || 0)));
-            peer.want = { a: level(data.want.a), v: level(data.want.v), s: level(data.want.s), h: Math.max(0, Number(data.want.h) || 0) };
+            peer.want = { v: level(data.want.v), s: level(data.want.s), h: Math.max(0, Number(data.want.h) || 0) };
             this._applyBitrates();
           }
           // Vale o início mais antigo: quem chega depois vê o tempo desde o começo.
@@ -615,9 +615,9 @@
         .map((p) => p.id);
     }
 
-    sendServerVoice(data) {
+    sendServerVoice(data, seq) {
       const alvo = this.unreachable();
-      if (alvo.length) this._send({ t: 'voz', alvo, d: data }, 2);
+      if (alvo.length) this._send({ t: 'voz', alvo, d: data, s: seq }, 2);
     }
 
     _helperFor(peer) {
@@ -673,13 +673,13 @@
       this._applyBitrates();
     }
 
-    // Som sempre no máximo; baixa só para quem pediu. Vídeo: quanto mais gente, menos banda por envio.
+    // Som sempre no máximo, para todos. Quando alguém tem lag, só a imagem baixa.
     _applyBitrates() {
       const Q = T.quality;
       const share = Math.max(1, Math.sqrt(Math.max(1, this.peers.size)));
       const screen = Q.SCREEN_PRESETS[this.screenPreset] || Q.SCREEN_PRESETS['1080'];
       this.peers.forEach((p) => {
-        const want = p.want || { a: 0, v: 0, s: 0, h: 0 };
+        const want = p.want || { v: 0, s: 0, h: 0 };
         const height = (track) => (track && track.getSettings().height) || 0;
         const set = (sender, values) => {
           if (!sender) return;
@@ -691,11 +691,12 @@
           p.applied.set(sender, key);
           sender.setParameters(params).catch(() => p.applied.delete(sender));
         };
-        set(p.audioSender, { maxBitrate: Q.VOICE[want.a], priority: 'high', networkPriority: 'high' });
-        set(p.appSender, { maxBitrate: Q.MUSIC[want.a] });
-        set(p.screenAudioSender, { maxBitrate: Q.MUSIC[want.a] });
-        set(p.relay1Sender, { maxBitrate: Q.VOICE[Math.max(1, want.a)] });
-        set(p.relay2Sender, { maxBitrate: Q.VOICE[Math.max(1, want.a)] });
+        const sound = (bitrate) => ({ maxBitrate: bitrate, priority: 'high', networkPriority: 'high' });
+        set(p.audioSender, sound(Q.VOICE));
+        set(p.appSender, sound(Q.MUSIC));
+        set(p.screenAudioSender, sound(Q.MUSIC));
+        set(p.relay1Sender, sound(Q.VOICE));
+        set(p.relay2Sender, sound(Q.VOICE));
 
         const cam = height(this.videoTrack);
         const camLimit = cam && want.h ? Math.max(1, cam / want.h) : 1;

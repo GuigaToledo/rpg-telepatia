@@ -1,11 +1,12 @@
 // Qualidade por espectador: cada um mede o que está recebendo e, se estiver com lag,
-// pede a quem envia para baixar só para ele. Quando melhora, sobe de volta.
+// pede a quem envia para baixar a imagem só para ele. Quando melhora, sobe de volta.
+// O som nunca baixa: vai sempre no máximo.
 (function () {
   const T = (window.Telepatia = window.Telepatia || {});
 
   // Níveis: 0 é o máximo.
-  const VOICE = [192000, 96000, 48000, 32000];
-  const MUSIC = [510000, 256000, 128000, 64000];
+  const VOICE = 192000;
+  const MUSIC = 510000;
   const VIDEO_SCALE = [1, 1.5, 2, 3];
   const VIDEO_RATE = [1, 0.6, 0.35, 0.2];
   const SCREEN_PRESETS = {
@@ -30,7 +31,8 @@
     return state.level;
   }
 
-  // Compara duas leituras de estatísticas e diz se há lag no som, na câmera e na tela.
+  // Compara duas leituras de estatísticas e diz se a câmera e a tela precisam baixar.
+  // Lag no som também faz a imagem baixar, para sobrar internet para a voz.
   function judge(now, before) {
     const diff = (kind, key) => Math.max(0, ((now[kind] || {})[key] || 0) - ((before[kind] || {})[key] || 0));
     const audioLost = diff('audio', 'lost');
@@ -44,7 +46,7 @@
       const decoded = diff(kind, 'decoded');
       return lost / (got + lost) > 0.04 || diff(kind, 'freezes') > 0 || (dropped > 5 && dropped > decoded * 0.15);
     };
-    return { audio, video: picture('video'), screen: picture('screen') };
+    return { video: audio || picture('video'), screen: audio || picture('screen') };
   }
 
   async function read(peer) {
@@ -74,15 +76,15 @@
     const now = await read(peer);
     if (peer.pc !== pc) return null;
     if (!peer.meter || peer.meter.pc !== pc) {
-      peer.meter = { pc, last: now, a: { level: 0, good: 0, bad: 0 }, v: { level: 0, good: 0, bad: 0 }, s: { level: 0, good: 0, bad: 0 } };
+      peer.meter = { pc, last: now, v: { level: 0, good: 0, bad: 0 }, s: { level: 0, good: 0, bad: 0 } };
       return null;
     }
     const m = peer.meter;
     const verdict = T.quality.judge(now, m.last);
     m.last = now;
-    const levels = { a: step(m.a, verdict.audio), v: step(m.v, verdict.video), s: step(m.s, verdict.screen) };
-    const old = peer.asked || { a: 0, v: 0, s: 0 };
-    return levels.a !== old.a || levels.v !== old.v || levels.s !== old.s ? levels : null;
+    const levels = { v: step(m.v, verdict.video), s: step(m.s, verdict.screen) };
+    const old = peer.asked || { v: 0, s: 0 };
+    return levels.v !== old.v || levels.s !== old.s ? levels : null;
   }
 
   T.quality = { VOICE, MUSIC, VIDEO_SCALE, VIDEO_RATE, SCREEN_PRESETS, step, judge, measure };

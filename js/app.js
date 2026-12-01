@@ -596,7 +596,7 @@
           onState: renderSoon,
           onChannels: (peer) => chat.attach(peer.id, peer.chat, peer.files),
           onGone: (id) => chat.detach(id),
-          onVoice: (peer, data) => { if (T.fallback.receive(peer.id, data)) renderSoon(); },
+          onVoice: (peer, data, seq) => { if (T.fallback.receive(peer.id, data, seq)) renderSoon(); },
           onStatus: (text, ok) => {
             $('status-text').textContent = text;
             $('status').classList.toggle('ok', ok);
@@ -924,7 +924,7 @@
   // Voz pelo servidor, para quem não tem caminho nenhum até mim.
   T.fallback.init({
     context: () => mic.ctx,
-    send: (data) => room && room.sendServerVoice(data),
+    send: (data, seq) => room && room.sendServerVoice(data, seq),
   });
   mic.onVoice = (pcm) => T.fallback.capture(pcm);
   setInterval(() => {
@@ -959,7 +959,7 @@
   }
   setInterval(() => { all('[data-call-time]').forEach((node) => { node.textContent = callTime(); }); }, 1000);
 
-  const reduced = (peer) => (peer.asked && (peer.asked.a || peer.asked.v || peer.asked.s) ? ' · qualidade reduzida' : '');
+  const reduced = (peer) => (peer.asked && (peer.asked.v || peer.asked.s) ? ' · imagem reduzida (lag)' : '');
 
   // Latência de cada amigo, na lista lateral.
   setInterval(() => {
