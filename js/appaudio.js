@@ -119,7 +119,29 @@
     return { track, name: 'Navegador', level: null, stop: () => stream.getTracks().forEach((t) => { t.onended = null; t.stop(); }) };
   }
 
+  // Som só do programa compartilhado na tela (Windows). Devolve uma faixa de áudio ou null.
+  async function screenSound() {
+    if (!desktop || !desktop.screenSound) return null;
+    const choice = await desktop.screenSound();
+    if (!choice) return null;
+    if (choice.mode === 'none') throw new Error('não consegui pegar o som desse programa');
+    const pcm = await pcmTrack();
+    desktop.onScreenSound((chunk) => pcm.push(chunk));
+    try {
+      await desktop.startScreenSound(choice.mode, choice.pid);
+    } catch (err) {
+      desktop.onScreenSound(null);
+      pcm.close();
+      throw err;
+    }
+    return {
+      track: pcm.track,
+      stop() { desktop.onScreenSound(null); desktop.onScreenSoundEnd(null); desktop.stopScreenSound(); pcm.close(); },
+    };
+  }
+
   T.appAudio = {
+    screenSound,
     supported,
     // Devolve { track, name, level(), stop() } ou null se a pessoa desistir.
     start: (onEnd) => (desktop && desktop.startApp ? startDesktop(onEnd) : native ? startAndroid(onEnd) : startBrowser(onEnd)),

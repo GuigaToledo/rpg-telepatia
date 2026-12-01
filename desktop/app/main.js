@@ -147,6 +147,7 @@ function exitMini() {
 }
 
 // Compartilhar tela: janela própria para escolher o monitor ou o programa.
+let screenSound = null; // som escolhido junto com a tela: { mode, pid, name }
 async function chooseScreen(request, callback) {
   let answered = false;
   const answer = (streams) => {
@@ -161,10 +162,20 @@ async function chooseScreen(request, callback) {
     parent: win, modal: true, width: 760, height: 560, title: 'Compartilhar tela', backgroundColor: '#27222f',
     webPreferences: { preload: path.join(__dirname, 'picker-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  const onPick = (event, id, sound) => {
+  const onPick = async (event, id, sound) => {
     if (event.sender !== picker.webContents) return;
     const source = sources.find((s) => s.id === id);
-    answer(source ? { video: source, ...(sound ? { audio: 'loopback' } : {}) } : {});
+    screenSound = null;
+    if (source && sound) {
+      // O som não vem do Windows inteiro: só do programa da janela (ou do computador sem as vozes da mesa).
+      const window = /^window:(\d+):/.exec(source.id);
+      if (!window) screenSound = { mode: 'exclude', pid: 0, name: 'Computador' };
+      else {
+        const owner = await new Promise((resolve) => execFile(CAPTURE, ['owner', window[1]], { encoding: 'utf8', windowsHide: true }, (err, out) => resolve(err ? 0 : Number(out.trim()))));
+        screenSound = owner > 0 ? { mode: 'include', pid: owner, name: source.name } : { mode: 'none' };
+      }
+    }
+    answer(source ? { video: source } : {});
     picker.close();
   };
   ipcMain.on('screen-picked', onPick);
@@ -182,11 +193,13 @@ const fromApp = (url) => {
 
 // ---------- som de outros programas ----------
 const CAPTURE = path.join(__dirname, 'TelepatiaAudio.exe');
-let capture = null;
+// Dois capturadores independentes: o participante "Música" e o som da tela compartilhada.
+const captures = { app: null, screen: null };
+const CHANNELS = { app: ['app-audio', 'app-audio-end'], screen: ['screen-audio', 'screen-audio-end'] };
 
-function stopCapture() {
-  const running = capture;
-  capture = null;
+function stopCapture(slot = 'app') {
+  const running = captures[slot];
+  captures[slot] = null;
   if (!running) return;
   running.stdin.end();
   setTimeout(() => running.kill(), 1000);
@@ -252,13 +265,16 @@ function registerAudio() {
       }).filter((a) => a.pid !== process.pid));
     });
   }));
-  handle('audio-start', (mode, pid) => new Promise((resolve, reject) => {
-    stopCapture();
+  handle('screen-sound', () => { const choice = screenSound; screenSound = null; return choice; });
+  handle('audio-start', (mode, pid, which) => new Promise((resolve, reject) => {
+    const slot = which === 'screen' ? 'screen' : 'app';
+    const [dataChannel, endChannel] = CHANNELS[slot];
+    stopCapture(slot);
     const everything = mode === 'exclude';
     const target = everything ? process.pid : Math.floor(Number(pid));
     if (!(target > 0)) return reject(new Error('programa inválido'));
     const child = spawn(CAPTURE, [everything ? 'exclude' : 'include', String(target)], { windowsHide: true });
-    capture = child;
+    captures[slot] = child;
     let started = false;
     let message = '';
     let pending = Buffer.alloc(0);
@@ -269,18 +285,18 @@ function registerAudio() {
     child.stdout.on('data', (d) => {
       pending = Buffer.concat([pending, d]);
       const size = pending.length - (pending.length % 3840); // blocos de 20 ms
-      if (!size || capture !== child || !win) return;
-      win.webContents.send('app-audio', new Uint8Array(pending.subarray(0, size)));
+      if (!size || captures[slot] !== child || !win) return;
+      win.webContents.send(dataChannel, new Uint8Array(pending.subarray(0, size)));
       pending = pending.subarray(size);
     });
     child.on('error', (err) => reject(err));
     child.on('exit', () => {
       if (!started) reject(new Error(message.trim() || 'a captura não abriu (precisa do Windows 10 versão 2004 ou mais novo)'));
-      else if (capture === child && win) win.webContents.send('app-audio-end', message.trim());
-      if (capture === child) capture = null;
+      else if (captures[slot] === child && win) win.webContents.send(endChannel, message.trim());
+      if (captures[slot] === child) captures[slot] = null;
     });
   }));
-  handle('audio-stop', () => stopCapture());
+  handle('audio-stop', (which) => stopCapture(which === 'screen' ? 'screen' : 'app'));
 }
 function createWindow() {
   win = new BrowserWindow({
@@ -321,8 +337,8 @@ function createWindow() {
   });
   web.on('render-process-gone', (_e, details) => log('falha', `a tela do programa parou: ${details.reason} (${details.exitCode})`));
   win.on('unresponsive', () => log('falha', 'o programa parou de responder'));
-  win.on('closed', () => { stopCapture(); win = null; mini = null; });
-  web.on('did-start-navigation', (event) => { if (event.isMainFrame && !event.isSameDocument) stopCapture(); });
+  win.on('closed', () => { stopCapture(); stopCapture('screen'); win = null; mini = null; });
+  web.on('did-start-navigation', (event) => { if (event.isMainFrame && !event.isSameDocument) { stopCapture(); stopCapture('screen'); } });
   win.loadURL(APP_URL);
 }
 

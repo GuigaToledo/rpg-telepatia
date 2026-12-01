@@ -185,12 +185,36 @@ static class Program
         utf8.Flush();
     }
 
+    // ---------- programa dono de uma janela ----------
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+
+    static int OwnerOf(long handle)
+    {
+        uint pid;
+        if (GetWindowThreadProcessId(new IntPtr(handle), out pid) == 0 || pid == 0) return 1;
+        var all = new Dictionary<uint, ProcessEntry>();
+        IntPtr snapshot = CreateToolhelp32Snapshot(2, 0);
+        var entry = new ProcessEntry();
+        entry.size = (uint)Marshal.SizeOf(typeof(ProcessEntry));
+        for (bool ok = Process32FirstW(snapshot, ref entry); ok; ok = Process32NextW(snapshot, ref entry)) all[entry.pid] = entry;
+        ProcessEntry current;
+        for (int i = 0; i < 20 && all.TryGetValue(pid, out current); i++)
+        {
+            ProcessEntry parent;
+            if (all.TryGetValue(current.parent, out parent) && parent.exe == current.exe) pid = current.parent;
+            else break;
+        }
+        Console.Out.WriteLine(pid);
+        return 0;
+    }
+
     [MTAThread]
     static int Main(string[] args)
     {
         try
         {
             if (args.Length == 1 && args[0] == "list") { List(); return 0; }
+            if (args.Length == 2 && args[0] == "owner") return OwnerOf(long.Parse(args[1]));
             if (args.Length == 2 && (args[0] == "include" || args[0] == "exclude"))
                 return Capture(uint.Parse(args[1]), args[0] == "include");
             Console.Error.WriteLine("uso: list | include PID | exclude PID");

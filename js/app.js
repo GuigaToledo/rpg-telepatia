@@ -443,7 +443,16 @@
       video: { frameRate: { ideal: preset.fps, max: preset.fps }, height: { max: preset.height } },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
-    return { stream, stop() {} };
+    // Programa de Windows: o som vem só do programa escolhido, não do computador inteiro.
+    let sound = null;
+    try {
+      sound = await T.appAudio.screenSound();
+    } catch (err) {
+      toast('Compartilhando sem som: ' + (err.message || err));
+    }
+    stream.getAudioTracks().forEach((t) => { t.stop(); stream.removeTrack(t); });
+    if (sound) stream.addTrack(sound.track);
+    return { stream, stop() { if (sound) sound.stop(); } };
   }
 
   async function startScreen() {
