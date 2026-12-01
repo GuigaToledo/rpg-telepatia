@@ -9,7 +9,7 @@ const path = require('path');
 
 const APP_URL = 'https://guigatoledo.github.io/rpg-telepatia/';
 const ORIGIN = new URL(APP_URL).origin;
-const ALLOWED = new Set(['media', 'speaker-selection', 'clipboard-sanitized-write', 'screen-wake-lock', 'display-capture']);
+const ALLOWED = new Set(['media', 'speaker-selection', 'clipboard-sanitized-write', 'screen-wake-lock', 'display-capture', 'fullscreen']);
 const hidden = process.env.RPGT_HIDDEN === '1'; // testes automáticos
 
 app.setName('Rpg Telepatia');

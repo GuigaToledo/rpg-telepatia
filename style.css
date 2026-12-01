@@ -229,6 +229,26 @@ body.mini #update, body.mini #sound-on { display: none; }
 #call { position: relative; }
 .call-clock { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 3; background: #000a; border-radius: 12px; padding: 2px 10px; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 body.mini .call-clock { display: none; }
+.tile-full { position: absolute; right: 8px; top: 8px; z-index: 2; border: 0; border-radius: 8px; background: #000a; padding: 5px; display: grid; opacity: 0; transition: opacity .15s; }
+.tile-full .ico { width: 18px; height: 18px; }
+.tile:hover .tile-full, .tile-full:focus-visible { opacity: 1; }
+@media (hover: none) { .tile-full { opacity: .65; } }
+body.mini .tile-full { display: none; }
+#theater-bar { display: none; }
+body.theater #app { display: flex; }
+body.theater #rail, body.theater #sidebar, body.theater #controls, body.theater #alone, body.theater #chat { display: none; }
+body.theater #music { position: fixed; left: -9999px; }
+body.theater #main { flex: 1; background: #000; }
+body.theater #grid, body.theater #grid.focused { grid-template-columns: repeat(var(--cols-full, 1), minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); gap: 4px; padding: 4px; }
+body.theater #grid.focused .tile.big { grid-column: auto; grid-row: auto; }
+body.theater #grid.videos-only .tile:not(.has-video), body.theater #grid.solo .tile:not(.chosen) { display: none; }
+body.theater #grid.solo .tile.chosen { display: grid; }
+body.theater #theater-bar { display: flex; align-items: center; gap: 8px; position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 9; background: #000c; border-radius: 12px; padding: 6px 10px; max-width: calc(100% - 16px); transition: opacity .3s; }
+#theater-name { font-size: 13px; min-width: 0; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#theater-all.active { background: var(--accent); color: var(--accent-ink); }
+body.theater.idle #theater-bar, body.theater.idle .tile-full, body.theater.idle .call-clock { opacity: 0; pointer-events: none; }
+body.theater.idle { cursor: none; }
+@media (max-width: 760px) and (orientation: portrait) { body.theater #grid { grid-template-columns: repeat(var(--cols-narrow, 1), minmax(0, 1fr)); } body.theater #grid.solo { grid-template-columns: 1fr; } }
 #mini-bar { display: none; }
 body.mini #app { display: flex; }
 body.mini #chat, body.mini #rail, body.mini #sidebar, body.mini #controls, body.mini #alone, body.mini #settings, body.mini #toast { display: none !important; }

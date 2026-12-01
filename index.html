@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
-<meta name="numero" content="1.12.0">
-<meta name="versao" content="c3cae94af48c">
+<meta name="numero" content="1.13.0">
+<meta name="versao" content="5df46203a9af">
 <meta name="referrer" content="no-referrer">
 <title>Rpg Telepatia</title>
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=c3cae94af48c">
+<link rel="stylesheet" href="style.css?v=5df46203a9af">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -162,6 +162,7 @@
         <button class="ctl" data-act="appaudio" title="Transmitir o som de outro programa"><svg class="ico"><use href="#i-cast"/></svg></button>
         <button class="ctl" id="open-music" type="button" title="Música"><svg class="ico"><use href="#i-music"/></svg></button>
         <button class="ctl" id="open-chat" type="button" title="Chat"><svg class="ico"><use href="#i-chat"/></svg><b class="badge" id="chat-badge" hidden></b></button>
+        <button class="ctl" id="open-theater" type="button" title="Tela cheia"><svg class="ico"><use href="#i-expand"/></svg></button>
         <button class="ctl" data-act="settings" title="Voz e vídeo"><svg class="ico"><use href="#i-gear"/></svg></button>
         <button class="ctl danger" data-act="leave" title="Sair da mesa"><svg class="ico"><use href="#i-leave"/></svg></button>
         <button class="ctl talk" id="ptt-btn" hidden>Segure para falar</button>
@@ -280,14 +281,22 @@
 
     <details>
       <summary>Avançado: retransmissor (TURN)</summary>
-      <small class="muted-text">Quando dois amigos não conseguem ligação direta, outro da mesa repassa a voz. Se mesmo assim alguém não conectar, uma pessoa preenche aqui os dados de um serviço TURN e entra de novo: vale para a mesa toda.</small>
+      <small class="muted-text">Algumas redes (principalmente internet móvel) não deixam ligar direto: a voz passa pelo servidor, mas sem vídeo. Para ter vídeo, uma pessoa preenche aqui os dados de um serviço TURN: aplica na hora e vale para a mesa toda.</small>
       <div class="cols">
-        <label>Endereço <input id="turn-url" placeholder="turn:servidor.exemplo:3478"></label>
+        <label>Endereço <input id="turn-url" placeholder="turn:servidor:80, turns:servidor:443"></label>
         <label>Usuário <input id="turn-user" autocomplete="off"></label>
         <label>Senha <input id="turn-pass" type="password" autocomplete="off"></label>
       </div>
     </details>
   </div>
+</div>
+
+<div id="theater-bar">
+  <button type="button" class="btn small" id="theater-prev" title="Tela anterior (seta esquerda)">‹</button>
+  <span id="theater-name"></span>
+  <button type="button" class="btn small" id="theater-next" title="Próxima tela (seta direita)">›</button>
+  <button type="button" class="btn small" id="theater-all" title="Todas juntas (tecla T)">Todas</button>
+  <button type="button" class="btn small" id="theater-exit" title="Sair (Esc)">Sair</button>
 </div>
 
 <div id="mini-bar">
@@ -318,19 +327,19 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=c3cae94af48c"></script>
-<script src="js/config.js?v=c3cae94af48c"></script>
-<script src="js/login.js?v=c3cae94af48c"></script>
-<script src="js/media.js?v=c3cae94af48c"></script>
-<script src="js/quality.js?v=c3cae94af48c"></script>
-<script src="js/net.js?v=c3cae94af48c"></script>
-<script src="js/chat.js?v=c3cae94af48c"></script>
-<script src="js/chat-ui.js?v=c3cae94af48c"></script>
-<script src="js/music.js?v=c3cae94af48c"></script>
-<script src="js/recovery.js?v=c3cae94af48c"></script>
-<script src="js/appaudio.js?v=c3cae94af48c"></script>
-<script src="js/update.js?v=c3cae94af48c"></script>
-<script src="js/fallback.js?v=c3cae94af48c"></script>
-<script src="js/app.js?v=c3cae94af48c"></script>
+<script src="vendor/mqtt.min.js?v=5df46203a9af"></script>
+<script src="js/config.js?v=5df46203a9af"></script>
+<script src="js/login.js?v=5df46203a9af"></script>
+<script src="js/media.js?v=5df46203a9af"></script>
+<script src="js/quality.js?v=5df46203a9af"></script>
+<script src="js/net.js?v=5df46203a9af"></script>
+<script src="js/chat.js?v=5df46203a9af"></script>
+<script src="js/chat-ui.js?v=5df46203a9af"></script>
+<script src="js/music.js?v=5df46203a9af"></script>
+<script src="js/recovery.js?v=5df46203a9af"></script>
+<script src="js/appaudio.js?v=5df46203a9af"></script>
+<script src="js/update.js?v=5df46203a9af"></script>
+<script src="js/fallback.js?v=5df46203a9af"></script>
+<script src="js/app.js?v=5df46203a9af"></script>
 </body>
 </html>

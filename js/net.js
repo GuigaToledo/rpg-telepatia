@@ -539,6 +539,14 @@
       });
     }
 
+    // Retransmissor preenchido durante a chamada: avisa a mesa e tenta de novo quem não conectou.
+    setTurn(servers) {
+      this.turn = servers.filter(isTurn);
+      this.iceServers = STUN.concat(this.turn, this.iceServers.filter((s) => isTurn(s) && !this.turn.some((t) => t.urls === s.urls)));
+      this._send({ t: 'hello', turn: this.turn });
+      setTimeout(() => this.peers.forEach((p) => { if (p.connection !== 'connected') { p.retries = 0; this.reconnect(p.id); } }), 1500);
+    }
+
     // Voltou da tela apagada ou de outro app: confere tudo na hora.
     wake() {
       this.heardAt = Date.now();

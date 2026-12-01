@@ -554,9 +554,11 @@
   }
 
   // ---------- mesa ----------
+  // Aceita um ou vários endereços, separados por vírgula ou espaço.
   function iceServers() {
     const t = cfg.turn;
-    return /^turns?:/.test(t.url) ? [{ urls: t.url.trim(), username: t.user, credential: t.pass }] : [];
+    return t.url.split(/[\s,;]+/).filter((u) => /^turns?:/.test(u)).slice(0, 4)
+      .map((urls) => ({ urls, username: t.user.trim(), credential: t.pass.trim() }));
   }
 
   async function join(code, name) {
@@ -620,6 +622,7 @@
   }
 
   function leave() {
+    exitTheater();
     stopScreen();
     stopAppAudio();
     T.chatUi.stop();
@@ -728,9 +731,17 @@
     tile.append(video, el('div', 'avatar'), el('div', 'tag'));
     tile.title = 'Clique para ampliar';
     tile.addEventListener('click', () => {
+      if (theater) { solo = solo === id ? null : id; return paintTheater(); }
       focusedTile = focusedTile === id ? null : id;
-      render();
+      return render();
     });
+    tile.addEventListener('dblclick', () => enterTheater(id));
+    const big = el('button', 'tile-full');
+    big.type = 'button';
+    big.title = 'Tela cheia';
+    big.appendChild(icon('expand'));
+    big.addEventListener('click', (e) => { e.stopPropagation(); if (theater) { solo = solo === id ? null : id; paintTheater(); } else enterTheater(id); });
+    tile.appendChild(big);
     tiles.set(id, tile);
     $('grid').appendChild(tile);
     return tile;
@@ -907,6 +918,7 @@
     $('grid').style.setProperty('--cols-narrow', n > 3 ? 2 : 1);
     $('alone').hidden = room.peers.size > 0;
     $('grid').classList.toggle('has-others', room.peers.size > 0);
+    paintTheater();
   }
 
   // Voz pelo servidor, para quem não tem caminho nenhum até mim.
@@ -992,6 +1004,86 @@
       .catch(() => toast('Código da mesa: ' + cfg.room));
   }
 
+  // ---------- tela cheia: todas as telas juntas ou uma de cada vez ----------
+  let theater = false;
+  let solo = null; // quadro mostrado sozinho (null = todos)
+
+  // Na tela cheia valem os quadros com imagem; se ninguém tiver, valem todos.
+  function watchable() {
+    const every = Array.from(tiles.keys());
+    const withVideo = every.filter((id) => tiles.get(id).classList.contains('has-video'));
+    return withVideo.length ? withVideo : every;
+  }
+
+  function paintTheater() {
+    if (solo && !tiles.has(solo)) solo = null;
+    const grid = $('grid');
+    grid.classList.toggle('solo', theater && !!solo);
+    grid.classList.toggle('videos-only', theater && !solo && Array.from(tiles.values()).some((x) => x.classList.contains('has-video')));
+    tiles.forEach((tile, id) => tile.classList.toggle('chosen', theater && solo === id));
+    if (!theater) return;
+    const shown = solo ? 1 : watchable().length;
+    grid.style.setProperty('--cols-full', solo ? 1 : Math.ceil(Math.sqrt(shown)));
+    $('theater-name').textContent = solo ? tiles.get(solo).querySelector('.tag').textContent : `Todas as telas (${shown})`;
+    $('theater-all').classList.toggle('active', !solo);
+  }
+
+  function enterTheater(id) {
+    if (!room) return;
+    solo = id || null;
+    if (!theater) {
+      theater = true;
+      T.chatUi.open(null);
+      document.body.classList.add('theater');
+      if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+      if (native && native.setImmersive) native.setImmersive(true);
+    }
+    wakeBar();
+    paintTheater();
+  }
+
+  function exitTheater() {
+    if (!theater) return;
+    theater = false;
+    solo = null;
+    document.body.classList.remove('theater', 'idle');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (native && native.setImmersive) native.setImmersive(false);
+    paintTheater();
+  }
+
+  function cycle(step) {
+    const list = watchable();
+    if (!list.length) return;
+    const at = list.indexOf(solo);
+    solo = at < 0 ? list[step > 0 ? 0 : list.length - 1] : list[(at + step + list.length) % list.length];
+    paintTheater();
+  }
+
+  // A barra some quando o mouse fica parado.
+  let barTimer = null;
+  function wakeBar() {
+    document.body.classList.remove('idle');
+    clearTimeout(barTimer);
+    barTimer = setTimeout(() => theater && document.body.classList.add('idle'), 3500);
+  }
+
+  function bindTheater() {
+    $('open-theater').addEventListener('click', () => enterTheater(null));
+    $('theater-prev').addEventListener('click', () => cycle(-1));
+    $('theater-next').addEventListener('click', () => cycle(1));
+    $('theater-all').addEventListener('click', () => { solo = null; paintTheater(); });
+    $('theater-exit').addEventListener('click', exitTheater);
+    ['pointermove', 'pointerdown'].forEach((n) => window.addEventListener(n, () => theater && wakeBar()));
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && theater && !native) exitTheater(); });
+    window.addEventListener('keydown', (e) => {
+      if (!theater) return;
+      if (e.key === 'Escape') exitTheater();
+      else if (e.key === 'ArrowLeft') cycle(-1);
+      else if (e.key === 'ArrowRight') cycle(1);
+      else if (e.key.toLowerCase() === 't') { solo = null; paintTheater(); }
+    });
+  }
   // ---------- ações ----------
   function setMute() {
     if (deaf) { deaf = false; muted = false; } else muted = !muted;
@@ -1132,7 +1224,14 @@
     on('chk-autoreplay', 'change', (t) => { cfg.autoReplay = t.checked; });
     on('chk-feedback', 'change', (t) => { cfg.antiFeedback = t.checked; applyMicConfig(); });
     $('notch-release').addEventListener('click', () => mic.releaseNotches());
-    ['url', 'user', 'pass'].forEach((key) => on('turn-' + key, 'change', (t) => { cfg.turn[key] = t.value; }));
+    ['url', 'user', 'pass'].forEach((key) => on('turn-' + key, 'change', (t) => {
+      cfg.turn[key] = t.value;
+      const servers = iceServers();
+      if (room && servers.length && cfg.turn.user && cfg.turn.pass) {
+        room.setTurn(servers);
+        toast('Retransmissor aplicado. Tentando conectar quem faltava…');
+      }
+    }));
 
     $('test-out').addEventListener('click', () => T.playTestSound(outId(), cfg.outVol / 100, mic)
       .catch((err) => { $('settings-error').textContent = 'Não consegui tocar o som: ' + err.message; }));
@@ -1238,6 +1337,7 @@
       render();
     });
     bindSettings();
+    bindTheater();
   }
 
   T.chatUi.init({
@@ -1345,6 +1445,7 @@
 
   // Botão voltar do Android: fecha as configurações, se abertas.
   T.back = () => {
+    if (theater && $('settings').hidden) { exitTheater(); return true; }
     if ($('settings').hidden && T.chatUi.channel) { T.chatUi.open(null); return true; }
     if ($('settings').hidden) return false;
     closeSettings();
@@ -1354,7 +1455,7 @@
   // Janela pequena (picture-in-picture no Android, janelinha flutuante no Windows): só os vídeos.
   T.inCall = () => !!room;
   T.setMini = (on) => {
-    if (on) T.chatUi.open(null);
+    if (on) { exitTheater(); T.chatUi.open(null); }
     document.body.classList.toggle('mini', !!on);
     render();
   };
