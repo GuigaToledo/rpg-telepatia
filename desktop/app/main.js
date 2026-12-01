@@ -1,5 +1,5 @@
-// Programa de Windows do Rpg Telepatia.
-// A tela é carregada do site, então correções chegam sozinhas, sem reinstalar.
+﻿// Programa de Windows do Rpg Telepatia.
+// A tela Ã© carregada do site, entÃ£o correÃ§Ãµes chegam sozinhas, sem reinstalar.
 const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, net, screen, session, shell } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -10,13 +10,13 @@ const path = require('path');
 const APP_URL = 'https://guigatoledo.github.io/rpg-telepatia/';
 const ORIGIN = new URL(APP_URL).origin;
 const ALLOWED = new Set(['media', 'speaker-selection', 'clipboard-sanitized-write', 'screen-wake-lock', 'display-capture', 'fullscreen']);
-const hidden = process.env.RPGT_HIDDEN === '1'; // testes automáticos
+const hidden = process.env.RPGT_HIDDEN === '1'; // testes automÃ¡ticos
 
 app.setName('Rpg Telepatia');
 app.setAppUserModelId('RpgTelepatia');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-// Vídeo piscando preto em algumas placas de vídeo e webcams: usa o caminho comum de captura e desenho,
-// sem as camadas diretas da placa e sem o cálculo de "janela escondida" do Windows.
+// VÃ­deo piscando preto em algumas placas de vÃ­deo e webcams: usa o caminho comum de captura e desenho,
+// sem as camadas diretas da placa e sem o cÃ¡lculo de "janela escondida" do Windows.
 app.commandLine.appendSwitch('disable-direct-composition-video-overlays');
 app.commandLine.appendSwitch('disable-video-capture-use-gpu-memory-buffer');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,MediaFoundationD3D11VideoCapture,DirectCompositionVideoOverlays');
@@ -38,7 +38,7 @@ function writeLog(lines) {
     // Guarda o arquivo anterior quando fica grande.
     if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > LOG_LIMIT) fs.renameSync(LOG_FILE, LOG_FILE + '.antigo');
     fs.appendFileSync(LOG_FILE, lines.join('\n') + '\n', 'utf8');
-  } catch (_) { /* sem permissão para gravar */ }
+  } catch (_) { /* sem permissÃ£o para gravar */ }
 }
 
 const log = (area, message) => {
@@ -47,9 +47,9 @@ const log = (area, message) => {
   writeLog([`${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)} [programa:${area}] ${message}`]);
 };
 
-// ---------- placa de vídeo ----------
-// O desenho pela placa de vídeo faz partes da tela piscarem de preto em alguns computadores,
-// por isso vem desligado. Dá para religar nas configurações.
+// ---------- placa de vÃ­deo ----------
+// O desenho pela placa de vÃ­deo faz partes da tela piscarem de preto em alguns computadores,
+// por isso vem desligado. DÃ¡ para religar nas configuraÃ§Ãµes.
 const OPTIONS_FILE = path.join(app.getPath('userData'), 'programa.json');
 let options = { gpu: false };
 try { options = { ...options, ...JSON.parse(fs.readFileSync(OPTIONS_FILE, 'utf8')) }; } catch (_) { /* primeira vez */ }
@@ -76,7 +76,7 @@ function registerLogs() {
   handle('graphics-set', (gpu) => {
     options.gpu = !!gpu;
     fs.writeFileSync(OPTIONS_FILE, JSON.stringify(options));
-    log('video', `desenho pela placa de vídeo: ${options.gpu ? 'ligado' : 'desligado'} (reiniciando)`);
+    log('video', `desenho pela placa de vÃ­deo: ${options.gpu ? 'ligado' : 'desligado'} (reiniciando)`);
     setTimeout(() => { app.relaunch(); app.exit(0); }, 300);
   });
 }
@@ -86,8 +86,8 @@ function stopLogin() {
   loginServer = null;
 }
 
-// O Google não aceita login dentro de programas: abre no navegador do computador
-// e recebe o resultado em um endereço local, aberto só durante o login.
+// O Google nÃ£o aceita login dentro de programas: abre no navegador do computador
+// e recebe o resultado em um endereÃ§o local, aberto sÃ³ durante o login.
 function startLogin(url) {
   stopLogin();
   const auth = new URL(url);
@@ -112,8 +112,8 @@ function startLogin(url) {
   setTimeout(() => { if (loginServer === server) stopLogin(); }, 5 * 60 * 1000);
 }
 
-// Janelinha: ao minimizar durante uma chamada, os vídeos ficam sobre os outros programas.
-let mini = null; // posição da janela grande, enquanto a janelinha está ativa
+// Janelinha: ao minimizar durante uma chamada, os vÃ­deos ficam sobre os outros programas.
+let mini = null; // posiÃ§Ã£o da janela grande, enquanto a janelinha estÃ¡ ativa
 
 const page = (code) => win.webContents.executeJavaScript(code);
 
@@ -146,7 +146,7 @@ function exitMini() {
   page('window.Telepatia.setMini(false)').catch(() => {});
 }
 
-// Compartilhar tela: janela própria para escolher o monitor ou o programa.
+// Compartilhar tela: janela prÃ³pria para escolher o monitor ou o programa.
 let screenSound = null; // som escolhido junto com a tela: { mode, pid, name }
 async function chooseScreen(request, callback) {
   let answered = false;
@@ -155,7 +155,7 @@ async function chooseScreen(request, callback) {
     answered = true;
     try { callback(streams); } catch (_) { /* pedido cancelado */ }
   };
-  // Nos testes automáticos compartilha só a própria página, nunca a tela do computador.
+  // Nos testes automÃ¡ticos compartilha sÃ³ a prÃ³pria pÃ¡gina, nunca a tela do computador.
   if (hidden) return answer({ video: request.frame });
   const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
   const picker = new BrowserWindow({
@@ -167,7 +167,7 @@ async function chooseScreen(request, callback) {
     const source = sources.find((s) => s.id === id);
     screenSound = null;
     if (source && sound) {
-      // O som não vem do Windows inteiro: só do programa da janela (ou do computador sem as vozes da mesa).
+      // O som nÃ£o vem do Windows inteiro: sÃ³ do programa da janela (ou do computador sem as vozes da mesa).
       const window = /^window:(\d+):/.exec(source.id);
       if (!window) screenSound = { mode: 'exclude', pid: 0, name: 'Computador' };
       else {
@@ -193,7 +193,7 @@ const fromApp = (url) => {
 
 // ---------- som de outros programas ----------
 const CAPTURE = path.join(__dirname, 'TelepatiaAudio.exe');
-// Dois capturadores independentes: o participante "Música" e o som da tela compartilhada.
+// Dois capturadores independentes: o participante "MÃºsica" e o som da tela compartilhada.
 const captures = { app: null, screen: null };
 const CHANNELS = { app: ['app-audio', 'app-audio-end'], screen: ['screen-audio', 'screen-audio-end'] };
 
@@ -212,16 +212,16 @@ function handle(channel, fn) {
   });
 }
 
-// ---------- atualização do programa (só quando a pessoa clica em "Atualizar") ----------
+// ---------- atualizaÃ§Ã£o do programa (sÃ³ quando a pessoa clica em "Atualizar") ----------
 function registerUpdate() {
   let busy = false;
   handle('app-update', async (url, sha256) => {
-    if (!String(url).startsWith(DOWNLOADS + 'download/') || !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('endereço inválido');
-    if (busy) throw new Error('a atualização já está em andamento');
+    if (!String(url).startsWith(DOWNLOADS + 'download/') || !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('endereÃ§o invÃ¡lido');
+    if (busy) throw new Error('a atualizaÃ§Ã£o jÃ¡ estÃ¡ em andamento');
     busy = true;
     try {
       const res = await net.fetch(url);
-      if (!res.ok) throw new Error('não consegui baixar');
+      if (!res.ok) throw new Error('nÃ£o consegui baixar');
       const total = Number(res.headers.get('content-length')) || 0;
       const parts = [];
       let got = 0;
@@ -236,15 +236,15 @@ function registerUpdate() {
         }
       }
       const data = Buffer.concat(parts);
-      // Só instala exatamente o arquivo anunciado pelo site.
-      if (crypto.createHash('sha256').update(data).digest('hex') !== sha256) throw new Error('o arquivo baixado não confere');
+      // SÃ³ instala exatamente o arquivo anunciado pelo site.
+      if (crypto.createHash('sha256').update(data).digest('hex') !== sha256) throw new Error('o arquivo baixado nÃ£o confere');
       const file = path.join(app.getPath('temp'), 'RpgTelepatia-Setup.exe');
       fs.writeFileSync(file, data);
-      if (hidden) return 'conferido'; // testes não instalam
+      if (hidden) return 'conferido'; // testes nÃ£o instalam
       const installer = spawn(file, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH'], { detached: true, stdio: 'ignore' });
       await new Promise((resolve, reject) => {
         installer.once('spawn', resolve);
-        installer.once('error', () => reject(new Error('o Windows não deixou abrir o instalador (verifique o antivírus)')));
+        installer.once('error', () => reject(new Error('o Windows nÃ£o deixou abrir o instalador (verifique o antivÃ­rus)')));
       });
       installer.unref();
       setTimeout(() => app.quit(), 800);
@@ -258,21 +258,30 @@ function registerUpdate() {
 function registerAudio() {
   handle('audio-list', () => new Promise((resolve, reject) => {
     execFile(CAPTURE, ['list'], { encoding: 'utf8', windowsHide: true }, (err, out) => {
-      if (err) return reject(new Error('não consegui listar os programas'));
+      if (err) return reject(new Error('nÃ£o consegui listar os programas'));
       resolve(out.split(/\r?\n/).filter(Boolean).map((line) => {
         const [pid, name, title] = line.split('\t');
         return { pid: Number(pid), name, title: title || '' };
       }).filter((a) => a.pid !== process.pid));
     });
   }));
-  handle('screen-sound', () => { const choice = screenSound; screenSound = null; return choice; });
+  // "Tela cheia" das telas dos amigos: janela maximizada. A tela cheia nativa do Chromium deixava
+  // o programa preso atrÃ¡s dos outros (alt-tab e barra de tarefas nÃ£o traziam de volta).
+  let wasMaximized = false;
+  handle('window-full', (on) => {
+    if (!win) return;
+    if (win.isFullScreen()) win.setFullScreen(false);
+    if (on) { wasMaximized = win.isMaximized(); if (!wasMaximized) win.maximize(); }
+    else if (!wasMaximized && win.isMaximized()) win.unmaximize();
+  });
+  handle('screen-sound',() => { const choice = screenSound; screenSound = null; return choice; });
   handle('audio-start', (mode, pid, which) => new Promise((resolve, reject) => {
     const slot = which === 'screen' ? 'screen' : 'app';
     const [dataChannel, endChannel] = CHANNELS[slot];
     stopCapture(slot);
     const everything = mode === 'exclude';
     const target = everything ? process.pid : Math.floor(Number(pid));
-    if (!(target > 0)) return reject(new Error('programa inválido'));
+    if (!(target > 0)) return reject(new Error('programa invÃ¡lido'));
     const child = spawn(CAPTURE, [everything ? 'exclude' : 'include', String(target)], { windowsHide: true });
     captures[slot] = child;
     let started = false;
@@ -291,7 +300,7 @@ function registerAudio() {
     });
     child.on('error', (err) => reject(err));
     child.on('exit', () => {
-      if (!started) reject(new Error(message.trim() || 'a captura não abriu (precisa do Windows 10 versão 2004 ou mais novo)'));
+      if (!started) reject(new Error(message.trim() || 'a captura nÃ£o abriu (precisa do Windows 10 versÃ£o 2004 ou mais novo)'));
       else if (captures[slot] === child && win) win.webContents.send(endChannel, message.trim());
       if (captures[slot] === child) captures[slot] = null;
     });
@@ -312,7 +321,7 @@ function createWindow() {
   });
 
   const web = win.webContents;
-  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.14.1`);
+  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.14.2`);
   web.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(GOOGLE_LOGIN)) startLogin(url);
     else if (url === `${APP_URL}#expandir`) exitMini();
@@ -330,7 +339,11 @@ function createWindow() {
   web.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === 'F5') { web.reloadIgnoringCache(); event.preventDefault(); }
   });
-  win.on('minimize', () => { enterMini(); }); // minimizar de novo esconde a janelinha de verdade
+  win.on('minimize', () => { if (!win.isFullScreen()) enterMini(); }); // minimizar de novo esconde a janelinha de verdade
+  // Registra o que acontece com a janela, para investigar problemas de foco.
+  ['focus', 'blur', 'restore', 'show', 'hide', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize'].forEach((name) => win.on(name, () => log('janela', name)));
+  // Se o Windows colocar a janela em tela cheia nativa, volta ao normal ao sair dela.
+  win.on('leave-full-screen', () => { if (win) win.setAlwaysOnTop(false); });
   win.on('maximize', () => { if (mini) { mini.maximized = true; exitMini(); } });
   web.on('console-message', (event) => {
     if (event.level === 'error') log('pagina', String(event.message).slice(0, 400));
@@ -362,7 +375,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     registerAudio();
     registerLogs();
-    log('inicio', `versão ${app.getVersion()}, Electron ${process.versions.electron}, desenho pela placa: ${options.gpu ? 'ligado' : 'desligado'}`);
+    log('inicio', `versÃ£o ${app.getVersion()}, Electron ${process.versions.electron}, desenho pela placa: ${options.gpu ? 'ligado' : 'desligado'}`);
     app.getGPUInfo('basic').then((info) => log('video', `placas: ${(info.gpuDevice || []).map((d) => `vendor ${d.vendorId} device ${d.deviceId}${d.active ? ' (ativa)' : ''}`).join('; ')}`)).catch(() => {});
     setTimeout(() => log('video', `recursos: ${JSON.stringify(app.getGPUFeatureStatus())}`), 5000);
     registerUpdate();

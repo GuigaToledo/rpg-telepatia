@@ -1069,7 +1069,8 @@
       theater = true;
       T.chatUi.open(null);
       document.body.classList.add('theater');
-      if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+      if (window.desktopApp && window.desktopApp.fullWindow) window.desktopApp.fullWindow(true).catch(() => {});
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
       if (native && native.setImmersive) native.setImmersive(true);
     }
     wakeBar();
@@ -1081,6 +1082,7 @@
     theater = false;
     solo = null;
     document.body.classList.remove('theater', 'idle');
+    if (window.desktopApp && window.desktopApp.fullWindow) window.desktopApp.fullWindow(false).catch(() => {});
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (native && native.setImmersive) native.setImmersive(false);
     paintTheater();
