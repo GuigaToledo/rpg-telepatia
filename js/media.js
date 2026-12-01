@@ -86,6 +86,8 @@
           const done = this.clipWaiters.get(e.data.clip.id);
           this.clipWaiters.delete(e.data.clip.id);
           if (done) done(e.data.clip);
+        } else if (e.data.voice) {
+          if (this.onVoice) this.onVoice(e.data.voice);
         } else if (e.data.notches) {
           if (this.onNotches) this.onNotches(e.data.notches);
         } else if (this.onLevel) this.onLevel(e.data);

@@ -14,7 +14,9 @@
   // Endereços alternativos, usados nas tentativas seguintes de quem não conectou.
   const MORE_STUN = [{ urls: ['stun:stun1.l.google.com:19302', 'stun:stun.nextcloud.com:443', 'stun:global.stun.twilio.com:3478'] }];
   const LOST_AFTER = 30000;   // sem sinal de vida no servidor e sem ligação: caiu, sai da mesa
-  const RETRY_AFTER = 9000;   // sem conectar: tenta de outro jeito (e não desiste)
+  const RETRY_AFTER = 6000;   // sem conectar: tenta de outro jeito (e não desiste)
+  const PATIENCE = [6000, 8000, 11000, 7000]; // tempo de cada tentativa, em rodízio
+  const SERVER_VOICE_AFTER = 7000; // sem nenhum caminho: a voz vai pelo servidor
   const RELAY_AFTER = 9000;   // sem ligação direta: um amigo começa a repassar a voz
 
   // Ordem fixa dos canais de mídia entre dois participantes.
@@ -138,7 +140,7 @@
       this.timer = setInterval(() => this._tick(), 1000);
     }
 
-    async _send(msg) {
+    async _send(msg, brokers) {
       if (!this.key) return;
       const body = Object.assign({ from: this.id, name: this.name, m: randomId() }, msg);
       if (this.mobile && msg.t !== 'ice') body.mobile = true;
@@ -148,8 +150,10 @@
       const packet = new Uint8Array(iv.length + data.length);
       packet.set(iv);
       packet.set(data, iv.length);
-      const qos = msg.t === 'ping' ? 0 : 1; // o que importa é reenviado pelo servidor
-      this.clients.forEach((c) => c.connected && c.publish(this.topic, packet, { qos }));
+      const qos = msg.t === 'ping' || msg.t === 'voz' ? 0 : 1; // o que importa é reenviado pelo servidor
+      let open = this.clients.filter((c) => c.connected);
+      if (brokers) open = open.slice(0, brokers);
+      open.forEach((c) => c.publish(this.topic, packet, { qos }));
     }
 
     async _receive(payload) {
@@ -204,8 +208,12 @@
       // Quem tem o maior id faz a oferta; o outro apenas responde.
       if (isNew && peer.offerer) this._newLink(peer, 1);
 
+      if (msg.t === 'voz') {
+        if (Array.isArray(msg.alvo) && msg.alvo.includes(this.id) && this.events.onVoice) this.events.onVoice(peer, msg.d);
+        return;
+      }
       if (this.blocked.has(msg.from)) return;
-      if (msg.t === 'redo' && peer.offerer && msg.link === peer.link && Date.now() - peer.linkAt > 6000) {
+      if (msg.t === 'redo' && peer.offerer && msg.link === peer.link && Date.now() - peer.linkAt > 4000) {
         if (peer.connection !== 'connected') peer.retries++;
         this._newLink(peer, peer.link + 1);
       }
@@ -230,6 +238,7 @@
         linkAt: Date.now(),
         retries: 0,
         badSince: Date.now(),
+        downSince: Date.now(),
         pc: null,
         connection: 'new',
       };
@@ -279,6 +288,7 @@
       peer.link = link;
       peer.linkAt = Date.now();
       peer.badSince = Date.now();
+      peer.downSince = peer.downSince || Date.now(); // desde quando não há ligação
       peer.restarted = false;
       peer.connection = 'new';
       peer.channel = pc.createDataChannel('estado', { negotiated: true, id: 0 });
@@ -436,6 +446,7 @@
         const connected = peer.connection === 'connected';
         if (connected) {
           peer.badSince = 0;
+          peer.downSince = 0;
           peer.retries = 0;
           peer.restarted = false;
           peer.lastSeen = now; // ligação direta viva conta como presença
@@ -447,20 +458,21 @@
           continue;
         }
         if (!peer.badSince) peer.badSince = now;
+        if (!peer.downSince) peer.downSince = now;
         const age = now - peer.badSince;
-        const patience = Math.min(18000, RETRY_AFTER + peer.retries * 3000); // nunca desiste
+        const patience = PATIENCE[peer.retries % PATIENCE.length]; // rápidas e longas se alternam; nunca desiste
         if (peer.offerer) {
           if (!pc || age > patience) {
             peer.retries++;
             this._newLink(peer, peer.link + 1);
-          } else if ((peer.connection === 'disconnected' || peer.connection === 'failed') && age > 2000 && !peer.restarted) {
+          } else if ((peer.connection === 'disconnected' || peer.connection === 'failed' || age > patience / 2) && age > 1500 && !peer.restarted && pc.remoteDescription) {
             peer.restarted = true;
             pc.restartIce();
-          } else if (this.ticks % 3 === 0 && pc.signalingState === 'have-local-offer') {
+          } else if (this.ticks % 2 === 0 && pc.signalingState === 'have-local-offer') {
             this._sendDescription(peer);
           }
         } else {
-          if (this.ticks % 3 === 0 && pc && pc.signalingState === 'stable' && pc.localDescription) this._sendDescription(peer);
+          if (this.ticks % 2 === 0 && pc && pc.signalingState === 'stable' && pc.localDescription) this._sendDescription(peer);
           if (age > patience && this.ticks % 4 === 0) {
             peer.retries++;
             peer.badSince = now - RETRY_AFTER / 2;
@@ -587,17 +599,37 @@
       });
     }
 
-    // De onde vem a voz de alguém: direto ou repassada por um amigo.
-    voiceOf(peer) {
-      if (peer.connection === 'connected' && peer.audio) return { track: peer.audio, via: null };
+    // Com quem não há caminho nenhum (nem direto, nem por um amigo).
+    unreachable() {
+      const now = Date.now();
+      return Array.from(this.peers.values())
+        .filter((p) => p.connection !== 'connected' && p.downSince && now - p.downSince > SERVER_VOICE_AFTER && !this._helperFor(p))
+        .map((p) => p.id);
+    }
+
+    sendServerVoice(data) {
+      const alvo = this.unreachable();
+      if (alvo.length) this._send({ t: 'voz', alvo, d: data }, 2);
+    }
+
+    _helperFor(peer) {
       for (const helper of this.peers.values()) {
         if (helper.connection !== 'connected') continue;
         const slot = RELAYS.find((s) => helper.relayFrom[s] === peer.id);
         if (slot && helper[slot]) return { track: helper[slot], via: helper };
       }
-      return { track: peer.connection === 'disconnected' ? peer.audio : null, via: null };
+      return null;
     }
 
+    // De onde vem a voz de alguém: direto, repassada por um amigo ou pelo servidor.
+    voiceOf(peer) {
+      if (peer.connection === 'connected' && peer.audio) return { track: peer.audio, via: null };
+      const helper = this._helperFor(peer);
+      if (helper) return helper;
+      const server = T.fallback && T.fallback.voice(peer.id);
+      if (server) return { track: server.track, via: { name: 'servidor' } };
+      return { track: peer.connection === 'disconnected' ? peer.audio : null, via: null };
+    }
     _remove(id) {
       const peer = this.peers.get(id);
       if (!peer) return;

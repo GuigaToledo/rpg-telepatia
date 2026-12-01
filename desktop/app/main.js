@@ -15,6 +15,11 @@ const hidden = process.env.RPGT_HIDDEN === '1'; // testes automáticos
 app.setName('Rpg Telepatia');
 app.setAppUserModelId('RpgTelepatia');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Vídeo piscando preto em algumas placas de vídeo e webcams: usa o caminho comum de captura e desenho,
+// sem as camadas diretas da placa e sem o cálculo de "janela escondida" do Windows.
+app.commandLine.appendSwitch('disable-direct-composition-video-overlays');
+app.commandLine.appendSwitch('disable-video-capture-use-gpu-memory-buffer');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,MediaFoundationD3D11VideoCapture,DirectCompositionVideoOverlays');
 
 let win = null;
 let loginServer = null;

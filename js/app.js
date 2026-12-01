@@ -594,6 +594,7 @@
           onState: renderSoon,
           onChannels: (peer) => chat.attach(peer.id, peer.chat, peer.files),
           onGone: (id) => chat.detach(id),
+          onVoice: (peer, data) => { if (T.fallback.receive(peer.id, data)) renderSoon(); },
           onStatus: (text, ok) => {
             $('status-text').textContent = text;
             $('status').classList.toggle('ok', ok);
@@ -624,6 +625,7 @@
     T.chatUi.stop();
     T.music.reset();
     T.recovery.reset();
+    T.fallback.reset();
     if (room) room.leave();
     room = null;
     stopStream(camStream);
@@ -780,7 +782,8 @@
     if (peer.connection === 'connected') return '';
     const via = room.voiceOf(peer).via;
     const tries = peer.retries ? `reconectando (tentativa ${peer.retries + 1})…` : CONNECTION[peer.connection] || 'conectando…';
-    return via ? `voz via ${via.name}` : tries;
+    if (!via) return tries;
+    return via.name === 'servidor' ? 'voz pelo servidor · ' + tries : `voz via ${via.name}`;
   }
 
   function paint(id, person) {
@@ -905,6 +908,18 @@
     $('alone').hidden = room.peers.size > 0;
     $('grid').classList.toggle('has-others', room.peers.size > 0);
   }
+
+  // Voz pelo servidor, para quem não tem caminho nenhum até mim.
+  T.fallback.init({
+    context: () => mic.ctx,
+    send: (data) => room && room.sendServerVoice(data),
+  });
+  mic.onVoice = (pcm) => T.fallback.capture(pcm);
+  setInterval(() => {
+    const need = !!room && room.unreachable().length > 0;
+    mic.configure({ stream: T.fallback.setSending(need) });
+    if (room) room.peers.forEach((p) => { if (p.connection === 'connected') T.fallback.drop(p.id); });
+  }, 1000);
 
   // Vigia o próprio som: microfone parado, processamento suspenso ou voz que parou de tocar.
   let micRetryAt = 0;

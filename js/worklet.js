@@ -186,12 +186,25 @@ class MicProcessor extends AudioWorkletProcessor {
       this.phase += step;
       if (this.phase >= 1) {
         this.phase -= 1;
-        this.ring[this.written % this.ring.length] = (this.acc / this.accCount) * 32767;
+        const value = (this.acc / this.accCount) * 32767;
+        if (this.cfg.stream) this.stream(value);
+        this.ring[this.written % this.ring.length] = value;
         this.written++;
         this.acc = 0;
         this.accCount = 0;
       }
     }
+  }
+
+  // Blocos de 60 ms para o envio da voz pelo servidor; silêncio não é enviado.
+  stream(value) {
+    if (!this.chunk) { this.chunk = new Int16Array(960); this.chunkAt = 0; }
+    this.chunk[this.chunkAt++] = value;
+    if (this.chunkAt < this.chunk.length) return;
+    const loud = this.chunk.some((v) => v > 200 || v < -200);
+    this.tail = loud ? 6 : Math.max(0, (this.tail || 0) - 1);
+    if (this.tail) this.port.postMessage({ voice: this.chunk }, [this.chunk.buffer]);
+    this.chunk = null;
   }
 
   sendClip({ id, ago, dur }) {
