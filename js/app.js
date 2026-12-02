@@ -450,8 +450,11 @@
     } catch (err) {
       toast('Compartilhando sem som: ' + (err.message || err));
     }
-    stream.getAudioTracks().forEach((t) => { t.stop(); stream.removeTrack(t); });
-    if (sound) stream.addTrack(sound.track);
+    // Só troca o som quando o programa novo sabe pegar o som da janela; senão mantém o que veio.
+    if (window.desktopApp && window.desktopApp.screenSound) {
+      stream.getAudioTracks().forEach((t) => { t.stop(); stream.removeTrack(t); });
+      if (sound) stream.addTrack(sound.track);
+    }
     return { stream, stop() { if (sound) sound.stop(); } };
   }
 
@@ -703,9 +706,10 @@
   const volumeFor = (peer) => volumeOf(peer.name);
 
   const SCREEN = '~tela';
+  const screenKey = (name) => '🖥' + name; // volume da janela transmitida, separado da voz
 
   function applyVolume(peer) {
-    [[peer.id, peer.name], [peer.id + SCREEN, peer.name], [peer.id + MUSIC, musicKey(peer.name)]].forEach(([key, who]) => {
+    [[peer.id, peer.name], [peer.id + SCREEN, screenKey(peer.name)], [peer.id + MUSIC, musicKey(peer.name)]].forEach(([key, who]) => {
       const audio = audios.get(key);
       if (!audio) return;
       const volume = Math.max(0, Math.min(1, (cfg.outVol / 100) * (volumeOf(who) / 100)));
@@ -752,6 +756,33 @@
     if (current !== track) video.srcObject = new MediaStream([track]);
     if (video.paused) video.play().catch(() => {});
     tile.classList.toggle('big', focusedTile === id);
+    if (!mine) {
+      let box = tile.querySelector('.screen-vol');
+      if (!box) {
+        box = el('label', 'screen-vol');
+        const range = el('input');
+        range.type = 'range';
+        range.min = 0;
+        range.max = 100;
+        range.setAttribute('aria-label', 'Volume do som da janela transmitida');
+        const percent = el('span');
+        range.addEventListener('input', () => {
+          cfg.volumes[screenKey(box.dataset.owner)] = Number(range.value);
+          percent.textContent = range.value + '%';
+          save();
+          if (room) room.peers.forEach(applyVolume);
+        });
+        box.append(el('span', null, '🔊'), range, percent);
+        ['click', 'dblclick', 'pointerdown'].forEach((n) => box.addEventListener(n, (e) => e.stopPropagation()));
+        tile.appendChild(box);
+      }
+      box.dataset.owner = name;
+      const range = box.querySelector('input');
+      if (document.activeElement !== range) {
+        range.value = volumeOf(screenKey(name));
+        box.lastChild.textContent = range.value + '%';
+      }
+    }
     const peer = !mine && room.peers.get(id.slice(0, -SCREEN.length));
     const low = peer && peer.asked && peer.asked.s ? ' · qualidade reduzida (lag)' : '';
     tile.querySelector('.tag').textContent = mine ? 'Sua tela' : `Tela de ${name}${low}`;
