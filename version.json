@@ -1,13 +1,13 @@
 {
     "windows":  {
-                    "version":  "1.14.2",
-                    "url":  "https://github.com/GuigaToledo/rpg-telepatia/releases/download/v1.14.2/RpgTelepatia-Setup.exe",
-                    "sha256":  "8cd117a0d604bef33428e813c6e326e6bc2c98f5127346ba536346e482e96a04"
+                    "version":  "1.14.3",
+                    "url":  "https://github.com/GuigaToledo/rpg-telepatia/releases/download/v1.14.3/RpgTelepatia-Setup.exe",
+                    "sha256":  "9823b172e4d18fc0498abe970f47dc970aa75d144660ef2c68f51a797a307f3f"
                 },
     "android":  {
-                    "code":  32,
-                    "url":  "https://github.com/GuigaToledo/rpg-telepatia/releases/download/v1.14.2/RpgTelepatia.apk",
-                    "sha256":  "f4762d6a0b235eba913ca48e4728940695db188593f1040a39e4a4dac410c79a"
+                    "code":  33,
+                    "url":  "https://github.com/GuigaToledo/rpg-telepatia/releases/download/v1.14.3/RpgTelepatia.apk",
+                    "sha256":  "b9f9d1e4b5e5bc1532b485be7e10e7b6a1413e211a0609e31d833c7851835392"
                 },
     "web":  "a088d54de9e2"
 }
