@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     private boolean wantSound;
 
     private WebView web;
+    /** Endereço da página principal; a ponte com o Android só atende quando é o próprio app. */
+    private volatile String mainUrl = "";
     private PermissionRequest pending;
     private boolean inCall;
     private boolean pageReady;
@@ -96,7 +98,13 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                mainUrl = url == null ? "" : url;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
+                mainUrl = url == null ? "" : url;
                 pageReady = url.startsWith(APP_URL);
                 deliverLogin();
                 if (pageReady && isInPictureInPictureMode()) {
@@ -463,8 +471,14 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        /** Página principal é o app? (o site carregado em outro endereço não usa a ponte) */
+        private boolean ok() {
+            return isApp(Uri.parse(mainUrl));
+        }
+
         @JavascriptInterface
         public String audioDevices() {
+            if (!ok()) return "[]";
             JSONArray list = new JSONArray();
             try {
                 if (Build.VERSION.SDK_INT >= 31) {
@@ -484,6 +498,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean setAudioDevice(int id) {
+            if (!ok()) return false;
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
             am.setMode(AudioManager.MODE_IN_COMMUNICATION);
             if (Build.VERSION.SDK_INT >= 31) {
@@ -500,32 +515,38 @@ public class MainActivity extends Activity {
         // Microfone e saída escolhidos separadamente (ver NativeAudio).
         @JavascriptInterface
         public String deviceList() {
+            if (!ok()) return "[]";
             return audio.devices();
         }
 
         @JavascriptInterface
         public boolean startAudio(int input, int output, int rate, boolean echo, boolean noise, boolean gain) {
+            if (!ok()) return false;
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
             return audio.start(input, output, rate, echo, noise, gain);
         }
 
         @JavascriptInterface
         public void playAudio(String base64) {
+            if (!ok()) return;
             audio.play(base64);
         }
 
         @JavascriptInterface
         public String audioRoute() {
+            if (!ok()) return "";
             return audio.routed();
         }
 
         @JavascriptInterface
         public void stopAudio() {
+            if (!ok()) return;
             audio.stop();
         }
 
         @JavascriptInterface
         public void startScreen() {
+            if (!ok()) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -536,6 +557,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void stopScreen() {
+            if (!ok()) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -547,6 +569,7 @@ public class MainActivity extends Activity {
         // Tela cheia dos vídeos: esconde as barras do Android.
         @JavascriptInterface
         public void setImmersive(final boolean on) {
+            if (!ok()) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -560,6 +583,7 @@ public class MainActivity extends Activity {
         // Qualidade da tela escolhida nas configurações.
         @JavascriptInterface
         public void setScreenQuality(int side, int fps) {
+            if (!ok()) return;
             ScreenService.maxSide = Math.max(480, Math.min(1920, side));
             ScreenService.intervalMs = 1000 / Math.max(4, Math.min(15, fps));
         }
@@ -567,6 +591,7 @@ public class MainActivity extends Activity {
         // Som de outros aplicativos (participante "Música").
         @JavascriptInterface
         public void startAppAudio() {
+            if (!ok()) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -577,6 +602,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void stopAppAudio() {
+            if (!ok()) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -588,6 +614,7 @@ public class MainActivity extends Activity {
         // Salvar um arquivo recebido no chat, em pedaços, na pasta Downloads.
         @JavascriptInterface
         public boolean saveBegin(String name, String mime) {
+            if (!ok()) return false;
             try {
                 String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
                 if (Build.VERSION.SDK_INT >= 29) {
@@ -609,6 +636,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void saveChunk(String base64) {
+            if (!ok()) return;
             if (saving == null) return;
             try {
                 saving.write(Base64.decode(base64, Base64.DEFAULT));
@@ -620,6 +648,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean saveEnd() {
+            if (!ok()) return false;
             if (saving == null) return false;
             try {
                 saving.close();
@@ -635,6 +664,7 @@ public class MainActivity extends Activity {
         // Atualização do aplicativo.
         @JavascriptInterface
         public int appVersion() {
+            if (!ok()) return 0;
             try {
                 return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
             } catch (PackageManager.NameNotFoundException e) {
@@ -645,11 +675,13 @@ public class MainActivity extends Activity {
         // Chamado pelo botão "Atualizar".
         @JavascriptInterface
         public boolean installUpdate(String url, String sha256) {
+            if (!ok()) return false;
             return AppUpdater.start(MainActivity.this, url, sha256);
         }
 
         @JavascriptInterface
         public void setInCall(final boolean on) {
+            if (!ok()) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -660,6 +692,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void share(String text) {
+            if (!ok()) return;
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("text/plain");
             send.putExtra(Intent.EXTRA_TEXT, text);
@@ -668,6 +701,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openLogin(String url) {
+            if (!ok()) return;
             Uri uri = Uri.parse(url);
             if ("https".equals(uri.getScheme()) && "accounts.google.com".equals(uri.getHost())) openExternal(uri);
         }

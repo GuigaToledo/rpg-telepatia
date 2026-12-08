@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 
 jobs:
   apk:
@@ -14,6 +16,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - name: Montar APK
+        id: montar
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -21,6 +24,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "oficial=1" >> "$GITHUB_OUTPUT"
           else
             # Sem chave fixa configurada: assina com uma chave descartável, só para teste.
             export KEYSTORE_PASS=apenas-teste
@@ -33,7 +37,14 @@ jobs:
           bash android/build.sh
           mv "$RUNNER_TEMP/RpgTelepatia-teste.apk" android/build/
           rm "$KEYSTORE"
+      # Registro público de que o APK foi gerado por este repositório
+      # O APK "apk" (o que é publicado) só sai assinado com a chave fixa. Com a chave descartável,
+      # o Android de quem já tem o app recusaria a atualização.
+      - uses: actions/attest-build-provenance@v2
+        if: steps.montar.outputs.oficial == '1'
+        with: { subject-path: android/build/RpgTelepatia.apk }
       - uses: actions/upload-artifact@v4
+        if: steps.montar.outputs.oficial == '1'
         with: { name: apk, path: android/build/RpgTelepatia.apk }
       - uses: actions/upload-artifact@v4
         with: { name: apk-teste, path: android/build/RpgTelepatia-teste.apk }

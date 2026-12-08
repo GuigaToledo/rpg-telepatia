@@ -187,8 +187,17 @@ async function chooseScreen(request, callback) {
   picker.webContents.send('screen-sources', sources.map((s) => ({ id: s.id, name: s.name, image: s.thumbnail.toDataURL() })));
 }
 
+// Só páginas do próprio Rpg Telepatia. A origem guigatoledo.github.io é dividida com todos os outros
+// sites do GitHub Pages da conta (o Arson, por exemplo), então a origem sozinha não basta.
 const fromApp = (url) => {
-  try { return new URL(url).origin === ORIGIN; } catch (_) { return false; }
+  try {
+    const u = new URL(url);
+    return u.origin === ORIGIN && (u.pathname + '/').startsWith(new URL(APP_URL).pathname);
+  } catch (_) { return false; }
+};
+// Pedidos de permissão às vezes trazem só a origem (sem caminho): aí confere a página aberta na janela.
+const fromAppOrigin = (origin) => {
+  try { return new URL(origin).origin === ORIGIN && !!win && fromApp(win.webContents.getURL()); } catch (_) { return false; }
 };
 
 // ---------- som de outros programas ----------
@@ -238,8 +247,10 @@ function registerUpdate() {
       const data = Buffer.concat(parts);
       // SÃ³ instala exatamente o arquivo anunciado pelo site.
       if (crypto.createHash('sha256').update(data).digest('hex') !== sha256) throw new Error('o arquivo baixado nÃ£o confere');
-      const file = path.join(app.getPath('temp'), 'RpgTelepatia-Setup.exe');
-      fs.writeFileSync(file, data);
+      // Pasta nova com nome sorteado: ninguém consegue deixar um arquivo no lugar antes.
+      const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'rpgt-'));
+      const file = path.join(dir, 'RpgTelepatia-Setup.exe');
+      fs.writeFileSync(file, data, { flag: 'wx' });
       if (hidden) return 'conferido'; // testes nÃ£o instalam
       const installer = spawn(file, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH'], { detached: true, stdio: 'ignore' });
       await new Promise((resolve, reject) => {
@@ -368,9 +379,9 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((_wc, permission, done, details) => {
       done(ALLOWED.has(permission) && fromApp(details.requestingUrl));
     });
-    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => ALLOWED.has(permission) && fromApp(origin));
+    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => ALLOWED.has(permission) && fromAppOrigin(origin));
     session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
-      if (!fromApp(request.securityOrigin)) { try { callback({}); } catch (_) { /* recusado */ } return; }
+      if (!fromAppOrigin(request.securityOrigin) || (request.frame && !fromApp(request.frame.url))) { try { callback({}); } catch (_) { /* recusado */ } return; }
       chooseScreen(request, callback).catch(() => { try { callback({}); } catch (_) { /* recusado */ } });
     });
     registerAudio();

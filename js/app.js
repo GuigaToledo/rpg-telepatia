@@ -89,7 +89,8 @@
   function newCode() {
     const words = ['dragao', 'grifo', 'taverna', 'runa', 'espada', 'elfo', 'anao', 'orc', 'bardo', 'mago', 'torre', 'lobo', 'coruja', 'calice', 'dado', 'mapa'];
     const rnd = crypto.getRandomValues(new Uint32Array(3));
-    const tail = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+    // 14 letras sorteadas (70 bits): o código é a senha da sala
+    const tail = Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
     return `${words[rnd[0] % words.length]}-${words[rnd[1] % words.length]}-${tail}`;
   }
 

@@ -71,12 +71,15 @@
   const sessionOf = (sdp) => (/^o=.*$/m.exec(sdp) || [''])[0];
   const isTurn = (s) => s && typeof s.urls === 'string' && /^turns?:[^\s]+$/.test(s.urls);
 
+  // A chave e o nome do canal saem do mesmo cálculo lento (PBKDF2). Antes o canal era um SHA-256
+  // simples do código: quem olhasse o servidor público conseguia testar códigos muito rápido,
+  // achar o da sala e abrir as mensagens.
   async function deriveRoom(code) {
-    const topic = 'rpg-telepatia/v1/' + hex(await crypto.subtle.digest('SHA-256', enc.encode('topic:' + code))).slice(0, 32);
-    const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
-    const key = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: enc.encode('rpg-telepatia-sala-v1'), iterations: 150000, hash: 'SHA-256' },
-      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: enc.encode('rpg-telepatia-sala-v2'), iterations: 300000, hash: 'SHA-256' }, base, 384));
+    const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    const topic = 'rpg-telepatia/v2/' + hex(bits.slice(32, 48));
     return { topic, key };
   }
 

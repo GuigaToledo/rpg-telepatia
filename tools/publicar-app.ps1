@@ -26,7 +26,7 @@ git push -q; Run push
 function Get-Build($workflow, $paths) {
   $code = (git log -1 --format=%H -- $paths).Trim()
   for ($i = 0; $i -lt 90; $i++) {
-    $runs = gh run list --workflow $workflow --limit 15 --json databaseId,headSha,status,conclusion,number | ConvertFrom-Json
+    $runs = gh run list --workflow $workflow --branch main --event push --limit 15 --json databaseId,headSha,status,conclusion,number | ConvertFrom-Json
     $pending = $false
     foreach ($r in $runs) {
       git merge-base --is-ancestor $code $r.headSha
@@ -35,7 +35,7 @@ function Get-Build($workflow, $paths) {
       if ($r.conclusion -eq 'success') { return $r }
     }
     if (-not $pending -and $i -gt 6) { throw "O build '$workflow' do código atual falhou." }
-    gh run list --workflow $workflow --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { gh run watch $_.databaseId | Out-Null }
+    gh run list --workflow $workflow --branch main --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { gh run watch $_.databaseId | Out-Null }
   }
   throw "Tempo esgotado esperando o build '$workflow'."
 }
@@ -48,6 +48,11 @@ gh run download $windows.databaseId -n setup -D $dist; Run instalador
 gh run download $android.databaseId -n apk -D $dist; Run apk
 $exe = Join-Path $dist 'RpgTelepatia-Setup.exe'
 $apk = Join-Path $dist 'RpgTelepatia.apk'
+# Só publica arquivos com registro de origem (attestation) deste repositório, feitos pelo workflow certo.
+foreach ($f in @(@($exe, 'windows.yml'), @($apk, 'android.yml'))) {
+  gh attestation verify $f[0] --repo GuigaToledo/rpg-telepatia --signer-workflow "GuigaToledo/rpg-telepatia/.github/workflows/$($f[1])" | Out-Null
+  Run "conferir a origem de $(Split-Path -Leaf $f[0])"
+}
 gh release create "v$Versao" $exe $apk --title "Rpg Telepatia $Versao" --notes $Notas; Run release
 $base = "https://github.com/GuigaToledo/rpg-telepatia/releases/download/v$Versao"
 $p = Join-Path $root 'version.json'
