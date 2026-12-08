@@ -332,7 +332,7 @@ function createWindow() {
   });
 
   const web = win.webContents;
-  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.14.3`);
+  web.setUserAgent(`${web.getUserAgent()} RpgTelepatiaDesktop/1.14.4`);
   web.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(GOOGLE_LOGIN)) startLogin(url);
     else if (url === `${APP_URL}#expandir`) exitMini();
