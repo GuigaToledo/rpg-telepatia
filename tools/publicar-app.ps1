@@ -26,7 +26,7 @@ git push -q; Run push
 function Get-Build($workflow, $paths) {
   $code = (git log -1 --format=%H -- $paths).Trim()
   for ($i = 0; $i -lt 90; $i++) {
-    $runs = gh run list --workflow $workflow --branch main --event push --limit 15 --json databaseId,headSha,status,conclusion,number | ConvertFrom-Json
+    $runs = gh run list --workflow $workflow --branch main --limit 15 --json databaseId,headSha,status,conclusion,number | ConvertFrom-Json
     $pending = $false
     foreach ($r in $runs) {
       git merge-base --is-ancestor $code $r.headSha
