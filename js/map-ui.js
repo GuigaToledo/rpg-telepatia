@@ -686,8 +686,15 @@
   }
 
   // ---------- ferramentas e modos ----------
+  const narrow = () => !!(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
+  function foldTools(hide) {
+    $('map-edit').classList.toggle('collapsed', hide);
+    $('map-edit-toggle').setAttribute('aria-expanded', String(!hide));
+    if (view) setTimeout(() => view.resize(), 50);
+  }
   function setTool(name) {
     tool = name;
+    if (narrow() && name !== 'select') foldTools(true); // no celular, escolhida a ferramenta o mapa volta a ocupar a tela
     document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === name));
     view.setPaint(mode === 'edit' && (name in TERRAIN_TOOLS || name === 'wall' || name === 'door' || name === 'unwall' || name === 'janela' || name === 'janela2'));
   }
@@ -697,6 +704,7 @@
     mode = name;
     document.querySelectorAll('[data-map-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mapMode === name));
     $('map-edit').hidden = name !== 'edit';
+    if (name === 'edit') foldTools(false); // ao entrar no editor, as ferramentas aparecem
     hover = null;
     setTool(name === 'edit' ? tool : 'select');
     refresh();
@@ -1015,6 +1023,7 @@
     $('map-bg-apply').addEventListener('click', sendBg);
     $('map-bg-del').addEventListener('click', removeBg);
     net().onBackground((url, cal) => { if (role() === 'player') showBg(url, cal); });
+    $('map-edit-toggle').addEventListener('click', () => foldTools(!$('map-edit').classList.contains('collapsed')));
     $('map-ver-save').addEventListener('click', () => editor && saveVersion());
     $('map-ver-restore').addEventListener('click', () => editor && restoreVersion());
     $('map-new').addEventListener('click', () => editor && newMap());
