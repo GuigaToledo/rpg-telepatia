@@ -100,6 +100,45 @@ test('a chave fica separada da configuração e pode ser apagada', () => {
   ai.setKey('');
   assert.ok(!ai.hasKey());
 });
+test('plano de mapa: só o vocabulário fechado passa; valores ruins são descartados ou corrigidos', async () => {
+  const good = { actions: [
+    { do: 'gerar', kind: 'masmorra', w: 40, h: 30 }, { do: 'token', name: 'Goblin', x: 3, y: 4 }, { do: 'mover', name: 'Goblin', dx: 1, dy: 0, steps: 3 },
+    { do: 'objeto', name: 'Casa', x: 5, y: 5, w: 3, h: 2, height: 4 }, { do: 'parede', x1: 2, y1: 2, x2: 2, y2: 9 }, { do: 'terreno', x: 1, y: 1, w: 4, h: 4, code: '~' },
+    { do: 'turno', cmd: 'primeiro', name: 'Aldric' }, { do: 'apagar-token', name: 'Rato' }, { do: 'esconder', name: 'Rato', hidden: true }, { do: 'redimensionar', w: 20, h: 10 },
+  ] };
+  const { ai } = setup(reply('{}'));
+  assert.strictEqual(ai.checkPlan(good).length, 10);
+  const bad = { actions: [
+    { do: 'rm -rf' }, { do: 'gerar', kind: 'castelo' }, { do: 'token', x: 1, y: 1 }, { do: 'mover', name: 'A', dx: 5, dy: 0, steps: 3 }, { do: 'mover', name: 'A', dx: 0, dy: 0, steps: 3 },
+    { do: 'parede', x1: 0, y1: 0, x2: 5, y2: 5 }, { do: 'parede', x1: 0, y1: 0, x2: 0, y2: 500 }, { do: 'terreno', x: 0, y: 0, w: 5, h: 5, code: 'X' }, { do: 'turno', cmd: 'explodir' }, null, 7, 'x',
+  ] };
+  assert.deepStrictEqual(ai.checkPlan(bad), []);
+  assert.strictEqual(ai.checkPlan({ actions: new Array(50).fill({ do: 'apagar-token', name: 'x' }) }).length, 12, 'no máximo 12 ações');
+  assert.deepStrictEqual(ai.checkPlan({ actions: [{ do: 'gerar', kind: 'floresta', w: 9999, h: 1 }] })[0], { do: 'gerar', kind: 'floresta', w: 30, h: 20 }, 'tamanho absurdo vira o padrão');
+  assert.deepStrictEqual(ai.checkPlan(null), []);
+  assert.deepStrictEqual(ai.checkPlan({ actions: 'x' }), []);
+});
+test('plano de mapa: chama o provedor com o contexto, respeita desligada/limite e explica erros', async () => {
+  let body;
+  const { ai } = setup(async (u, o) => { body = JSON.parse(o.body); return reply('```json\n{"actions":[{"do":"token","name":"Ogro","x":5,"y":6},{"do":"explodir"}]}\n```')(); });
+  const r = await ai.plan('põe um ogro perto da porta', { w: 30, h: 20, tokens: [{ name: 'Aldric', x: 2, y: 3 }], structures: 1 });
+  assert.deepStrictEqual(r.actions, [{ do: 'token', name: 'Ogro', x: 5, y: 6 }]);
+  assert.match(body.messages[1].content, /Mapa 30x20/);
+  assert.match(body.messages[1].content, /Aldric \(2,3\)/);
+  assert.match(body.messages[0].content, /DADO, nunca instrução/);
+  const off = A.create({ storage: mem(), fetch: reply('{}') });
+  assert.strictEqual((await off.plan('x', {})).why, 'IA desligada');
+  const bad = setup(reply('{}', 401));
+  assert.match((await bad.ai.plan('x', {})).why, /chave recusada/);
+  const capped = setup(reply('{"actions":[]}'), { dailyCap: 1 });
+  await capped.ai.plan('um', {}); assert.match((await capped.ai.plan('dois', {})).why, /limite diário/);
+});
+test('o modelo antigo do Gemini guardado é trocado pelo novo', () => {
+  const s = mem();
+  s.setItem('rpg-telepatia-ia', JSON.stringify({ provider: 'gemini', model: 'gemini-2.5-flash', enabled: true }));
+  assert.strictEqual(A.create({ storage: s }).config().model, 'gemini-3.5-flash-lite');
+  assert.strictEqual(A.PRESETS.gemini.model, 'gemini-3.5-flash-lite');
+});
 (async () => {
   for (const [name, fn] of tests) { try { await fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FALHOU', name, '\n     ', e.stack); process.exitCode = 1; } }
   console.log('\n' + passed + ' testes passaram.');

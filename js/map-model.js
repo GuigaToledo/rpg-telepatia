@@ -320,6 +320,32 @@
     return { ok: true, state: withVersion(state, { structures: state.structures.map((x) => (x === s ? next : x)) }), undo: { k: 'struct-set', id: s.id, set: before } };
   }
 
+  // Muda o tamanho do mapa (cortando ou acrescentando chão). Tokens e objetos que ficariam fora são puxados para dentro;
+  // paredes fora somem. Desfazer devolve o mapa inteiro como estava.
+  function applyResize(state, op) {
+    if (!isInt(op.w, 1, LIMITS.maxSide) || !isInt(op.h, 1, LIMITS.maxSide)) return fail('tamanho inválido');
+    if (op.w === state.grid.w && op.h === state.grid.h) return fail('nada mudou');
+    const grid = Object.assign({}, state.grid, { w: op.w, h: op.h });
+    let terrain = '';
+    for (let y = 0; y < grid.h; y++) {
+      for (let x = 0; x < grid.w; x++) terrain += x < state.grid.w && y < state.grid.h ? state.terrain[y * state.grid.w + x] : TERRAIN[0];
+    }
+    const walls = state.walls.filter((w) => edgeInside(grid, w));
+    const tokens = state.tokens.map((t) => {
+      const size = Math.min(t.size, grid.w, grid.h);
+      return Object.assign({}, t, { size, x: Math.max(0, Math.min(t.x, grid.w - size)), y: Math.max(0, Math.min(t.y, grid.h - size)) });
+    });
+    const structures = (state.structures || []).filter((s) => s.x < grid.w && s.y < grid.h).map((s) => Object.assign({}, s, { w: Math.min(s.w, grid.w - s.x), h: Math.min(s.h, grid.h - s.y) }));
+    return { ok: true, state: withVersion(state, { grid, terrain, walls, tokens, structures }), undo: { k: 'restore', state } };
+  }
+
+  // Volta a um estado inteiro (usado só para desfazer o redimensionamento); a versão continua subindo.
+  function applyRestore(state, op) {
+    const back = clean(op.state);
+    if (!back || back.id !== state.id) return fail('estado inválido');
+    return { ok: true, state: Object.assign({}, back, { version: state.version + 1 }), undo: { k: 'restore', state } };
+  }
+
   function applyName(state, op) {
     const name = text(op.name, LIMITS.maxName);
     if (!name) return fail('nome vazio');
@@ -329,6 +355,8 @@
 
   const APPLY = {
     name: applyName,
+    resize: applyResize,
+    restore: applyRestore,
     cells: applyCells,
     wall: applyWall,
     'token-add': applyTokenAdd,

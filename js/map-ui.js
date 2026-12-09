@@ -250,20 +250,130 @@
     }
   }
 
+  // ---------- ações de mapa ditadas pelo mestre (regras ou IA) ----------
+  // Uma lista de ações de um vocabulário fechado vira operações do editor, todas num passo só de "Desfazer".
+  const normName = (s) => T.Intent.norm(s).replace(/[^a-z0-9 ]/g, '').trim();
+  const PALETTE = ['#2e86de', '#10ac84', '#ee5253', '#ff9f43', '#a55eea', '#6b8e23', '#7f8c8d', '#b33939'];
+  function tokensNamed(s, name) {
+    const n = normName(name);
+    const exact = s.tokens.filter((t) => normName(t.name) === n);
+    return exact.length ? exact : s.tokens.filter((t) => normName(t.name).startsWith(n) && n.length >= 2);
+  }
+  // Célula livre mais perto de (x, y): dentro do mapa, sem bloqueio nem outro token.
+  function freeCellNear(s, x, y) {
+    const g = s.grid;
+    const taken = new Set();
+    s.tokens.forEach((t) => { for (let dy = 0; dy < t.size; dy++) for (let dx = 0; dx < t.size; dx++) taken.add((t.x + dx) + ',' + (t.y + dy)); });
+    const cx = Math.max(0, Math.min(g.w - 1, x)), cy = Math.max(0, Math.min(g.h - 1, y));
+    for (let r = 0; r < Math.max(g.w, g.h); r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const px = cx + dx, py = cy + dy;
+        if (px < 0 || py < 0 || px >= g.w || py >= g.h) continue;
+        const c = M.cell(s, px, py);
+        if (c === '#' || M.structBlocked(s, px, py) || taken.has(px + ',' + py)) continue;
+        return [px, py];
+      }
+    }
+    return null;
+  }
+
+  async function runActions(actions) {
+    if (!editor || !actions || !actions.length) { status('Nada para fazer.'); return; }
+    const notes = [];
+    let list = actions.slice();
+    // gerar mapa novo vem primeiro (troca o mapa; o de antes fica guardado como versão)
+    const gi = list.findIndex((a) => a.do === 'gerar');
+    if (gi >= 0) {
+      const a = list[gi];
+      try { (versions = versions || T.MapVersions.create()).save(editor.state, 'Antes de gerar'); } catch (_) { /* sem espaço */ }
+      selected = null;
+      editor.load(T.MapGen.generate({ kind: a.kind, w: a.w, h: a.h, seed: Math.floor(Math.random() * 1e9) }).state);
+      scheduleSave();
+      notes.push('mapa novo: ' + a.kind + ' ' + a.w + '×' + a.h + ' (o anterior ficou em Versões)');
+      list = list.filter((x) => x.do !== 'gerar');
+    }
+    editor.beginGroup();
+    try {
+      for (const a of list) {
+        const s = editor.state;
+        const g = s.grid;
+        if (a.do === 'redimensionar') { notes.push(editor.run({ k: 'resize', w: a.w, h: a.h }).ok ? 'tamanho ' + a.w + '×' + a.h : 'tamanho não mudou'); }
+        else if (a.do === 'token') {
+          const sel = selected && M.tokenById(s, selected);
+          const near = Number.isInteger(a.x) && Number.isInteger(a.y) ? [a.x, a.y] : (sel ? [sel.x + 1, sel.y] : [g.w >> 1, g.h >> 1]);
+          const cell = freeCellNear(s, near[0], near[1]);
+          if (!cell) { notes.push('sem lugar para ' + a.name); continue; }
+          const id = 't' + Date.now().toString(36) + s.tokens.length + Math.floor(Math.random() * 99);
+          notes.push(editor.run({ k: 'token-add', token: { id, name: a.name, x: cell[0], y: cell[1], color: PALETTE[s.tokens.length % PALETTE.length], owner: '' } }).ok ? 'token ' + a.name + ' em (' + cell + ')' : 'não deu para pôr ' + a.name);
+        } else if (a.do === 'apagar-token') {
+          const found = tokensNamed(s, a.name);
+          if (!found.length) { notes.push('não achei ' + a.name); continue; }
+          found.forEach((t) => editor.run({ k: 'token-del', id: t.id }));
+          notes.push('apaguei ' + found.length + ' ' + a.name);
+        } else if (a.do === 'esconder') {
+          const found = tokensNamed(s, a.name);
+          if (!found.length) { notes.push('não achei ' + a.name); continue; }
+          found.forEach((t) => editor.run({ k: 'token-set', id: t.id, set: { hidden: a.hidden } }));
+          notes.push(a.name + (a.hidden ? ' escondido' : ' à vista'));
+        } else if (a.do === 'mover') {
+          const found = tokensNamed(s, a.name);
+          if (found.length !== 1) { notes.push(found.length ? 'há mais de um ' + a.name : 'não achei ' + a.name); continue; }
+          const t = found[0];
+          const to = [t.x + a.dx * a.steps, t.y + a.dy * a.steps];
+          const p = T.MapMove.path(s, t.id, to);
+          if (!p.ok) { notes.push(t.name + ' não vai: ' + p.why); continue; }
+          editor.run({ k: 'token-move', id: t.id, x: to[0], y: to[1] });
+          notes.push(t.name + ' andou ' + p.cost);
+        } else if (a.do === 'objeto') {
+          const w = Math.max(1, Math.min(a.w, g.w)), h = Math.max(1, Math.min(a.h, g.h));
+          const x = Math.max(0, Math.min(a.x, g.w - w)), y = Math.max(0, Math.min(a.y, g.h - h));
+          const id = 'o' + Date.now().toString(36) + (s.structures || []).length + Math.floor(Math.random() * 99);
+          notes.push(editor.run({ k: 'struct-add', struct: { id, name: a.name, x, y, w, h, height: a.height, blocks: a.blocks } }).ok ? 'objeto ' + a.name : 'objeto não coube');
+        } else if (a.do === 'parede') {
+          let n = 0;
+          const x1 = Math.min(a.x1, a.x2), x2 = Math.max(a.x1, a.x2), y1 = Math.min(a.y1, a.y2), y2 = Math.max(a.y1, a.y2);
+          if (a.x1 === a.x2) { for (let y = y1; y < y2; y++) if (editor.run({ k: 'wall', x1, y1: y, x2: x1, y2: y + 1, v: 'parede' }).ok) n++; }
+          else { for (let x = x1; x < x2; x++) if (editor.run({ k: 'wall', x1: x, y1, x2: x + 1, y2: y1, v: 'parede' }).ok) n++; }
+          notes.push(n + ' trecho(s) de parede');
+        } else if (a.do === 'terreno') {
+          const cells = [];
+          for (let y = a.y; y < Math.min(g.h, a.y + a.h); y++) for (let x = a.x; x < Math.min(g.w, a.x + a.w); x++) cells.push([x, y, a.code]);
+          if (cells.length) { editor.run({ k: 'cells', list: cells }); notes.push(cells.length + ' célula(s) de terreno'); }
+        } else if (a.do === 'turno') {
+          const find = (n) => { const f = tokensNamed(s, n); return f.length === 1 ? f[0] : null; };
+          const who = a.name ? find(a.name) : null, target = a.target ? find(a.target) : null;
+          const map = { iniciar: 'turn-start', encerrar: 'turn-end', proximo: 'turn-next', primeiro: 'turn-first', ultimo: 'turn-last', depois: 'turn-after', antes: 'turn-before', fora: 'turn-out', dentro: 'turn-in' };
+          if (!['iniciar', 'encerrar', 'proximo'].includes(a.cmd) && !who) { notes.push('turno: não achei ' + a.name); continue; }
+          masterTurnCommand({ type: map[a.cmd], params: who ? { id: who.id, name: who.name, targetId: target && target.id, targetName: target && target.name } : {} });
+          notes.push('turno: ' + a.cmd);
+        }
+      }
+    } finally {
+      editor.endGroup();
+    }
+    selected = selected && M.tokenById(editor.state, selected) ? selected : null;
+    refresh();
+    status('Feito: ' + notes.join('; ') + '. (Desfazer volta o último passo.)');
+  }
+
   async function understand(text) {
     const s = state();
     const direct = role() !== 'player';
     const mine = direct ? (s ? s.tokens : []) : myTokens(); // mestre ou solo: qualquer token (o escolhido)
-    if (!s || !mine.length) { status(direct ? 'Não há tokens neste mapa.' : 'Você ainda não tem um token neste mapa (peça ao mestre).'); return; }
+    if (!s || (!direct && !mine.length)) { status('Você ainda não tem um token neste mapa (peça ao mestre).'); return; }
     const ictx = { tokens: s.tokens.map((t) => ({ id: t.id, name: t.name })), cell: s.grid.cell };
     let intent = direct ? T.Intent.parseMaster(text, ictx) : T.Intent.parse(text, ictx);
     if (direct && /^turn-/.test(intent.type)) { masterTurnCommand(intent); return; }
-    // mestre/solo com IA ligada: frase que as regras não entenderam vai para a IA (a resposta é conferida; o movimento só acontece ao confirmar)
-    if (direct && intent.type === 'unclear' && !intent.hostile && !intent.noAi && T.aiInstance && T.aiInstance.config().enabled && T.aiInstance.hasKey()) {
+    if (direct && intent.type === 'actions') { await runActions(intent.actions); return; }
+    // mestre/solo com IA ligada: o que as regras não entenderam vai para a IA, que devolve um PLANO de ações do vocabulário fechado
+    if (direct && (intent.type === 'unclear' || intent.type === 'talk') && !intent.hostile && !intent.noAi && T.aiInstance && T.aiInstance.config().enabled && T.aiInstance.hasKey()) {
       status('Perguntando à IA…');
-      const ai = await T.aiInstance.interpret(text);
-      if (ai.ok && ai.data.type === 'move') intent = { type: 'move', params: { dx: ai.data.dx, dy: ai.data.dy, steps: ai.data.steps, dir: 'o lado indicado pela IA' } };
-      else if (!ai.ok) { status('IA: ' + ai.why + '. ' + (intent.ask || '')); return; }
+      const pl = await T.aiInstance.plan(text, { w: s.grid.w, h: s.grid.h, tokens: s.tokens.map((x) => ({ name: x.name, x: x.x, y: x.y })), structures: (s.structures || []).length });
+      if (!pl.ok) { status('IA: ' + pl.why + '. ' + (intent.ask || '')); return; }
+      if (pl.actions.length) { await runActions(pl.actions); return; }
+      status('A IA não viu nada para fazer no mapa com essa frase. ' + (intent.ask || ''));
+      return;
     }
     const t = (direct && intent.params && intent.params.tokenId && mine.find((x) => x.id === intent.params.tokenId)) || (selected && mine.find((x) => x.id === selected)) || (mine.length === 1 ? mine[0] : null);
     const confirmText = direct ? 'Confira e clique em "Mover o token para cá".' : 'Confira e peça ao mestre.';
@@ -594,6 +704,7 @@
 
   // ---------- imagem de fundo ----------
   let bgImg = null;     // imagem (já reduzida) mostrada por baixo do mapa
+  let bgMapId = '';     // mapa ao qual o fundo pertence (outro mapa carregado = o fundo sai)
   let bgUrl = '';
   let bgCalLast = null;
   function showBg(url, cal) {
@@ -615,6 +726,23 @@
     small.getContext('2d').drawImage(c, 0, 0, small.width, small.height);
     return { url: small.toDataURL('image/jpeg', 0.5), w: small.width, h: small.height };
   }
+  // Casa a grade com a proporção da imagem (o lado maior mantém a quantidade de células atual) e acerta a calibração.
+  let bgSize = null;    // { w, h } da imagem já reduzida
+  function fitGridToImage() {
+    if (!bgSize || !editor || role() === 'player') return;
+    const g = state().grid;
+    const long = Math.max(8, Math.max(g.w, g.h));
+    const wide = bgSize.w >= bgSize.h;
+    const w = wide ? long : Math.max(4, Math.min(200, Math.round(long * bgSize.w / bgSize.h)));
+    const h = wide ? Math.max(4, Math.min(200, Math.round(long * bgSize.h / bgSize.w))) : long;
+    if (w !== g.w || h !== g.h) fail(editor.run({ k: 'resize', w, h })); // tokens e objetos fora são puxados para dentro; dá para desfazer
+    $('map-bg-cell').value = Math.max(8, Math.round(bgSize.w / w * 100) / 100);
+    $('map-bg-ox').value = 0; $('map-bg-oy').value = 0;
+    previewBg();
+    refresh();
+    view.fit(); setTimeout(() => view && view.fit(), 150); // de novo depois que a barra de controles muda a altura
+    status('Grade ajustada à imagem: ' + w + '×' + h + ' células. Tokens e objetos foram acomodados (Desfazer volta).');
+  }
   function pickBackground(file) {
     if (!file) return;
     if (file.size > 12 * 1024 * 1024) { status('Imagem grande demais (máx. 12 MB).'); return; }
@@ -623,11 +751,12 @@
     img.onload = () => {
       URL.revokeObjectURL(src);
       const s = shrink(img);
-      const g = state().grid;
-      $('map-bg-cell').value = Math.max(8, Math.round(s.w / g.w)); $('map-bg-ox').value = 0; $('map-bg-oy').value = 0;
+      bgSize = { w: s.w, h: s.h };
+      bgMapId = state().id;
       $('map-bg-ctl').hidden = false;
+      $('map-bg-cell').value = Math.max(8, Math.round(s.w / state().grid.w));
       showBg(s.url, bgCal());
-      status('Ajuste os pixels por célula e o deslocamento até a grade bater com a imagem; depois envie aos jogadores.');
+      fitGridToImage(); // já casa a grade com a imagem; o mestre ainda pode ajustar à mão
     };
     img.onerror = () => { URL.revokeObjectURL(src); status('Não consegui abrir essa imagem.'); };
     img.src = src;
@@ -705,6 +834,8 @@
     try { const id = localStorage.getItem(LAST); if (id) state = await store.load(id); } catch (_) { /* sem armazenamento */ }
     editor = T.MapEditor.create(state || demo());
     editor.onChange((state, op) => {
+      if (op && op.k === 'load' && bgImg && role() !== 'player' && state.id !== bgMapId) removeBg(); // o fundo era de outro mapa
+      if (op && op.k === 'load') { structSel = null; askPath = null; hover = null; if (view) { view.setOverlay({ selected: null }); view.fit(); setTimeout(() => view && view.fit(), 150); } } // mapa novo: câmera, seleção e caminhos recomeçam ajustados a ele
       if (role() === 'master') net().publish(state, op);
       if (view) refresh();
       scheduleSave();
@@ -766,6 +897,7 @@
     $('map-struct-del').addEventListener('click', () => { if (structSel) { editor.run({ k: 'struct-del', id: structSel }); structSel = null; refresh(); } });
     $('map-bg-file').addEventListener('change', (e) => { pickBackground(e.target.files[0]); e.target.value = ''; });
     ['map-bg-cell', 'map-bg-ox', 'map-bg-oy'].forEach((i) => $(i).addEventListener('input', previewBg));
+    $('map-bg-fit').addEventListener('click', fitGridToImage);
     $('map-bg-apply').addEventListener('click', sendBg);
     $('map-bg-del').addEventListener('click', removeBg);
     net().onBackground((url, cal) => { if (role() === 'player') showBg(url, cal); });
