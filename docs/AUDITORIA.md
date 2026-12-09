@@ -37,6 +37,18 @@ lidas antes da fase de voz.
   "Experimental" até ficar pronto.
 - **[código]** `js/update.js` confere o `version.json` a cada minuto e mostra "Precisa atualizar".
 
+## 2.1 Áudio e voz (lido na rodada do pacote de docs)
+
+- **[código]** Cada ligação WebRTC entrega a faixa de áudio do participante em separado (`net.js`, `pc.ontrack`,
+  ~linha 408): a identidade vem da ligação, sem precisar separar vozes misturadas.
+- **[código]** O Android pede `RECORD_AUDIO` e serviço em primeiro plano de microfone (`AndroidManifest.xml`); o Electron
+  só libera `media`, `display-capture` e poucas permissões (`desktop/app/main.js`, `ALLOWED`).
+- **[código]** `js/worklet.js` é um AudioWorklet de anti-microfonia; `AudioContext` em `media.js` e `appaudio.js`.
+- **[código]** Não há nenhum código de reconhecimento de fala hoje.
+- **[hipótese]** `SpeechRecognition` do navegador pode não funcionar no Electron e no WebView do Android; a etapa 4.1
+  (`PROMPTS_POR_FASE.md`) mede isso antes de qualquer decisão.
+- **[não verificado]** Leitura completa de `media.js`, `AudioCapture.cs` e do Java do Android continua pendente (P4.1).
+
 ## 3. Rede e infraestrutura
 
 - **[código]** Não existe servidor próprio nem banco de dados central.

@@ -6,3 +6,4 @@
 - Testes: `node tools/dados.test.js` e `node tools/mapa.test.js`.
 - Hook de commit: `git config core.hooksPath tools/hooks` (atualiza a versão e o `?v=` do `index.html`).
 - Nunca gerar custo: nada de serviço pago, plano, trial ou chave de API no código.
+- Visão geral, roadmap e prompts por etapa: `docs/README.md`. Siga `docs/IMPLEMENTACAO_CLAUDE_CODE.md`.

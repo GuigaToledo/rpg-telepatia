@@ -45,6 +45,9 @@ A grade usa quadrados de 1,5 m e uma regra de diagonal configurável pelo mestre
 `1-2` = alternando 1 e 2). Nenhuma regra de Tormenta 20 é presumida no código: o padrão vem de uma configuração que o
 mestre pode trocar.
 
+> Nota (pacote de docs de dez/2026): o nome final da mensagem de proposta é `prop-new` (ver `API_E_EVENTOS.md`);
+> onde este texto diz `map-propose`, leia `prop-new` com `kind:'move'`.
+
 ## Formato dos dados (rascunho)
 
 ```js
