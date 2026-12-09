@@ -623,3 +623,34 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
   .t20-eq-list { grid-template-columns: 1fr; }
   .t20-foot { padding: 4px 8px; }
 }
+
+/* Biblioteca de Tormenta 20 */
+.livro .livro-empty { padding: 20px; max-width: 640px; margin: 0 auto; line-height: 1.5; }
+.livro .livro-main { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 10px; }
+.livro .livro-left { width: 300px; flex: none; display: flex; flex-direction: column; min-height: 0; }
+.livro .livro-tools { display: flex; gap: 6px; margin-bottom: 6px; }
+.livro .livro-tools input { flex: 1; }
+.livro .livro-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; border: 1px solid #8a817a; border-radius: 4px; background: #f7f4ee; }
+.livro .livro-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-bottom: 1px solid #d8d1c7; cursor: pointer; }
+.livro .livro-list li:hover, .livro .livro-list li.sel { background: #e6d9c8; }
+.livro .livro-s { color: #6b625a; font-size: .85em; white-space: nowrap; }
+.livro .livro-right { flex: 1; min-width: 0; overflow-y: auto; }
+.livro .livro-detail { background: #f7f4ee; border: 1px solid #8a817a; border-radius: 4px; padding: 10px 14px; }
+.livro .livro-detail h3 { margin: 0 0 8px; color: #a52a2a; }
+.livro .livro-dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+.livro .livro-dl dt { font-weight: bold; }
+.livro .livro-dl dd { margin: 0; overflow-wrap: anywhere; }
+.livro .livro-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.livro .livro-backbtn { display: none; margin-bottom: 6px; }
+.livro .t20-top .seg { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .livro .livro-left { width: 100%; }
+  .livro .livro-right { display: none; }
+  body.livro-det .livro .livro-left { display: none; }
+  body.livro-det .livro .livro-right { display: block; }
+  .livro .livro-backbtn { display: inline-block; }
+  .livro .livro-dl { grid-template-columns: 1fr; gap: 0; }
+  .livro .livro-dl dd { margin-bottom: 6px; }
+}
+.livro [hidden] { display: none !important; }
+.livro .livro-tools input[type=search] { flex: 1 1 120px; min-width: 120px; width: auto; }

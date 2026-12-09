@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="ccea1e050beb">
+<meta name="versao" content="8df9ca3794e4">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=ccea1e050beb">
+<link rel="stylesheet" href="style.css?v=8df9ca3794e4">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -176,6 +176,7 @@
             <button type="button" class="btn small" id="rules-open" hidden title="Regras e combate (só o mestre)">Regras</button>
             <button type="button" class="btn small" id="sheet-open" title="Ficha simples do personagem">Ficha</button>
             <button type="button" class="btn small" id="t20-open" title="Ficha completa de Tormenta 20: atributos, perícias, ataques, magias, PV e PM">Ficha T20</button>
+            <button type="button" class="btn small" id="livro-open" title="Monstros, NPCs, magias, armas e itens de Tormenta 20 (do seu PDF do livro)">Biblioteca T20</button>
             <button type="button" class="btn small" id="map-proj" title="Trocar entre a vista de cima e a isométrica (só muda o desenho)" aria-pressed="false">Isométrico</button>
             <button type="button" class="icon-btn" id="map-zoom-out" title="Afastar" aria-label="Afastar">−</button>
             <button type="button" class="icon-btn" id="map-zoom-in" title="Aproximar" aria-label="Aproximar">+</button>
@@ -625,7 +626,7 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=ccea1e050beb"></script>
+<script src="vendor/mqtt.min.js?v=8df9ca3794e4"></script>
 <div id="t20-modal" class="t20" hidden role="dialog" aria-modal="true" aria-label="Ficha de Tormenta 20">
   <div class="t20-top">
     <strong class="t20-title">Ficha de Tormenta 20</strong>
@@ -647,52 +648,79 @@
     <p id="t20-msg" class="t20-msg" role="status"></p>
   </div>
 </div>
-<script src="js/logs.js?v=ccea1e050beb"></script>
-<script src="js/config.js?v=ccea1e050beb"></script>
-<script src="js/login.js?v=ccea1e050beb"></script>
-<script src="js/media.js?v=ccea1e050beb"></script>
-<script src="js/quality.js?v=ccea1e050beb"></script>
-<script src="js/net.js?v=ccea1e050beb"></script>
-<script src="js/dice.js?v=ccea1e050beb"></script>
-<script src="js/chat.js?v=ccea1e050beb"></script>
-<script src="js/chat-ui.js?v=ccea1e050beb"></script>
-<script src="js/music.js?v=ccea1e050beb"></script>
-<script src="js/recovery.js?v=ccea1e050beb"></script>
-<script src="js/appaudio.js?v=ccea1e050beb"></script>
-<script src="js/update.js?v=ccea1e050beb"></script>
-<script src="js/fallback.js?v=ccea1e050beb"></script>
-<script src="js/dice-net.js?v=ccea1e050beb"></script>
-<script src="js/dice-anim.js?v=ccea1e050beb"></script>
-<script src="js/map-model.js?v=ccea1e050beb"></script>
-<script src="js/los.js?v=ccea1e050beb"></script>
-<script src="js/fog.js?v=ccea1e050beb"></script>
-<script src="js/session.js?v=ccea1e050beb"></script>
-<script src="js/map-net.js?v=ccea1e050beb"></script>
-<script src="js/mapgen.js?v=ccea1e050beb"></script>
-<script src="js/campaign.js?v=ccea1e050beb"></script>
-<script src="js/campaign-ui.js?v=ccea1e050beb"></script>
-<script src="js/fx.js?v=ccea1e050beb"></script>
-<script src="js/map-versions.js?v=ccea1e050beb"></script>
-<script src="js/turns.js?v=ccea1e050beb"></script>
-<script src="js/sheets.js?v=ccea1e050beb"></script>
-<script src="js/sheet-import.js?v=ccea1e050beb"></script>
-<script src="js/pdf-read.js?v=ccea1e050beb"></script>
-<script src="js/sheets-ui.js?v=ccea1e050beb"></script>
-<script src="js/t20-sheet.js?v=ccea1e050beb"></script>
-<script src="js/t20-ui.js?v=ccea1e050beb"></script>
-<script src="js/rules.js?v=ccea1e050beb"></script>
-<script src="js/rules-t20.js?v=ccea1e050beb"></script>
-<script src="js/ai.js?v=ccea1e050beb"></script>
-<script src="js/combat-ui.js?v=ccea1e050beb"></script>
-<script src="js/proposals.js?v=ccea1e050beb"></script>
-<script src="js/intent.js?v=ccea1e050beb"></script>
-<script src="js/voice.js?v=ccea1e050beb"></script>
-<script src="js/map-move.js?v=ccea1e050beb"></script>
-<script src="js/map-editor.js?v=ccea1e050beb"></script>
-<script src="js/map-store.js?v=ccea1e050beb"></script>
-<script src="js/map-view.js?v=ccea1e050beb"></script>
-<script src="js/map-ui.js?v=ccea1e050beb"></script>
-<script src="js/dice-ui.js?v=ccea1e050beb"></script>
-<script src="js/app.js?v=ccea1e050beb"></script>
+<div id="livro-modal" class="t20 livro" hidden role="dialog" aria-modal="true" aria-label="Biblioteca de Tormenta 20">
+  <div class="t20-top">
+    <strong class="t20-title">Biblioteca de Tormenta 20</strong>
+    <span id="livro-tabs" class="seg" role="group" aria-label="Seções"></span>
+    <label class="btn small" title="Lê o PDF do livro neste aparelho e guarda só aqui">Importar PDF do livro<input type="file" id="livro-import" accept=".pdf,application/pdf" hidden></label>
+    <button type="button" class="btn small" id="livro-clear" hidden>Apagar biblioteca</button>
+    <button type="button" class="icon-btn" id="livro-close" aria-label="Fechar a biblioteca">✕</button>
+  </div>
+  <div id="livro-empty" class="livro-empty" hidden>
+    <p><strong>A biblioteca está vazia.</strong></p>
+    <p>O app não traz o texto do livro (ele tem direitos autorais). Importe o <em>seu</em> PDF do Livro Básico de Tormenta 20: o app lê o arquivo aqui no seu aparelho, separa monstros, NPCs, magias, armas, armaduras e itens em abas e guarda tudo só neste navegador. Nada é enviado a ninguém. A leitura leva alguns segundos.</p>
+    <label class="btn primary">Escolher o PDF do livro<input type="file" id="livro-import2" accept=".pdf,application/pdf" hidden></label>
+  </div>
+  <div id="livro-main" class="livro-main" hidden>
+    <div class="livro-left">
+      <div class="livro-tools"><input type="search" id="livro-q" placeholder="Buscar…" aria-label="Buscar"><select id="livro-f" aria-label="Filtrar"></select></div>
+      <ul id="livro-list" class="livro-list"></ul>
+    </div>
+    <div class="livro-right">
+      <button type="button" class="btn small livro-backbtn" id="livro-back">← Lista</button>
+      <div id="livro-detail" class="livro-detail"></div>
+    </div>
+  </div>
+  <div class="t20-foot"><p id="livro-msg" class="t20-msg" role="status"></p></div>
+</div>
+<script src="js/logs.js?v=8df9ca3794e4"></script>
+<script src="js/config.js?v=8df9ca3794e4"></script>
+<script src="js/login.js?v=8df9ca3794e4"></script>
+<script src="js/media.js?v=8df9ca3794e4"></script>
+<script src="js/quality.js?v=8df9ca3794e4"></script>
+<script src="js/net.js?v=8df9ca3794e4"></script>
+<script src="js/dice.js?v=8df9ca3794e4"></script>
+<script src="js/chat.js?v=8df9ca3794e4"></script>
+<script src="js/chat-ui.js?v=8df9ca3794e4"></script>
+<script src="js/music.js?v=8df9ca3794e4"></script>
+<script src="js/recovery.js?v=8df9ca3794e4"></script>
+<script src="js/appaudio.js?v=8df9ca3794e4"></script>
+<script src="js/update.js?v=8df9ca3794e4"></script>
+<script src="js/fallback.js?v=8df9ca3794e4"></script>
+<script src="js/dice-net.js?v=8df9ca3794e4"></script>
+<script src="js/dice-anim.js?v=8df9ca3794e4"></script>
+<script src="js/map-model.js?v=8df9ca3794e4"></script>
+<script src="js/los.js?v=8df9ca3794e4"></script>
+<script src="js/fog.js?v=8df9ca3794e4"></script>
+<script src="js/session.js?v=8df9ca3794e4"></script>
+<script src="js/map-net.js?v=8df9ca3794e4"></script>
+<script src="js/mapgen.js?v=8df9ca3794e4"></script>
+<script src="js/campaign.js?v=8df9ca3794e4"></script>
+<script src="js/campaign-ui.js?v=8df9ca3794e4"></script>
+<script src="js/fx.js?v=8df9ca3794e4"></script>
+<script src="js/map-versions.js?v=8df9ca3794e4"></script>
+<script src="js/turns.js?v=8df9ca3794e4"></script>
+<script src="js/sheets.js?v=8df9ca3794e4"></script>
+<script src="js/sheet-import.js?v=8df9ca3794e4"></script>
+<script src="js/pdf-read.js?v=8df9ca3794e4"></script>
+<script src="js/sheets-ui.js?v=8df9ca3794e4"></script>
+<script src="js/t20-sheet.js?v=8df9ca3794e4"></script>
+<script src="js/t20-ui.js?v=8df9ca3794e4"></script>
+<script src="js/livro-t20.js?v=8df9ca3794e4"></script>
+<script src="js/livro-ui.js?v=8df9ca3794e4"></script>
+<script src="js/rules.js?v=8df9ca3794e4"></script>
+<script src="js/rules-t20.js?v=8df9ca3794e4"></script>
+<script src="js/ai.js?v=8df9ca3794e4"></script>
+<script src="js/combat-ui.js?v=8df9ca3794e4"></script>
+<script src="js/proposals.js?v=8df9ca3794e4"></script>
+<script src="js/intent.js?v=8df9ca3794e4"></script>
+<script src="js/voice.js?v=8df9ca3794e4"></script>
+<script src="js/map-move.js?v=8df9ca3794e4"></script>
+<script src="js/map-editor.js?v=8df9ca3794e4"></script>
+<script src="js/map-store.js?v=8df9ca3794e4"></script>
+<script src="js/map-view.js?v=8df9ca3794e4"></script>
+<script src="js/map-ui.js?v=8df9ca3794e4"></script>
+<script src="js/dice-ui.js?v=8df9ca3794e4"></script>
+<script src="js/app.js?v=8df9ca3794e4"></script>
 </body>
 </html>
