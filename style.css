@@ -500,3 +500,16 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 #map-panel .map-token select { width: auto; max-width: 170px; height: 32px; padding: 0 6px; }
 #map-panel .map-token input[type=text] { width: 120px; }
 #map-panel .map-edit { max-height: 38vh; overflow-y: auto; }
+/* celular: o mapa tem de continuar visível mesmo com as ferramentas abertas */
+#map-edit-toggle { display: none; }
+@media (max-width: 760px) {
+  #map-edit-toggle { display: inline-flex; }
+  .map-stage { min-height: 40vh; }
+  #call.map-on #grid, #call.map-on #grid.focused { flex-basis: 72px; }
+  #map-panel .map-edit { max-height: 24vh; }
+  #map-panel .map-edit.collapsed { display: none; }
+  #map-panel .btn.small, #map-panel .map-bar select, #map-panel .seg button { min-height: 36px; }
+  #map-panel .map-turns, #map-panel #map-say, #map-panel .map-ask { padding-top: 2px; padding-bottom: 2px; }
+  #map-status { font-size: 12px; padding: 4px 8px; }
+  .sheet-panel { max-height: 34vh; }
+}
