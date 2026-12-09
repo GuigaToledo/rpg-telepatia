@@ -94,6 +94,15 @@
     return `${words[rnd[0] % words.length]}-${words[rnd[1] % words.length]}-${tail}`;
   }
 
+  // Impressão digital do mestre que vem no convite (#sala=...&mestre=xxxx-xxxx-xxxx-xxxx); vazia se não houver.
+  let invitedMaster = '';
+  const hashInvite = { code: '', fp: '' }; // o convite que veio no endereço da página
+  const readHashInvite = () => { hashInvite.code = location.hash.includes('sala=') ? cleanCode(location.hash) : ''; hashInvite.fp = inviteMaster(location.hash); };
+  const inviteMaster = (text) => {
+    const found = /[#?&]mestre=([0-9a-fA-F-]+)/.exec(text || '');
+    return found ? T.Session.cleanFingerprint(found[1]) : '';
+  };
+
   const cleanCode = (text) => {
     const found = /[#?&]sala=([^&]+)/.exec(text);
     const raw = found ? decodeURIComponent(found[1]) : text;
@@ -616,10 +625,13 @@
       save();
 
       if (!resumeId) resumeId = '';
-      const chat = T.chatUi.start(code, { onPeer: (id) => T.music.hello(id), onOther: (id, data) => {
+      const chat = T.chatUi.start(code, { onPeer: (id) => { T.music.hello(id); T.mapNet.peerJoined(id); }, onOther: (id, data) => {
         if (data.t === 'music') T.music.receive(data);
         else if (String(data.t).startsWith('replay')) T.recovery.receive(id, data);
         else if (String(data.t).startsWith('dice-')) T.diceNet.receive(id, data);
+        else if (/^(map-|master-)/.test(String(data.t))) T.mapNet.receive(id, data);
+        else if (/^prop-/.test(String(data.t))) T.proposals.receive(id, data);
+        else if (/^sheet-/.test(String(data.t))) T.sheetsUi.receive(id, data);
       } });
       room = new T.Room(code, {
         name,
@@ -632,7 +644,7 @@
           onPeers: renderSoon,
           onState: renderSoon,
           onChannels: (peer) => chat.attach(peer.id, peer.chat, peer.files),
-          onGone: (id) => chat.detach(id),
+          onGone: (id) => { chat.detach(id); T.mapNet.peerGone(id); T.proposals.peerGone(id); },
           onVoice: (peer, data, seq) => { if (T.fallback.receive(peer.id, data, seq)) renderSoon(); },
           onStatus: (text, ok) => {
             $('status-text').textContent = text;
@@ -665,6 +677,12 @@
     stopScreen();
     stopAppAudio();
     T.diceUi.reset();
+    T.mapNet.reset();
+    T.proposals.reset();
+    T.sheetsUi.reset();
+    T.combatUi.reset();
+    T.campaignUi.reset();
+    T.mapUi.reset();
     T.chatUi.stop();
     T.music.reset();
     T.recovery.reset();
@@ -1065,7 +1083,8 @@
   }
 
   function copyInvite() {
-    const link = location.origin + location.pathname + '#sala=' + encodeURIComponent(cfg.room);
+    const mine = T.mapNet.role === 'master' && T.mapNet.identity ? '&mestre=' + T.mapNet.identity.fp : '';
+    const link = location.origin + location.pathname + '#sala=' + encodeURIComponent(cfg.room) + mine;
     if (native) return native.share(link);
     navigator.clipboard.writeText(link)
       .then(() => toast('Link de convite copiado!'))
@@ -1333,6 +1352,7 @@
       e.preventDefault();
       mic.unlock();
       const code = cleanCode($('in-room').value);
+      invitedMaster = inviteMaster($('in-room').value) || (hashInvite.code === code ? hashInvite.fp : '');
       const name = $('in-name').value.trim();
       if (code.length < 8) { $('lobby-error').textContent = 'Use um código com pelo menos 8 letras (ou clique em Criar).'; return; }
       if (name) join(code, name);
@@ -1387,6 +1407,7 @@
       if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { wakeLock = l; }, () => {});
     });
     window.addEventListener('hashchange', () => {
+      readHashInvite();
       if (!room) $('in-room').value = cleanCode(location.hash) || $('in-room').value;
     });
     $('google-in').addEventListener('click', () => {
@@ -1435,6 +1456,39 @@
     peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
     notice: (text) => T.chatUi.notice(text),
   });
+  T.mapNet = T.MapNet.create({
+    room: () => cfg.room,
+    selfId: () => (room ? room.id : ''),
+    peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
+    peers: () => { const c = T.chatUi.chat; return c ? Array.from(c.peers.entries()).filter(([, p]) => p.chat && p.chat.readyState === 'open').map(([id]) => id) : []; },
+    send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
+    notice: (text) => T.chatUi.notice(text),
+    expected: () => invitedMaster,
+  });
+  T.proposals = T.Proposals.create({
+    room: () => cfg.room,
+    selfId: () => (room ? room.id : ''),
+    peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
+    state: () => T.mapUi.state(),
+    master: () => (T.mapNet.master ? T.mapNet.master.peer : ''),
+    isMaster: () => T.mapNet.role === 'master',
+    send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
+    sign: (payload) => T.mapNet.signAs(payload),
+    verifyMaster: (payload, sig) => T.mapNet.verifyMaster(payload, sig),
+    applyMove: (id, x, y) => T.mapUi.applyMove(id, x, y),
+    notice: (text) => T.chatUi.notice(text),
+    onChange: () => T.mapUi.paintCards(),
+    onAnswer: (a) => T.mapUi.answered(a),
+    onAsk: (a) => T.mapUi.asked(a),
+  });
+  T.sheetsUi.init({
+    myName: () => cfg.name || 'Aventureiro',
+    peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
+    send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
+  });
+  T.combatUi.init({ notice: (text) => T.chatUi.notice(text) });
+  T.campaignUi.init();
+  T.mapUi.init();
   T.music.init({
     toast,
     notice: (text) => T.chatUi.notice(text),
@@ -1515,6 +1569,7 @@
   document.body.classList.toggle('desktop', /Electron\//.test(navigator.userAgent));
   $('in-name').value = cfg.name;
   T.login.receiveFromAddress();
+  readHashInvite();
   $('in-room').value = (location.hash.includes('sala=') && cleanCode(location.hash)) || cfg.room;
   showCall(false, T.update.hasResume()); // reiniciando por atualização: o serviço do celular continua
   renderAccount();

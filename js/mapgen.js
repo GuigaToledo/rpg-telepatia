@@ -1,0 +1,84 @@
+// Gerador de mapas por regras (Fase 5, parte sem IA e sem custo): modelos prontos que o mestre ajusta depois.
+// Determinístico: a mesma semente dá o mesmo mapa. Só usa operações do modelo (T.MapModel), como o editor.
+//   T.MapGen.generate({ kind: 'masmorra' | 'floresta' | 'taverna', w, h, seed }) -> estado do mapa
+(function () {
+  const T = (window.Telepatia = window.Telepatia || {});
+  const M = () => T.MapModel;
+  const NAMES = { masmorra: 'Masmorra', floresta: 'Floresta', taverna: 'Taverna' };
+
+  function rng(seed) {
+    let a = (Number(seed) || 1) >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const int = (rand, lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
+
+  function build(state, ops) {
+    let s = state;
+    for (const op of ops) { const r = M().apply(s, op); if (r.ok) s = r.state; }
+    return s;
+  }
+
+  function masmorra(w, h, rand) {
+    const cells = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push([x, y, '#']);
+    const rooms = [];
+    for (let tries = 0; tries < 80 && rooms.length < 9; tries++) {
+      const rw = int(rand, 4, 8), rh = int(rand, 4, 7);
+      const x = int(rand, 1, w - rw - 1), y = int(rand, 1, h - rh - 1);
+      if (x < 1 || y < 1 || rooms.some((r) => x < r.x + r.w + 2 && x + rw + 2 > r.x && y < r.y + r.h + 2 && y + rh + 2 > r.y)) continue;
+      rooms.push({ x, y, w: rw, h: rh });
+    }
+    const open = new Map();
+    const carve = (x, y) => { if (x > 0 && y > 0 && x < w - 1 && y < h - 1) open.set(x + ',' + y, [x, y, '.']); };
+    rooms.forEach((r) => { for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) carve(x, y); });
+    const center = (r) => [r.x + (r.w >> 1), r.y + (r.h >> 1)];
+    for (let i = 1; i < rooms.length; i++) { // corredor em L ligando cada sala à anterior
+      const [ax, ay] = center(rooms[i - 1]), [bx, by] = center(rooms[i]);
+      for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); x++) carve(x, ay);
+      for (let y = Math.min(ay, by); y <= Math.max(ay, by); y++) carve(bx, y);
+    }
+    return { ops: [{ k: 'cells', list: cells.filter((c) => c[2] === '#').map((c) => c) }, { k: 'cells', list: Array.from(open.values()) }], spots: rooms.map(center) };
+  }
+
+  function floresta(w, h, rand) {
+    const list = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const r = rand();
+      if (r < 0.09) list.push([x, y, '#']);        // árvores e rochas
+      else if (r < 0.2) list.push([x, y, ',']);    // mato fechado
+    }
+    // uma clareira livre no meio, para a mesa começar
+    const cx = w >> 1, cy = h >> 1;
+    for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) if (x >= 0 && y >= 0 && x < w && y < h) list.push([x, y, '.']);
+    const river = [];
+    const x0 = int(rand, 3, w - 4);
+    for (let y = 0; y < h; y++) river.push([Math.max(0, Math.min(w - 1, x0 + Math.round(Math.sin(y / 3) * 2))), y, '~']);
+    return { ops: [{ k: 'cells', list }, { k: 'cells', list: river }, { k: 'cells', list: river.filter((c) => c[1] === cy).map((c) => [c[0], c[1], '.']) }], spots: [[cx, cy]] }; // vau no meio
+  }
+
+  function taverna(w, h) {
+    const x1 = 2, y1 = 2, x2 = w - 3, y2 = h - 3;
+    const ops = [];
+    const door = Math.floor((x1 + x2) / 2);
+    for (let x = x1; x < x2; x++) { ops.push({ k: 'wall', x1: x, y1, x2: x + 1, y2: y1, v: 'parede' }); ops.push({ k: 'wall', x1: x, y1: y2, x2: x + 1, y2, v: x === door ? 'porta' : 'parede' }); }
+    for (let y = y1; y < y2; y++) { ops.push({ k: 'wall', x1, y1: y, x2: x1, y2: y + 1, v: 'parede' }); ops.push({ k: 'wall', x1: x2, y1: y, x2, y2: y + 1, v: 'parede' }); }
+    const bar = [];
+    for (let x = x1 + 2; x < x1 + 8 && x < x2 - 1; x++) bar.push([x, y1 + 2, '#']);
+    ops.push({ k: 'cells', list: bar });
+    return { ops, spots: [[door, y2 - 1]] };
+  }
+
+  function generate(opts) {
+    const o = opts || {};
+    const kind = NAMES[o.kind] ? o.kind : 'masmorra';
+    const w = Math.max(12, Math.min(200, Math.round(o.w || 30)));
+    const h = Math.max(12, Math.min(200, Math.round(o.h || 20)));
+    const rand = rng(o.seed === undefined ? 1 : o.seed);
+    const made = kind === 'masmorra' ? masmorra(w, h, rand) : kind === 'floresta' ? floresta(w, h, rand) : taverna(w, h);
+    const id = 'gerado-' + kind + '-' + ((Number(o.seed) || 1) >>> 0).toString(36);
+    const state = build(M().create({ id, name: NAMES[kind] + ' gerada', w, h }), made.ops);
+    return { state, spots: made.spots };
+  }
+
+  T.MapGen = { kinds: Object.keys(NAMES), generate };
+})();

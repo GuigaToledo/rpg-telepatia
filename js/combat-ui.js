@@ -1,0 +1,168 @@
+// Regras e combate no mapa (Fase 6, tela do MESTRE): cadastra o pacote do sistema (armas, magias, condições) e resolve
+// ataques com T.Rules. O motor só calcula; aqui o mestre vê o resultado e decide Aplicar ou Descartar (nada muda antes).
+// Os dados saem do sorteio do aparelho do mestre (ele é a autoridade da mesa); as rolagens justas entre aparelhos
+// continuam valendo para o chat de dados. Nenhum conteúdo de livro vem embutido: o mestre cadastra os valores.
+(function () {
+  const T = (window.Telepatia = window.Telepatia || {});
+  const $ = (id) => document.getElementById(id);
+  const PACK_KEY = 'rpg-telepatia-regras';
+  const STATS_KEY = 'rpg-telepatia-combate';
+  let pack = null;
+  let stats = {};      // tokenId -> { hp:{cur,max}, pm:{cur,max}, defense, attrs, conditions }
+  let pending = null;  // resolução à espera de Aplicar/Descartar
+  let api = null;
+
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const role = () => (T.mapNet ? T.mapNet.role : 'none');
+  const say = (text) => { $('rules-msg').textContent = text; };
+
+  function load() {
+    try { const r = T.Rules.validatePack(JSON.parse(localStorage.getItem(PACK_KEY) || 'null')); pack = r.pack || null; } catch (_) { pack = null; }
+    try { const o = JSON.parse(localStorage.getItem(STATS_KEY) || '{}'); stats = o && typeof o === 'object' ? o : {}; } catch (_) { stats = {}; }
+  }
+  const savePack = () => { try { localStorage.setItem(PACK_KEY, JSON.stringify(pack)); } catch (_) { say('Sem espaço para guardar o pacote.'); } };
+  const saveStats = () => { try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (_) { /* sem espaço */ } };
+
+  // Sorteio do aparelho do mestre, no formato que o motor espera (um vetor por grupo, já com crítico multiplicado).
+  function roller(spec) {
+    return spec.dice.map((g) => {
+      const n = g.count * (spec.mult || 1);
+      const limit = Math.floor(2 ** 32 / g.sides) * g.sides;
+      const out = [];
+      while (out.length < n) { const u = crypto.getRandomValues(new Uint32Array(1))[0]; if (u < limit) out.push((u % g.sides) + 1); }
+      return out;
+    });
+  }
+
+  // O combatente de um token: ficha do dono (se o jogador mandou), senão o que o mestre guardou, senão valores padrão.
+  function actorOf(token) {
+    const base = stats[token.id] || { hp: { cur: 10, max: 10 }, pm: { cur: 0, max: 0 }, defense: 10, attrs: {}, conditions: [] };
+    const sheet = token.owner && T.sheetsUi ? T.sheetsUi.sheetOf(token.owner) : null;
+    const a = Object.assign({ id: token.id, name: token.name, conditions: [] }, base);
+    if (sheet && !stats[token.id]) { a.hp = Object.assign({}, sheet.hp); a.pm = Object.assign({}, sheet.pm); a.attrs = Object.assign({}, sheet.attrs); }
+    a.defense = Number.isFinite(a.defense) ? a.defense : 10;
+    return a;
+  }
+
+  function fillSelects() {
+    const s = T.mapUi.state();
+    const tokens = s ? s.tokens : [];
+    for (const id of ['rules-attacker', 'rules-target']) {
+      const sel = $(id); const keep = sel.value;
+      sel.textContent = '';
+      tokens.forEach((t) => { const o = el('option', '', t.name); o.value = t.id; sel.appendChild(o); });
+      if (tokens.some((t) => t.id === keep)) sel.value = keep;
+    }
+    if (tokens.length > 1 && $('rules-target').value === $('rules-attacker').value) $('rules-target').selectedIndex = 1;
+    const w = $('rules-weapon'); w.textContent = '';
+    (pack ? pack.weapons : []).forEach((x) => { const o = el('option', '', x.name + (x.validated ? '' : ' ⚠'));  o.value = x.id; w.appendChild(o); });
+    const a = $('rules-attr'); a.textContent = '';
+    (pack ? pack.attributes : []).forEach((x) => { const o = el('option', '', x); o.value = x; a.appendChild(o); });
+  }
+
+  function paintStatus() {
+    $('rules-pack').textContent = pack ? `${pack.name}: ${pack.weapons.length} arma(s), ${pack.spells.length} magia(s), ${pack.conditions.length} condição(ões)` : 'Nenhum pacote. Comece com o pacote vazio de Tormenta 20 e cadastre as suas armas.';
+    $('rules-combat').hidden = !(pack && pack.weapons.length);
+    $('rules-add').hidden = !pack;
+  }
+
+  function paint() {
+    const panel = $('rules-panel');
+    if (panel.hidden) return;
+    paintStatus(); fillSelects();
+  }
+
+  function addWeapon() {
+    const w = {
+      id: $('rules-w-name').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30) || 'arma', name: $('rules-w-name').value.trim() || 'Arma',
+      dice: $('rules-w-dice').value.trim(), attr: $('rules-attr').value, bonus: Number($('rules-w-bonus').value) || 0,
+      margin: Number($('rules-w-margin').value) || 20, mult: Number($('rules-w-mult').value) || 2,
+      source: $('rules-w-source').value.trim() || 'cadastro do mestre', validated: $('rules-w-ok').checked,
+    };
+    const next = JSON.parse(JSON.stringify(pack));
+    next.weapons = next.weapons.filter((x) => x.id !== w.id).concat(w);
+    const r = T.Rules.validatePack(next);
+    if (r.error) { say('Não deu: ' + r.error + '. Confira os dados (ex.: 1d8).'); return; }
+    pack = r.pack; savePack(); say('Arma cadastrada: ' + w.name + '.'); paint();
+  }
+
+  function resolveAttack() {
+    const s = T.mapUi.state();
+    if (!s || !pack) return;
+    const at = s.tokens.find((t) => t.id === $('rules-attacker').value), tg = s.tokens.find((t) => t.id === $('rules-target').value);
+    if (!at || !tg || at.id === tg.id) { say('Escolha atacante e alvo diferentes.'); return; }
+    const d = Number($('rules-def').value);
+    if (Number.isFinite(d) && $('rules-def').value !== '') { stats[tg.id] = Object.assign(stats[tg.id] || { hp: actorOf(tg).hp, pm: { cur: 0, max: 0 }, attrs: {}, conditions: [] }, { defense: d }); }
+    const actors = { [at.id]: actorOf(at), [tg.id]: actorOf(tg) };
+    const r = T.Rules.resolve(pack, { kind: 'attack', actor: at.id, target: tg.id, weapon: $('rules-weapon').value }, { actors }, roller);
+    pending = { r, actors, at, tg };
+    paintResult();
+  }
+
+  function paintResult() {
+    const box = $('rules-result');
+    box.textContent = '';
+    if (!pending) return;
+    const { r, at, tg } = pending;
+    if (!r.ok) { box.append(el('p', 'warn', 'Não deu: ' + r.why + (r.ask ? ' ' + r.ask : ''))); return; }
+    box.append(el('strong', '', `${at.name} → ${tg.name}: ${r.crit ? 'CRÍTICO!' : r.hit ? 'acertou' : 'errou'}`));
+    r.rolls.forEach((x) => box.append(el('div', '', `${x.what}: ${T.Dice.label(x.spec)} → ${x.total}${x.info && x.info.nat20 ? ' (20 natural)' : x.info && x.info.nat1 ? ' (1 natural)' : ''}`)));
+    r.log.filter((l) => l.rule === 'aviso.nao-validado').forEach(() => box.append(el('div', 'warn', '⚠ item ainda não conferido pelo mestre')));
+    const ok = el('button', 'btn small primary', 'Aplicar'); ok.type = 'button';
+    const no = el('button', 'btn small', 'Descartar'); no.type = 'button';
+    ok.addEventListener('click', applyPending); no.addEventListener('click', () => { pending = null; paintResult(); say('Descartado: nada mudou.'); });
+    box.append(ok, no);
+  }
+
+  function applyPending() {
+    if (!pending || !pending.r.ok) return;
+    const { r, actors, at, tg } = pending;
+    const after = T.Rules.apply({ actors }, r.changes).actors;
+    for (const id of Object.keys(after)) { const a = after[id]; stats[id] = { hp: a.hp, pm: a.pm, defense: a.defense, attrs: a.attrs || {}, conditions: a.conditions || [] }; }
+    saveStats();
+    const dmg = r.changes.filter((c) => c.type === 'hp').reduce((n, c) => n + c.delta, 0);
+    if (api && api.notice) api.notice(`${at.name} atacou ${tg.name}: ${r.crit ? 'crítico' : r.hit ? 'acertou' : 'errou'}${r.hit ? `, ${-dmg} de dano (PV ${after[tg.id].hp.cur}/${after[tg.id].hp.max})` : ''}.`);
+    say(`${tg.name}: PV ${after[tg.id].hp.cur}/${after[tg.id].hp.max}.`);
+    pending = null; paintResult();
+  }
+
+  function importFile(file) {
+    if (!file) return;
+    if (file.size > 500 * 1024) { say('Arquivo grande demais.'); return; }
+    file.text().then((text) => {
+      const r = T.RulesT20.importPack(text);
+      if (r.error) { say('Não deu para importar: ' + r.error + '.'); return; }
+      pack = r.pack; savePack(); say('Pacote importado.'); paint();
+    });
+  }
+  function exportPack() {
+    if (!pack) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 1)], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'pacote-regras.json'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function toggle(on) {
+    const panel = $('rules-panel');
+    panel.hidden = on === undefined ? !panel.hidden : !on;
+    if (!panel.hidden) { say(''); paint(); }
+    $('rules-open').classList.toggle('active', !panel.hidden);
+  }
+
+  function paintButton() { $('rules-open').hidden = role() !== 'master'; if (role() !== 'master') $('rules-panel').hidden = true; }
+
+  function init(functions) {
+    api = functions;
+    load();
+    $('rules-open').addEventListener('click', () => toggle());
+    $('rules-close').addEventListener('click', () => toggle(false));
+    $('rules-new').addEventListener('click', () => { pack = T.Rules.validatePack(T.RulesT20.emptyPack()).pack; savePack(); say('Pacote vazio criado.'); paint(); });
+    $('rules-import').addEventListener('change', (e) => { importFile(e.target.files[0]); e.target.value = ''; });
+    $('rules-export').addEventListener('click', exportPack);
+    $('rules-w-add').addEventListener('click', addWeapon);
+    $('rules-resolve').addEventListener('click', resolveAttack);
+  }
+  function reset() { pending = null; if ($('rules-panel')) { toggle(false); paintButton(); } }
+
+  T.combatUi = { init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
+})();

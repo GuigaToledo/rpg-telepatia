@@ -1,0 +1,754 @@
+// Mapa: painel na chamada, com testar e editar (Fase 1, etapas 1.3 e 1.4). Liga as peças ao index.html:
+// T.MapView (desenho), T.MapMove (caminhos), T.MapEditor (desfazer/refazer) e T.MapStore (guardar neste aparelho).
+//
+// Fica escondido atrás de "Mapa (experimental)" nas configurações (decisão D6 de docs/FASE1_MAPA.md): o site
+// publicado chega na hora ao Windows e ao Android, então nada do mapa aparece para quem não ligou a opção.
+// Etapa 1.5: quem clica em "Sou o mestre" passa a espalhar o mapa (assinado) pela mesa; os outros só veem o mapa do
+// mestre (Testar caminhos funciona, editar não). As propostas de movimento entram na etapa 1.6.
+(function () {
+  const T = window.Telepatia;
+  const M = T.MapModel;
+  const $ = (id) => document.getElementById(id);
+  const FLAG = 'rpg-telepatia-mapa-exp';
+  const LAST = 'rpg-telepatia-mapa-ultimo';
+  const COLORS = ['#2e86de', '#10ac84', '#ee5253', '#ff9f43', '#a55eea', '#6b8e23', '#7f8c8d', '#b33939'];
+  const TERRAIN_TOOLS = { floor: '.', block: '#', water: '~', rough: ',' };
+
+  let view = null;
+  let editor = null;
+  let store = null;
+  let mode = 'play';       // 'play' (testar caminhos) | 'edit'
+  let tool = 'select';
+  let selected = null;     // id do token escolhido
+  let hover = null;
+  let saveTimer = 0;
+  let stroke = null;       // traço de pincel em andamento: { last: 'x,y', walls: Set }
+  let remote = false;      // o editor está mostrando o mapa recebido do mestre (não guardar neste aparelho)
+  const net = () => T.mapNet;
+  const role = () => (net() ? net().role : 'none');
+  const inRoom = () => !!(T.chatUi && T.chatUi.chat);
+  const WAITING = M.create({ id: 'aguardando', name: 'Aguardando o mapa do mestre…', w: 12, h: 8 });
+
+  // Mapa de demonstração, montado só com operações do modelo (mesmo caminho que o editor usa).
+  function demo() {
+    let s = M.create({ id: 'mapa-teste', name: 'Mapa de teste', w: 30, h: 20, diagonal: '1-2' });
+    const ops = [];
+    const cells = (list, v) => ops.push({ k: 'cells', list: list.map(([x, y]) => [x, y, v]) });
+    const wall = (x1, y1, x2, y2, v) => ops.push({ k: 'wall', x1, y1, x2, y2, v: v || 'parede' });
+    const river = [];
+    for (let y = 0; y < 20; y++) river.push([16, y], [17, y]);
+    cells(river, '~');
+    cells([[16, 10], [17, 10], [16, 11], [17, 11]], '.');
+    cells([[22, 4], [23, 4], [22, 5], [26, 14], [27, 14], [27, 15]], '#');
+    cells([[20, 8], [21, 8], [21, 9], [22, 9], [7, 14], [8, 14], [8, 15], [9, 15]], ',');
+    for (let x = 3; x < 12; x++) { wall(x, 3, x + 1, 3); if (x !== 7) wall(x, 10, x + 1, 10); }
+    wall(7, 10, 8, 10, 'porta');
+    for (let y = 3; y < 10; y++) { wall(3, y, 3, y + 1); wall(12, y, 12, y + 1); }
+    wall(7, 3, 7, 4); wall(7, 4, 7, 5); wall(7, 5, 7, 6, 'porta-aberta');
+    for (const op of ops) { const r = M.apply(s, op); if (r.ok) s = r.state; }
+    const tok = (id, name, x, y, color, size) => ({ k: 'token-add', token: { id, name, x, y, color, size: size || 1, owner: '' } });
+    const toks = [
+      tok('t1', 'Aldric', 5, 6, '#2e86de'), tok('t2', 'Brisa', 6, 7, '#10ac84'), tok('t3', 'Cato', 9, 5, '#ee5253'),
+      tok('t4', 'Dora', 9, 8, '#ff9f43'), tok('t5', 'Elmo', 4, 5, '#a55eea'),
+      tok('m1', 'Goblin', 20, 12, '#6b8e23'), tok('m2', 'Goblin', 22, 13, '#6b8e23'), tok('m3', 'Lobo', 24, 10, '#7f8c8d'),
+      tok('m4', 'Bandido', 25, 6, '#8e44ad'), tok('m5', 'Ogro', 26, 17, '#b33939', 2),
+    ];
+    for (const op of toks) s = M.apply(s, op).state;
+    return s;
+  }
+
+  const meters = (n) => (Math.round(n * 10) / 10).toString().replace('.', ',');
+  const status = (text) => { $('map-status').textContent = text; };
+  const tokenAt = (state, c) => state.tokens.find((t) => c[0] >= t.x && c[0] < t.x + t.size && c[1] >= t.y && c[1] < t.y + t.size) || null;
+
+  function describe(r) {
+    if (!r.ok) return `Não dá para ir até lá: ${r.why}.`;
+    const extra = r.alerts.length ? ' · ' + r.alerts.join(', ') : '';
+    return `${r.cells.length} passo${r.cells.length > 1 ? 's' : ''} · custo ${r.cost} quadrado${r.cost > 1 ? 's' : ''} (${meters(r.meters)} m)${extra}`;
+  }
+
+  // ---------- guardar ----------
+  function scheduleSave() {
+    if (remote) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        const r = await store.save(editor.state);
+        if (r.ok) { try { localStorage.setItem(LAST, editor.state.id); } catch (_) { /* ok */ } refreshList(); }
+        else status('Não foi possível guardar: ' + r.error);
+      } catch (err) { status('Não foi possível guardar neste aparelho.'); }
+    }, 500);
+  }
+
+  async function refreshList() {
+    let list = [];
+    try { list = await store.list(); } catch (_) { /* sem armazenamento */ }
+    const current = editor.state;
+    const sel = $('map-list');
+    sel.textContent = '';
+    const ids = new Set(list.map((m) => m.id));
+    if (!ids.has(current.id)) list.unshift({ id: current.id, name: current.name + ' (não guardado)' });
+    for (const m of list) {
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = m.name + (m.newer ? ' (versão nova do app)' : '');
+      o.disabled = !!m.newer;
+      sel.appendChild(o);
+    }
+    sel.value = current.id;
+  }
+
+  // ---------- mestre e jogadores ----------
+  function paintRole() {
+    const r = role();
+    $('map-master').hidden = !(inRoom() && r === 'none');
+    $('map-modes').hidden = r === 'player';
+    $('map-list').hidden = r === 'player';
+    $('map-name').readOnly = r === 'player';
+    if (r === 'player' && mode === 'edit') { mode = 'play'; $('map-edit').hidden = true; }
+    paintTurns();
+    if (T.combatUi) T.combatUi.paintButton();
+    if (T.campaignUi) T.campaignUi.paint();
+  }
+
+  async function declareMaster() {
+    if (!editor) await boot();
+    if (remote) { status('Você já recebeu o mapa de outro mestre.'); return; }
+    try {
+      const fp = await net().becomeMaster(editor.state);
+      paintRole();
+      T.campaignUi.onMaster();
+      status('Você é o mestre. Chave ' + fp + '. O link de convite copiado agora leva essa chave; quem entra por ele só aceita você.');
+      if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Você agora é o mestre do mapa desta mesa (chave ' + fp + ').');
+    } catch (err) { status('Não deu para virar mestre: ' + (err.message || err)); }
+  }
+
+  // Chegou um mapa conferido do mestre (ou o papel mudou).
+  async function onNet(state, info) {
+    if (info && info.role === 'player' && T.sheetsUi) T.sheetsUi.send(); // o mestre acabou de aparecer: manda a minha ficha
+    if (!state) { if (view && !$('map-panel').hidden) refresh(); return; }
+    if (role() !== 'player') return;
+    if (!editor) await boot();
+    remote = true;
+    askPath = null;
+    clearTimeout(saveTimer);
+    editor.load(state); // dispara refresh pelo onChange do editor
+    if (view) view.setFog(info && info.fog ? info.fog : '');
+    if (info && info.gone && view) status('O mestre saiu: o mapa fica só para ver até ele voltar.');
+  }
+
+  // ---------- propostas ----------
+  let adjusting = null;      // id do pedido cujo destino o mestre está escolhendo
+  let askPath = null;        // { tokenId, cell } do último caminho válido visto pelo jogador
+
+  function paintCards() {
+    const box = $('map-cards');
+    box.textContent = '';
+    if (role() !== 'master' || !T.proposals) return;
+    T.proposals.cards.forEach((card) => {
+      const row = document.createElement('div');
+      row.className = 'map-card';
+      const what = document.createElement('span');
+      what.className = 'what';
+      const alerts = card.path.alerts.length ? ' · ' + card.path.alerts.join(', ') : '';
+      what.textContent = card.name + ' (' + card.who + '): (' + card.from + ') → (' + card.to + ') · ' + card.path.cost + ' quadrado' + (card.path.cost > 1 ? 's' : '') + ', ' + meters(card.path.meters) + ' m' + alerts;
+      what.title = 'Ver o caminho no mapa';
+      if (card.say) what.textContent += ' · disse: "' + card.say + '"';
+      what.addEventListener('click', () => { view.setOverlay({ selected: card.tokenId, path: card.path.cells, ok: true }); });
+      const note = document.createElement('input');
+      note.type = 'text'; note.maxLength = 120; note.placeholder = 'Motivo ou pergunta';
+      const button = (label, fn, cls) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn small' + (cls ? ' ' + cls : ''); b.textContent = label;
+        b.addEventListener('click', fn);
+        return b;
+      };
+      row.append(what,
+        button('Aprovar', async () => { const r = await T.proposals.approve(card.id); if (!r.ok) status('Não deu para aprovar: ' + r.why + '.'); }, 'primary'),
+        button('Ajustar', () => { adjusting = card.id; status('Toque no mapa no destino que você prefere para ' + card.name + '.'); }),
+        note,
+        button('Recusar', () => T.proposals.refuse(card.id, note.value.trim())),
+        button('Perguntar', async () => { if (note.value.trim() && await T.proposals.ask(card.id, note.value)) status('Pergunta enviada a ' + card.who + '.'); }));
+      box.appendChild(row);
+    });
+    if (T.proposals.audit.length) {
+      const undo = document.createElement('button');
+      undo.type = 'button'; undo.className = 'btn small'; undo.textContent = 'Desfazer o último movimento aprovado';
+      undo.addEventListener('click', () => { const r = T.proposals.undoLast(); status(r.ok ? 'Movimento desfeito.' : 'Não deu: ' + r.why + '.'); });
+      box.appendChild(undo);
+    }
+  }
+
+  function answered(a) {
+    if (!view) { if (T.chatUi && T.chatUi.notice) T.chatUi.notice(a.ok ? 'O mestre aprovou o movimento.' : 'Movimento recusado: ' + a.reason + '.'); return; }
+    status(a.ok ? 'O mestre aprovou o movimento.' : 'Movimento recusado: ' + a.reason + '.');
+    view.setOverlay({ selected, struct: structSel });
+    paintAsk();
+  }
+  const asked = (a) => status('O mestre perguntou: ' + a.question);
+
+  function paintAsk() {
+    const cur = state();
+    const token = cur && selected && M.tokenById(cur, selected);
+    const me = T.mapNet.selfId();
+    const mineToken = role() === 'player' && token && me && token.owner === me;
+    $('map-ask').hidden = !(mineToken && askPath && askPath.tokenId === selected);
+  }
+
+  function sendProposal() {
+    if (!askPath) return;
+    const r = T.proposals.propose(askPath.tokenId, askPath.cell, askPath.say);
+    status(r.ok ? 'Pedido enviado ao mestre. Aguarde a resposta.' : 'Não dá para pedir: ' + r.why + '.');
+    if (r.ok) { askPath = null; paintAsk(); }
+  }
+
+  // ---------- comandos por voz ou texto (jogador) ----------
+  // Interpreta a frase aqui, mostra o caminho e espera o jogador confirmar em "Pedir ao mestre". Nunca move sozinho.
+  function myTokens() {
+    const s = state(), me = T.mapNet.selfId();
+    return s && me ? s.tokens.filter((t) => t.owner === me) : [];
+  }
+  function understand(text) {
+    const s = state();
+    const mine = myTokens();
+    if (!s || !mine.length) { status('Você ainda não tem um token neste mapa (peça ao mestre).'); return; }
+    const intent = T.Intent.parse(text, { tokens: s.tokens.map((t) => ({ id: t.id, name: t.name })), cell: s.grid.cell });
+    const t = (selected && mine.find((x) => x.id === selected)) || (mine.length === 1 ? mine[0] : null);
+    if (intent.type === 'rule-question') { status('Isso parece uma pergunta: nada foi feito.'); return; }
+    if (intent.type === 'talk') { status('Isso não parece uma ação: nada foi feito.'); return; }
+    if (intent.type === 'unclear') { status(intent.ask || 'Não entendi.'); return; }
+    if (intent.type !== 'move') { status('Entendi "' + intent.type + '", mas ataques, magias e interações entram numa fase futura. Fale com o mestre.'); return; }
+    if (!t) { status('Escolha qual token seu vai andar (toque nele) e diga de novo.'); return; }
+    const to = T.Intent.destination(intent, [t.x, t.y]);
+    const r = T.MapMove.path(s, t.id, to);
+    selected = t.id;
+    view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
+    askPath = r.ok ? { tokenId: t.id, cell: to, say: text.slice(0, 120) } : null;
+    paintAsk();
+    status(r.ok ? 'Entendi: ' + t.name + ' anda ' + intent.params.steps + ' para ' + intent.params.dir + '. ' + describe(r) + '. Confira e peça ao mestre.' : 'Entendi, mas ' + describe(r).toLowerCase());
+  }
+  function paintSay() {
+    const show = role() === 'player' && remote && myTokens().length > 0;
+    $('map-say').hidden = !show;
+    $('map-say-mic').hidden = !(show && T.Voice && T.Voice.supported());
+  }
+
+  // ---------- efeitos visuais ----------
+  let fx = null;
+  let fxPending = null;   // nome do efeito à espera do toque no mapa (mestre)
+  const FX_LABEL = { fogo: 'Fogo', gelo: 'Gelo', raio: 'Raio', agua: 'Água', vento: 'Vento', terra: 'Terra', luz: 'Luz', escuridao: 'Escuridão', explosao: 'Explosão', escudo: 'Escudo', projetil: 'Projétil' };
+  function playFx(name, cell, from) {
+    if (!view || !T.Fx || $('map-panel').hidden) return;
+    fx = fx || T.Fx.create($('map-fx'));
+    const [x, y] = view.cellCenter(cell[0], cell[1]);
+    const o = { x, y, scale: Math.max(0.6, Math.min(2.5, view.camera.scale / 30)) };
+    if (from) { const [x2, y2] = view.cellCenter(from[0], from[1]); o.x = x2; o.y = y2; o.x2 = x; o.y2 = y; }
+    fx.play(name, o);
+  }
+  function castFx(cell) {
+    const name = fxPending;
+    fxPending = null;
+    $('map-fx-go').classList.remove('active');
+    const s = state();
+    const tok = selected && s && M.tokenById(s, selected);
+    const from = name === 'projetil' && tok ? [tok.x, tok.y] : null;
+    playFx(name, cell, from);
+    if (role() === 'master') net().sendAux('fx', { name, cell, from });
+    status('Efeito mostrado a todos.');
+  }
+  function onFxData(data) {
+    if (!data || typeof data.name !== 'string' || !T.Fx.NAMES.includes(data.name)) return;
+    const okCell = (c) => Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && Number.isInteger(c[1]) && c[0] >= 0 && c[1] >= 0 && c[0] < 1000 && c[1] < 1000;
+    if (!okCell(data.cell) || (data.from && !okCell(data.from))) return;
+    playFx(data.name, data.cell, data.from || null);
+  }
+
+  // ---------- turnos ----------
+  let turns = null;   // estado de T.Turns (no mestre é a verdade; nos jogadores vem assinado do mestre)
+
+  function paintTurns() {
+    const r = role();
+    const box = $('map-turns');
+    const master = r === 'master';
+    box.hidden = !(master || turns);
+    $('map-fog-row').hidden = !master;
+    $('map-fx-row').hidden = !master;
+    $('map-turn-start').hidden = !(master && !turns);
+    $('map-turn-next').hidden = !(master && turns);
+    $('map-turn-end').hidden = !(master && turns);
+    const cur = turns && T.Turns.current(turns);
+    $('map-turn-label').textContent = turns ? 'Rodada ' + turns.round + ' · vez de ' + (cur ? cur.name : '—') + (turns.order.length ? ' (' + turns.order.map((e) => e.name + (e.out ? '✕' : '')).join(' › ') + ')' : '') : (master ? 'Sem combate em andamento.' : '');
+  }
+  function setTurns(next) {
+    turns = next;
+    paintTurns();
+    if (role() === 'master') net().sendAux('turns', turns || { round: 0, index: 0, order: [] });
+  }
+  function startCombat() {
+    const s = state();
+    if (!s) return;
+    const roll = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 20);
+    const t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() })));
+    if (!t.order.length) { status('Ponha tokens no mapa para começar o combate.'); return; }
+    setTurns(t);
+    if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Combate iniciado. Vez de ' + T.Turns.current(t).name + '.');
+  }
+  function nextTurn() {
+    if (!turns) return;
+    setTurns(T.Turns.next(turns));
+    const cur = T.Turns.current(turns);
+    if (cur && T.chatUi && T.chatUi.notice) T.chatUi.notice('Rodada ' + turns.round + ': vez de ' + cur.name + '.');
+  }
+  function onAuxData(kind, data) {
+    if (kind === 'fx') { onFxData(data); return; }
+    if (kind === 'campaign') { T.campaignUi.receive(data); return; }
+    if (kind !== 'turns') return;
+    turns = data && data.round >= 1 ? T.Turns.clean(data) : null; // round 0 = combate encerrado
+    paintTurns();
+    const cur = turns && T.Turns.current(turns);
+    if (cur && view) status('Vez de ' + cur.name + '.');
+  }
+
+  // ---------- redesenho ----------
+  function refresh() {
+    paintRole();
+    const state = (role() === 'player' && !remote) ? WAITING : editor.state;
+    if (selected && !M.tokenById(state, selected)) selected = null;
+    view.setState(state);
+    view.setOverlay({ selected, struct: structSel });
+    if (document.activeElement !== $('map-name')) $('map-name').value = state.name;
+    $('map-undo').disabled = !editor.canUndo || role() === 'player';
+    $('map-redo').disabled = !editor.canRedo;
+    paintTokenForm();
+    paintCards();
+    paintAsk();
+    paintSay();
+    paintStruct();
+    paintTurns();
+    if (mode === 'edit') paintVersions();
+  }
+
+  function paintTokenForm() {
+    const t = selected && M.tokenById(editor.state, selected);
+    $('map-token').hidden = !(mode === 'edit' && t);
+    if (!t) return;
+    if (document.activeElement !== $('map-token-name')) $('map-token-name').value = t.name;
+    $('map-token-color').value = t.color;
+    $('map-token-hidden').checked = t.hidden;
+    fillOwners(t);
+  }
+
+  // Quem controla o token: ninguém, ou alguém que está na mesa agora (o dono é quem pode pedir para movê-lo).
+  function fillOwners(t) {
+    const sel = $('map-token-owner');
+    const people = net() && net().peerList ? net().peerList() : [];
+    const key = people.map((p) => p.id + p.name).join('|') + '#' + t.owner;
+    if (sel.dataset.key === key) return;
+    sel.dataset.key = key;
+    sel.textContent = '';
+    const add = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
+    add('', 'Sem dono');
+    people.forEach((p) => add(p.id, 'Dono: ' + p.name));
+    if (t.owner && !people.some((p) => p.id === t.owner)) add(t.owner, 'Dono (fora da mesa)');
+    sel.value = t.owner;
+  }
+
+  function fail(r) { if (!r.ok) status('Não deu: ' + r.error + '.'); return r.ok; }
+
+  // ---------- testar (caminhos) ----------
+  function preview(cell) {
+    const r = T.MapMove.path(editor.state, selected, cell);
+    view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
+    askPath = r.ok ? { tokenId: selected, cell } : null;
+    paintAsk();
+    status(describe(r));
+  }
+
+  function onTap(cell) {
+    if (!cell || (role() === 'player' && !remote)) return;
+    if (tool === 'struct' && mode === 'edit' && role() !== 'player') { structTap(cell); return; }
+    if (fxPending && role() === 'master') { castFx(cell); return; }
+    if (adjusting && role() === 'master') {
+      const id = adjusting;
+      adjusting = null;
+      T.proposals.approve(id, cell).then((r) => status(r.ok ? 'Aprovado com o destino ajustado.' : 'Não deu: ' + r.why + '.'));
+      return;
+    }
+    const state = editor.state;
+    const there = tokenAt(state, cell);
+    if (tool === 'token' && mode === 'edit' && !there) {
+      const n = state.tokens.length + 1;
+      const id = 't' + Date.now().toString(36) + n;
+      if (fail(editor.run({ k: 'token-add', token: { id, name: 'Token ' + n, x: cell[0], y: cell[1], color: COLORS[n % COLORS.length], owner: '' } }))) {
+        selected = id; setTool('select'); refresh();
+        status('Token posto. Dê um nome a ele aqui em cima.');
+      }
+      return;
+    }
+    if (there) {
+      selected = there.id === selected ? null : there.id;
+      refresh();
+      status(selected ? `${there.name} escolhido.` : 'Toque num token para escolher.');
+      return;
+    }
+    if (!selected) { status('Toque num token para escolher.'); return; }
+    if (mode === 'edit') { // o mestre move direto, sem proposta
+      const r = editor.run({ k: 'token-move', id: selected, x: cell[0], y: cell[1] });
+      if (fail(r)) refresh();
+      return;
+    }
+    preview(cell);
+  }
+
+  function onHover(cell) {
+    if (mode !== 'play' || !selected || !cell || (role() === 'player' && !remote)) return;
+    if (hover && hover[0] === cell[0] && hover[1] === cell[1]) return;
+    hover = cell;
+    preview(cell);
+  }
+
+  // ---------- pincel ----------
+  function onPaint(f, phase) {
+    if (phase === 'end') { editor.endGroup(); stroke = null; return; }
+    const state = editor.state;
+    if (phase === 'start') { editor.beginGroup(); stroke = { last: '', doors: new Set() }; }
+    if (!stroke) return;
+    if (tool in TERRAIN_TOOLS) {
+      const x = Math.floor(f[0]);
+      const y = Math.floor(f[1]);
+      const key = x + ',' + y;
+      if (key === stroke.last || x < 0 || y < 0 || x >= state.grid.w || y >= state.grid.h) return;
+      stroke.last = key;
+      const code = TERRAIN_TOOLS[tool];
+      if (M.cell(state, x, y) !== code) editor.run({ k: 'cells', list: [[x, y, code]] });
+      return;
+    }
+    const e = T.MapView.nearestEdge(f[0], f[1]);
+    const key = e.join(',');
+    if (key === stroke.last) return;
+    stroke.last = key;
+    const old = M.wallAt(state, e[0], e[1], e[2], e[3]);
+    let v;
+    if (tool === 'wall') v = 'parede';
+    else if (tool === 'unwall') v = null;
+    else if (tool === 'door') {
+      // um toque numa porta a abre/fecha; arrastar por cima de vazio só põe portas fechadas
+      if (phase === 'start' && old === 'porta') v = 'porta-aberta';
+      else if (phase === 'start' && old === 'porta-aberta') v = 'porta';
+      else v = old ? undefined : 'porta';
+    }
+    if (v === undefined || v === old) return;
+    editor.run({ k: 'wall', x1: e[0], y1: e[1], x2: e[2], y2: e[3], v });
+  }
+
+  // ---------- ferramentas e modos ----------
+  function setTool(name) {
+    tool = name;
+    document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === name));
+    view.setPaint(mode === 'edit' && (name in TERRAIN_TOOLS || name === 'wall' || name === 'door' || name === 'unwall'));
+  }
+
+  function setMode(name) {
+    if (role() === 'player') name = 'play';
+    mode = name;
+    document.querySelectorAll('[data-map-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mapMode === name));
+    $('map-edit').hidden = name !== 'edit';
+    hover = null;
+    setTool(name === 'edit' ? tool : 'select');
+    refresh();
+    status(name === 'edit' ? 'Escolha uma ferramenta e toque ou arraste no mapa.' : 'Toque num token para escolher.');
+    view.resize();
+  }
+
+  async function openMap(id) {
+    let state = null;
+    try { state = await store.load(id); } catch (_) { /* cai no demo */ }
+    if (!state) { status('Não consegui abrir esse mapa.'); return false; }
+    selected = null;
+    editor.load(state);
+    try { localStorage.setItem(LAST, id); } catch (_) { /* ok */ }
+    return true;
+  }
+
+  function newMap() {
+    const [w, h] = $('map-size').value.split('x').map(Number);
+    selected = null;
+    editor.load(M.create({ name: 'Mapa novo', w, h }));
+    scheduleSave();
+  }
+
+  function exportMap() {
+    const state = editor.state;
+    const url = URL.createObjectURL(new Blob([T.MapStore.exportText(state)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (state.name.replace(/[^\w\-]+/g, '_').slice(0, 40) || 'mapa') + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    status('Mapa exportado.');
+  }
+
+  async function importMap(file) {
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) { status('Arquivo grande demais.'); return; }
+    const r = T.MapStore.importText(await file.text());
+    if (r.error) { status('Não deu para importar: ' + r.error + '.'); return; }
+    selected = null;
+    editor.load(r.state);
+    scheduleSave();
+    status('Mapa importado.');
+  }
+
+  // ---------- objetos com altura ----------
+  let structSel = null;
+  const structAt = (s, c) => (s.structures || []).find((o) => c[0] >= o.x && c[0] < o.x + o.w && c[1] >= o.y && c[1] < o.y + o.h) || null;
+  function paintStruct() {
+    const o = structSel && editor && M.structById(editor.state, structSel);
+    if (!o) structSel = null;
+    $('map-struct').hidden = !(mode === 'edit' && o);
+    if (!o) return;
+    const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+    set('map-struct-name', o.name); set('map-struct-w', o.w); set('map-struct-h', o.h); set('map-struct-height', o.height);
+    $('map-struct-color').value = o.color; $('map-struct-blocks').checked = o.blocks;
+  }
+  function structTap(cell) {
+    const s = editor.state;
+    const there = structAt(s, cell);
+    if (there) { structSel = there.id; }
+    else {
+      const id = 'o' + Date.now().toString(36) + (s.structures || []).length;
+      if (fail(editor.run({ k: 'struct-add', struct: { id, x: cell[0], y: cell[1], w: 1, h: 1, height: 2, name: 'Objeto' } }))) structSel = id;
+    }
+    view.setOverlay({ selected, struct: structSel });
+    refresh();
+  }
+  function structSet(set) {
+    if (!structSel) return;
+    fail(editor.run({ k: 'struct-set', id: structSel, set }));
+    refresh();
+  }
+
+  // ---------- imagem de fundo ----------
+  let bgImg = null;     // imagem (já reduzida) mostrada por baixo do mapa
+  let bgUrl = '';
+  let bgCalLast = null;
+  function showBg(url, cal) {
+    bgCalLast = cal || null;
+    if (!url) { bgImg = null; bgUrl = ''; if (view) view.setBackground(null); $('map-bg-ctl').hidden = true; return; }
+    const img = new Image();
+    img.onload = () => { bgImg = img; bgUrl = url; if (view) view.setBackground(img, cal); };
+    img.src = url;
+  }
+  const bgCal = () => ({ cellPx: Number($('map-bg-cell').value), ox: Number($('map-bg-ox').value) || 0, oy: Number($('map-bg-oy').value) || 0 });
+  // Reduz a imagem para caber na mesa (até ~300 mil letras): lado maior 1400 px, JPEG com qualidade decrescente.
+  function shrink(img) {
+    const k = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    for (let q = 0.75; q >= 0.3; q -= 0.15) { const url = c.toDataURL('image/jpeg', q); if (url.length <= 300000) return { url, w: c.width, h: c.height }; }
+    const small = document.createElement('canvas'); small.width = Math.round(c.width / 2); small.height = Math.round(c.height / 2);
+    small.getContext('2d').drawImage(c, 0, 0, small.width, small.height);
+    return { url: small.toDataURL('image/jpeg', 0.5), w: small.width, h: small.height };
+  }
+  function pickBackground(file) {
+    if (!file) return;
+    if (file.size > 12 * 1024 * 1024) { status('Imagem grande demais (máx. 12 MB).'); return; }
+    const src = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(src);
+      const s = shrink(img);
+      const g = state().grid;
+      $('map-bg-cell').value = Math.max(8, Math.round(s.w / g.w)); $('map-bg-ox').value = 0; $('map-bg-oy').value = 0;
+      $('map-bg-ctl').hidden = false;
+      showBg(s.url, bgCal());
+      status('Ajuste os pixels por célula e o deslocamento até a grade bater com a imagem; depois envie aos jogadores.');
+    };
+    img.onerror = () => { URL.revokeObjectURL(src); status('Não consegui abrir essa imagem.'); };
+    img.src = src;
+  }
+  function previewBg() { if (bgImg && view) { bgCalLast = bgCal(); view.setBackground(bgImg, bgCalLast); } }
+  async function sendBg() {
+    if (!bgUrl) return;
+    const r = await net().sendBackground(bgUrl, bgCal());
+    status(r.ok ? 'Fundo enviado aos jogadores.' : 'Não deu: ' + r.why + '.');
+  }
+  function removeBg() {
+    showBg(null);
+    if (role() === 'master') net().sendBackground(null);
+  }
+
+  // ---------- versões do mapa ----------
+  let versions = null;
+  function paintVersions() {
+    if (!editor) return;
+    versions = versions || T.MapVersions.create();
+    const sel = $('map-ver');
+    sel.textContent = '';
+    const list = versions.list(editor.state.id);
+    if (!list.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'Sem versões'; sel.appendChild(o); }
+    list.forEach((v) => { const o = document.createElement('option'); o.value = v.n; o.textContent = v.label + ' · ' + new Date(v.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); sel.appendChild(o); });
+    $('map-ver-restore').disabled = !list.length;
+  }
+  function saveVersion() {
+    versions = versions || T.MapVersions.create();
+    const r = versions.save(editor.state, '');
+    status(r.ok ? 'Versão guardada.' : 'Não deu para guardar: ' + r.why + '.');
+    paintVersions();
+  }
+  function restoreVersion() {
+    versions = versions || T.MapVersions.create();
+    const n = Number($('map-ver').value);
+    const back = versions.restore(editor.state.id, n, editor.state);
+    if (!back) { status('Não achei essa versão.'); return; }
+    versions.save(editor.state, 'Antes de restaurar'); // dá para desfazer o restaurar
+    selected = null;
+    editor.load(back); // o mestre espalha o mapa restaurado a todos
+    scheduleSave();
+    paintVersions();
+    status('Versão restaurada.');
+  }
+
+  // ---------- abrir e fechar ----------
+  async function open() {
+    $('map-panel').hidden = false;
+    $('call').classList.add('map-on');
+    $('open-map').classList.add('on');
+    if (!view) start();
+    if (!editor) await boot();
+    view.resize();
+    refresh();
+    status('Toque num token para escolher.');
+  }
+
+  function close() {
+    $('map-panel').hidden = true;
+    $('call').classList.remove('map-on');
+    $('open-map').classList.remove('on');
+    if (view) view.setPaint(false);
+  }
+
+  function start() {
+    view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint });
+    if (bgImg && bgCalLast) view.setBackground(bgImg, bgCalLast);
+  }
+
+  // Abre o último mapa usado; se não houver nenhum guardado, o mapa de teste.
+  async function boot() {
+    store = T.MapStore.create();
+    let state = null;
+    try { const id = localStorage.getItem(LAST); if (id) state = await store.load(id); } catch (_) { /* sem armazenamento */ }
+    editor = T.MapEditor.create(state || demo());
+    editor.onChange((state, op) => {
+      if (role() === 'master') net().publish(state, op);
+      if (view) refresh();
+      scheduleSave();
+    });
+    await refreshList();
+  }
+
+  const enabled = () => localStorage.getItem(FLAG) === '1';
+
+  function init() {
+    $('chk-map').addEventListener('change', (e) => {
+      try { localStorage.setItem(FLAG, e.target.checked ? '1' : '0'); } catch (_) { /* vale só agora */ }
+      $('open-map').hidden = !e.target.checked;
+      if (!e.target.checked) close();
+    });
+    $('open-map').addEventListener('click', () => ($('map-panel').hidden ? open() : close()));
+    $('map-master').addEventListener('click', declareMaster);
+    $('map-fog').addEventListener('change', async (e) => { await net().setFog(e.target.checked, 8); status(e.target.checked ? 'Neblina ligada: cada jogador vê só o que os tokens dele enxergam (raio 8). Você continua vendo tudo.' : 'Neblina desligada.'); });
+    T.Fx.NAMES.forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = FX_LABEL[n] || n; $('map-fx-kind').appendChild(o); });
+    $('map-fx-go').addEventListener('click', () => { fxPending = $('map-fx-kind').value; $('map-fx-go').classList.add('active'); status('Toque no mapa onde o efeito deve aparecer.' + (fxPending === 'projetil' ? ' (Escolha antes o token de onde ele sai.)' : '')); });
+    $('map-turn-start').addEventListener('click', startCombat);
+    $('map-turn-next').addEventListener('click', nextTurn);
+    $('map-turn-end').addEventListener('click', () => { setTurns(null); status('Combate encerrado.'); });
+    net().onAux(onAuxData);
+    $('map-propose').addEventListener('click', sendProposal);
+    const go = () => { const v = $('map-say-text').value.trim(); if (v) understand(v); };
+    $('map-say-go').addEventListener('click', go);
+    $('map-say-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    $('map-say-mic').addEventListener('click', () => {
+      status('Ouvindo… fale uma ação. (Neste navegador o áudio pode ir ao serviço do fabricante para virar texto.)');
+      const ok = T.Voice.listen({
+        onText: (txt) => { $('map-say-text').value = txt; understand(txt); },
+        onEnd: (why) => { if (why === 'not-allowed') status('Sem permissão de microfone para comandos. Digite o comando.'); else if (why) status('Não ouvi nada. Tente de novo ou digite.'); },
+      });
+      if (!ok) status('Este aparelho não tem reconhecimento de voz: digite o comando.');
+    });
+    $('map-token-owner').addEventListener('change', (e) => { if (selected) fail(editor.run({ k: 'token-set', id: selected, set: { owner: e.target.value } })); });
+    net().onChange((state, info) => { onNet(state, info).catch((err) => console.warn('mapa', err)); });
+    $('map-close').addEventListener('click', close);
+    $('map-proj').addEventListener('click', () => {
+      if (!view) return;
+      const iso = view.mode !== 'iso';
+      view.setProjection(iso ? 'iso' : 'top'); // só o desenho: seleção, caminho e destino ficam como estão
+      $('map-proj').textContent = iso ? 'De cima' : 'Isométrico';
+      $('map-proj').setAttribute('aria-pressed', String(iso));
+    });
+    $('map-zoom-in').addEventListener('click', () => view && view.zoomBy(1.3));
+    $('map-zoom-out').addEventListener('click', () => view && view.zoomBy(1 / 1.3));
+    $('map-fit').addEventListener('click', () => view && view.fit());
+    document.querySelectorAll('[data-map-mode]').forEach((b) => b.addEventListener('click', () => editor && setMode(b.dataset.mapMode)));
+    document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.addEventListener('click', () => { setTool(b.dataset.tool); }));
+    $('map-undo').addEventListener('click', () => { editor.undo(); });
+    $('map-redo').addEventListener('click', () => { editor.redo(); });
+    $('map-struct-name').addEventListener('change', (e) => structSet({ name: e.target.value }));
+    ['w', 'h', 'height'].forEach((k) => $('map-struct-' + k).addEventListener('change', (e) => structSet({ [k]: Math.round(Number(e.target.value)) })));
+    $('map-struct-color').addEventListener('change', (e) => structSet({ color: e.target.value }));
+    $('map-struct-blocks').addEventListener('change', (e) => structSet({ blocks: e.target.checked }));
+    $('map-struct-del').addEventListener('click', () => { if (structSel) { editor.run({ k: 'struct-del', id: structSel }); structSel = null; refresh(); } });
+    $('map-bg-file').addEventListener('change', (e) => { pickBackground(e.target.files[0]); e.target.value = ''; });
+    ['map-bg-cell', 'map-bg-ox', 'map-bg-oy'].forEach((i) => $(i).addEventListener('input', previewBg));
+    $('map-bg-apply').addEventListener('click', sendBg);
+    $('map-bg-del').addEventListener('click', removeBg);
+    net().onBackground((url, cal) => { if (role() === 'player') showBg(url, cal); });
+    $('map-ver-save').addEventListener('click', () => editor && saveVersion());
+    $('map-ver-restore').addEventListener('click', () => editor && restoreVersion());
+    $('map-new').addEventListener('click', () => editor && newMap());
+    $('map-gen').addEventListener('click', () => {
+      if (!editor) return;
+      const [w, h] = $('map-size').value.split('x').map(Number);
+      const g = T.MapGen.generate({ kind: $('map-gen-kind').value, w, h, seed: Math.floor(Math.random() * 1e9) });
+      selected = null;
+      editor.load(g.state);
+      scheduleSave();
+      status('Mapa gerado. Ajuste com as ferramentas, ponha os tokens e salve.');
+    });
+    $('map-export').addEventListener('click', () => editor && exportMap());
+    $('map-import').addEventListener('change', (e) => { importMap(e.target.files[0]); e.target.value = ''; });
+    $('map-list').addEventListener('change', (e) => { openMap(e.target.value).then((ok) => { if (!ok) refreshList(); }); });
+    $('map-name').addEventListener('change', (e) => { if (editor) fail(editor.run({ k: 'name', name: e.target.value })); refresh(); });
+    $('map-token-name').addEventListener('change', (e) => { if (selected) { fail(editor.run({ k: 'token-set', id: selected, set: { name: e.target.value } })); refresh(); } });
+    $('map-token-color').addEventListener('change', (e) => { if (selected) editor.run({ k: 'token-set', id: selected, set: { color: e.target.value } }); });
+    $('map-token-hidden').addEventListener('change', (e) => { if (selected) editor.run({ k: 'token-set', id: selected, set: { hidden: e.target.checked } }); });
+    $('map-token-del').addEventListener('click', () => { if (selected) { editor.run({ k: 'token-del', id: selected }); selected = null; refresh(); } });
+    document.addEventListener('keydown', (e) => {
+      if ($('map-panel').hidden || !editor) return;
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
+      if (e.key === 'Escape' && !document.querySelector('[role=dialog]:not([hidden]):not(#map-panel)')) close();
+      else if (mode === 'edit' && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) editor.redo(); else editor.undo(); }
+      else if (mode === 'edit' && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); editor.redo(); }
+    });
+    $('chk-map').checked = enabled();
+    $('open-map').hidden = !enabled();
+  }
+
+  // Ao sair da mesa: fecha o painel. O mapa continua guardado neste aparelho.
+  function reset() {
+    close();
+    selected = null; hover = null;
+    turns = null;
+    showBg(null);
+    fxPending = null;
+    if (fx) fx.clear();
+    if (view) view.setFog('');
+    if (remote) { editor = null; remote = false; } // da próxima vez, volta aos mapas deste aparelho
+    if (view) paintRole();
+  }
+
+  const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
+  const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
+  T.mapUi = { init, reset, open, close, state, applyMove, paintCards, answered, asked };
+})();

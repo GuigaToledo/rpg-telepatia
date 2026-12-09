@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="452621db5a9b">
+<meta name="versao" content="03226f1c4ab2">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=452621db5a9b">
+<link rel="stylesheet" href="style.css?v=03226f1c4ab2">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -38,6 +38,7 @@
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
   <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
   <symbol id="i-cast" viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6L7 10zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></symbol>
   <symbol id="i-dice" viewBox="0 0 24 24"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/><path d="M12 7.5l4.6 8H7.4zM12 2v5.5M20.7 7l-4.1 8.5M3.3 7l4.1 8.5M12 22l-4.6-6.5M12 22l4.6-6.5"/></symbol>
   <symbol id="i-expand"viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
 </svg>
@@ -160,6 +161,157 @@
       <div class="call-clock" title="Tempo de chamada">⏱ <span data-call-time></span></div>
       <div id="grid"></div>
       <p id="alone" class="muted-text">Você está só na mesa. <button type="button" class="link" id="copy-link-2">Copie o link de convite</button> e mande para os amigos.</p>
+      <div id="map-panel" hidden>
+        <div class="map-bar">
+          <select id="map-list" aria-label="Mapas guardados" title="Mapas guardados neste aparelho"></select>
+          <input id="map-name" type="text" maxlength="60" aria-label="Nome do mapa" placeholder="Nome do mapa">
+          <button type="button" id="map-master" class="map-master" hidden title="Você conduz a mesa: só o mestre muda o mapa e os outros recebem assinado">Sou o mestre</button>
+          <span class="seg" role="group" aria-label="Modo" id="map-modes">
+            <button type="button" data-map-mode="play" class="active" title="Ver caminhos e distâncias">Testar</button>
+            <button type="button" data-map-mode="edit" title="Montar o mapa">Editar</button>
+          </span>
+          <span class="map-tools">
+            <button type="button" class="btn small" id="camp-open" title="Diário, NPCs, locais e missões">Diário</button>
+            <button type="button" class="btn small" id="rules-open" hidden title="Regras e combate (só o mestre)">Regras</button>
+            <button type="button" class="btn small" id="sheet-open" title="Ficha do personagem">Ficha</button>
+            <button type="button" class="btn small" id="map-proj" title="Trocar entre a vista de cima e a isométrica (só muda o desenho)" aria-pressed="false">Isométrico</button>
+            <button type="button" class="icon-btn" id="map-zoom-out" title="Afastar" aria-label="Afastar">−</button>
+            <button type="button" class="icon-btn" id="map-zoom-in" title="Aproximar" aria-label="Aproximar">+</button>
+            <button type="button" class="icon-btn" id="map-fit" title="Ver o mapa inteiro" aria-label="Ver o mapa inteiro">⤢</button>
+            <button type="button" class="icon-btn" id="map-close" title="Fechar o mapa" aria-label="Fechar o mapa">✕</button>
+          </span>
+        </div>
+        <div class="map-edit" id="map-edit" hidden>
+          <span class="seg" role="group" aria-label="Ferramenta">
+            <button type="button" data-tool="struct" title="Casas, pilares, árvores: objetos com altura">Objeto</button>
+            <button type="button" data-tool="select" class="active" title="Escolher e mover tokens">Mover</button>
+            <button type="button" data-tool="floor" title="Pintar chão">Chão</button>
+            <button type="button" data-tool="block" title="Pintar bloqueio (pedra, vazio)">Bloqueio</button>
+            <button type="button" data-tool="water" title="Pintar água">Água</button>
+            <button type="button" data-tool="rough" title="Pintar terreno difícil">Difícil</button>
+            <button type="button" data-tool="wall" title="Desenhar parede (arraste)">Parede</button>
+            <button type="button" data-tool="door" title="Porta; tocar de novo abre e fecha">Porta</button>
+            <button type="button" data-tool="unwall" title="Apagar parede ou porta">Apagar parede</button>
+            <button type="button" data-tool="token" title="Pôr um token">+ Token</button>
+          </span>
+          <span class="map-tools">
+            <button type="button" class="btn small" id="map-undo" title="Desfazer (Ctrl+Z)">Desfazer</button>
+            <button type="button" class="btn small" id="map-redo" title="Refazer (Ctrl+Y)">Refazer</button>
+          </span>
+          <span class="map-file">
+            <select id="map-size" aria-label="Tamanho do mapa novo"><option value="20x15">20×15</option><option value="30x20" selected>30×20</option><option value="40x30">40×30</option><option value="60x40">60×40</option></select>
+            <button type="button" class="btn small" id="map-new">Novo mapa</button>
+            <select id="map-gen-kind" aria-label="Modelo para gerar"><option value="masmorra">Masmorra</option><option value="floresta">Floresta</option><option value="taverna">Taverna</option></select>
+            <span class="map-file">
+              <label class="btn small" title="Foto ou ilustração por baixo do mapa (só na vista de cima)">Fundo<input type="file" id="map-bg-file" accept="image/png,image/jpeg,image/webp" hidden></label>
+              <span id="map-bg-ctl" hidden>
+                <input id="map-bg-cell" type="number" min="8" max="400" step="1" title="Tamanho de uma célula na imagem, em pixels" aria-label="Pixels por célula">
+                <input id="map-bg-ox" type="number" step="1" title="Deslocamento horizontal da grade, em pixels da imagem" aria-label="Deslocamento X">
+                <input id="map-bg-oy" type="number" step="1" title="Deslocamento vertical da grade, em pixels da imagem" aria-label="Deslocamento Y">
+                <button type="button" class="btn small primary" id="map-bg-apply">Enviar aos jogadores</button>
+                <button type="button" class="btn small" id="map-bg-del">Tirar fundo</button>
+              </span>
+            </span>
+            <span class="map-file">
+              <select id="map-ver" aria-label="Versões guardadas deste mapa" title="Versões guardadas deste mapa neste aparelho"></select>
+              <button type="button" class="btn small" id="map-ver-save" title="Guardar uma versão do mapa como está agora">Guardar versão</button>
+              <button type="button" class="btn small" id="map-ver-restore" title="Voltar o mapa para a versão escolhida">Restaurar</button>
+            </span>
+            <button type="button" class="btn small" id="map-gen" title="Gera um mapa pronto para você ajustar (sem IA, sem custo)">Gerar</button>
+            <button type="button" class="btn small" id="map-export" title="Baixar o mapa em um arquivo">Exportar</button>
+            <label class="btn small" id="map-import-label" title="Abrir um mapa exportado">Importar<input id="map-import" type="file" accept=".json,application/json" hidden></label>
+          </span>
+          <span class="map-token" id="map-struct" hidden>
+            <input id="map-struct-name" type="text" maxlength="24" placeholder="Nome" aria-label="Nome do objeto">
+            <input id="map-struct-w" type="number" min="1" max="40" title="Largura (células)" aria-label="Largura">
+            <input id="map-struct-h" type="number" min="1" max="40" title="Comprimento (células)" aria-label="Comprimento">
+            <input id="map-struct-height" type="number" min="1" max="5" title="Altura (1 a 5)" aria-label="Altura">
+            <input id="map-struct-color" type="color" aria-label="Cor do objeto">
+            <label class="check"><input type="checkbox" id="map-struct-blocks"> Bloqueia</label>
+            <button type="button" class="btn small" id="map-struct-del">Apagar objeto</button>
+          </span>
+          <span class="map-token" id="map-token" hidden>
+            <input id="map-token-name" type="text" maxlength="40" aria-label="Nome do token">
+            <input id="map-token-color" type="color" aria-label="Cor do token">
+            <select id="map-token-owner" aria-label="Quem controla este token" title="Quem pode pedir para mover este token"></select>
+            <label class="check"><input type="checkbox" id="map-token-hidden"> Escondido</label>
+            <button type="button" class="btn small" id="map-token-del">Apagar token</button>
+          </span>
+        </div>
+        <div class="map-stage">
+          <canvas id="map-canvas" aria-label="Mapa"></canvas>
+          <canvas id="map-fx" aria-hidden="true"></canvas>
+        </div>
+        <div class="sheet-panel" id="camp-panel" hidden>
+          <div class="sheet-head"><strong>Diário da campanha</strong><button type="button" class="icon-btn" id="camp-close" aria-label="Fechar o diário">✕</button></div>
+          <div id="camp-form" hidden>
+            <div class="sheet-row"><select id="camp-kind" aria-label="Tipo"></select><input id="camp-title" type="text" placeholder="Título" maxlength="80"><input id="camp-tags" type="text" placeholder="Etiquetas (vírgula)" maxlength="80"></div>
+            <textarea id="camp-text" rows="3" maxlength="4000" placeholder="Texto" aria-label="Texto"></textarea>
+            <div class="sheet-row"><button type="button" class="btn small primary" id="camp-add">Guardar (só você vê até liberar)</button></div>
+          </div>
+          <input id="camp-search" type="text" placeholder="Buscar" aria-label="Buscar no diário">
+          <div id="camp-list"></div>
+        </div>
+        <div class="sheet-panel" id="rules-panel" hidden>
+          <div class="sheet-head"><strong>Regras e combate</strong><button type="button" class="icon-btn" id="rules-close" aria-label="Fechar">✕</button></div>
+          <p id="rules-pack" class="muted-text"></p>
+          <div class="sheet-row">
+            <button type="button" class="btn small" id="rules-new">Pacote vazio (Tormenta 20)</button>
+            <label class="btn small">Importar .json<input type="file" id="rules-import" accept="application/json,.json" hidden></label>
+            <button type="button" class="btn small" id="rules-export">Exportar</button>
+          </div>
+          <div id="rules-add" hidden>
+            <p class="muted-text">Cadastrar arma (os valores são seus; o app não traz nada de livro):</p>
+            <div class="sheet-row">
+              <input id="rules-w-name" type="text" placeholder="Nome da arma" maxlength="40">
+              <input id="rules-w-dice" type="text" placeholder="Dano (1d8)" maxlength="20" style="width:90px">
+              <select id="rules-attr" aria-label="Atributo do ataque"></select>
+              <input id="rules-w-bonus" type="number" placeholder="Bônus" title="Bônus de ataque">
+              <input id="rules-w-margin" type="number" placeholder="Margem" title="Margem de ameaça (10 a 20)">
+              <input id="rules-w-mult" type="number" placeholder="×" title="Multiplicador do crítico (2 a 4)">
+            </div>
+            <div class="sheet-row">
+              <input id="rules-w-source" type="text" placeholder="De onde veio (ex.: livro, p. 123)" maxlength="100">
+              <label class="check"><input type="checkbox" id="rules-w-ok"> Conferido</label>
+              <button type="button" class="btn small" id="rules-w-add">Cadastrar</button>
+            </div>
+          </div>
+          <div id="rules-combat" hidden>
+            <p class="muted-text">Atacar (calcula; você decide aplicar):</p>
+            <div class="sheet-row">
+              <select id="rules-attacker" aria-label="Atacante"></select> →
+              <select id="rules-target" aria-label="Alvo"></select>
+              <select id="rules-weapon" aria-label="Arma"></select>
+              <input id="rules-def" type="number" placeholder="Defesa do alvo" title="Defesa do alvo (se não tiver ficha)">
+              <button type="button" class="btn small primary" id="rules-resolve">Resolver</button>
+            </div>
+            <div id="rules-result"></div>
+          </div>
+          <p id="rules-msg" role="status"></p>
+        </div>
+        <div class="sheet-panel" id="sheet-panel" hidden>
+          <div class="sheet-head"><strong id="sheet-title">Minha ficha</strong><button type="button" class="icon-btn" id="sheet-close" aria-label="Fechar a ficha">✕</button></div>
+          <div id="sheet-body"></div>
+        </div>
+        <div class="map-turns" id="map-turns" hidden>
+          <span id="map-fx-row" hidden><select id="map-fx-kind" aria-label="Efeito visual"></select> <button type="button" class="btn small" id="map-fx-go" title="Escolha o efeito, depois toque no mapa onde ele deve aparecer">Efeito</button></span>
+          <span id="map-turn-label" role="status"></span>
+          <button type="button" class="btn small" id="map-turn-start" hidden>Iniciar combate</button>
+          <button type="button" class="btn small primary" id="map-turn-next" hidden>Próximo turno</button>
+          <button type="button" class="btn small" id="map-turn-end" hidden>Encerrar combate</button>
+          <label class="check" id="map-fog-row" hidden title="Cada jogador recebe só o que os tokens dele enxergam"><input type="checkbox" id="map-fog"> Neblina</label>
+        </div>
+        <div id="map-cards" aria-live="polite"></div>
+        <div class="map-ask" id="map-ask" hidden>
+          <button type="button" class="btn small primary" id="map-propose">Pedir ao mestre para mover</button>
+        </div>
+        <div class="map-say" id="map-say" hidden>
+          <input id="map-say-text" type="text" maxlength="120" placeholder="Diga ou digite: ando 3 quadrados para o norte" aria-label="Comando do seu personagem">
+          <button type="button" class="btn small" id="map-say-go">Entender</button>
+          <button type="button" class="btn small" id="map-say-mic" hidden title="Falar um comando (em alguns navegadores o áudio vai ao serviço do fabricante)">🎤</button>
+        </div>
+        <p id="map-status" role="status"></p>
+      </div>
       <div id="controls">
         <button class="ctl" data-act="mute" title="Microfone"><svg class="ico"><use href="#i-mic"/></svg></button>
         <button class="ctl" data-act="deaf" title="Áudio dos outros"><svg class="ico"><use href="#i-head"/></svg></button>
@@ -167,6 +319,7 @@
         <button class="ctl" data-act="screen" title="Compartilhar tela"><svg class="ico"><use href="#i-screen"/></svg></button>
         <button class="ctl" data-act="appaudio" title="Transmitir o som de outro programa"><svg class="ico"><use href="#i-cast"/></svg></button>
         <button class="ctl" id="open-music" type="button" title="Música"><svg class="ico"><use href="#i-music"/></svg></button>
+        <button class="ctl" id="open-map" type="button" title="Mapa (experimental)" aria-controls="map-panel" hidden><svg class="ico"><use href="#i-map"/></svg></button>
         <button class="ctl dice-ctl" id="open-dice" type="button" title="Rolar dados" aria-controls="dice-panel"><svg class="ico"><use href="#i-dice"/></svg></button>
         <button class="ctl" id="open-chat" type="button" title="Chat"><svg class="ico"><use href="#i-chat"/></svg><b class="badge" id="chat-badge" hidden></b></button>
         <button class="ctl" id="open-theater" type="button" title="Tela cheia"><svg class="ico"><use href="#i-expand"/></svg></button>
@@ -319,6 +472,10 @@
       <button type="button" class="btn small" id="notch-release" hidden>Liberar agora</button>
     </div>
 
+    <h3>Recursos experimentais</h3>
+    <label class="check"><input type="checkbox" id="chk-map"> Mapa (experimental)</label>
+    <small class="muted-text">Mostra o botão do mapa na chamada. Ainda é um mapa de teste, só neste aparelho.</small>
+
     <h3>Falhas na internet</h3>
     <label>Folga do som recebido
       <select id="sel-buffer">
@@ -422,24 +579,48 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=452621db5a9b"></script>
-<script src="js/logs.js?v=452621db5a9b"></script>
-<script src="js/config.js?v=452621db5a9b"></script>
-<script src="js/login.js?v=452621db5a9b"></script>
-<script src="js/media.js?v=452621db5a9b"></script>
-<script src="js/quality.js?v=452621db5a9b"></script>
-<script src="js/net.js?v=452621db5a9b"></script>
-<script src="js/dice.js?v=452621db5a9b"></script>
-<script src="js/chat.js?v=452621db5a9b"></script>
-<script src="js/chat-ui.js?v=452621db5a9b"></script>
-<script src="js/music.js?v=452621db5a9b"></script>
-<script src="js/recovery.js?v=452621db5a9b"></script>
-<script src="js/appaudio.js?v=452621db5a9b"></script>
-<script src="js/update.js?v=452621db5a9b"></script>
-<script src="js/fallback.js?v=452621db5a9b"></script>
-<script src="js/dice-net.js?v=452621db5a9b"></script>
-<script src="js/dice-anim.js?v=452621db5a9b"></script>
-<script src="js/dice-ui.js?v=452621db5a9b"></script>
-<script src="js/app.js?v=452621db5a9b"></script>
+<script src="vendor/mqtt.min.js?v=03226f1c4ab2"></script>
+<script src="js/logs.js?v=03226f1c4ab2"></script>
+<script src="js/config.js?v=03226f1c4ab2"></script>
+<script src="js/login.js?v=03226f1c4ab2"></script>
+<script src="js/media.js?v=03226f1c4ab2"></script>
+<script src="js/quality.js?v=03226f1c4ab2"></script>
+<script src="js/net.js?v=03226f1c4ab2"></script>
+<script src="js/dice.js?v=03226f1c4ab2"></script>
+<script src="js/chat.js?v=03226f1c4ab2"></script>
+<script src="js/chat-ui.js?v=03226f1c4ab2"></script>
+<script src="js/music.js?v=03226f1c4ab2"></script>
+<script src="js/recovery.js?v=03226f1c4ab2"></script>
+<script src="js/appaudio.js?v=03226f1c4ab2"></script>
+<script src="js/update.js?v=03226f1c4ab2"></script>
+<script src="js/fallback.js?v=03226f1c4ab2"></script>
+<script src="js/dice-net.js?v=03226f1c4ab2"></script>
+<script src="js/dice-anim.js?v=03226f1c4ab2"></script>
+<script src="js/map-model.js?v=03226f1c4ab2"></script>
+<script src="js/los.js?v=03226f1c4ab2"></script>
+<script src="js/fog.js?v=03226f1c4ab2"></script>
+<script src="js/session.js?v=03226f1c4ab2"></script>
+<script src="js/map-net.js?v=03226f1c4ab2"></script>
+<script src="js/mapgen.js?v=03226f1c4ab2"></script>
+<script src="js/campaign.js?v=03226f1c4ab2"></script>
+<script src="js/campaign-ui.js?v=03226f1c4ab2"></script>
+<script src="js/fx.js?v=03226f1c4ab2"></script>
+<script src="js/map-versions.js?v=03226f1c4ab2"></script>
+<script src="js/turns.js?v=03226f1c4ab2"></script>
+<script src="js/sheets.js?v=03226f1c4ab2"></script>
+<script src="js/sheets-ui.js?v=03226f1c4ab2"></script>
+<script src="js/rules.js?v=03226f1c4ab2"></script>
+<script src="js/rules-t20.js?v=03226f1c4ab2"></script>
+<script src="js/combat-ui.js?v=03226f1c4ab2"></script>
+<script src="js/proposals.js?v=03226f1c4ab2"></script>
+<script src="js/intent.js?v=03226f1c4ab2"></script>
+<script src="js/voice.js?v=03226f1c4ab2"></script>
+<script src="js/map-move.js?v=03226f1c4ab2"></script>
+<script src="js/map-editor.js?v=03226f1c4ab2"></script>
+<script src="js/map-store.js?v=03226f1c4ab2"></script>
+<script src="js/map-view.js?v=03226f1c4ab2"></script>
+<script src="js/map-ui.js?v=03226f1c4ab2"></script>
+<script src="js/dice-ui.js?v=03226f1c4ab2"></script>
+<script src="js/app.js?v=03226f1c4ab2"></script>
 </body>
 </html>
