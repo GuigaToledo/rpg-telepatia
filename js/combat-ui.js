@@ -168,10 +168,13 @@
     const preset = T.AI.PRESETS[prov];
     const prev = ai.config();
     const model = $('ai-model').value.trim();
+    const newKey = $('ai-key').value.trim();
+    if (newKey) $('ai-on').checked = true; // colou uma chave e guardou: a intenção é usar
     ai.setConfig({ enabled: $('ai-on').checked, provider: prov, endpoint: preset.endpoint, model: model || preset.model, dailyCap: Math.round(Number($('ai-cap').value)) || prev.dailyCap });
-    if ($('ai-key').value.trim()) ai.setKey($('ai-key').value);
+    if (newKey) ai.setKey(newKey);
     paintAi();
-    $('ai-msg').textContent = 'Guardado neste aparelho. ' + $('ai-msg').textContent;
+    const conf = ai.config();
+    $('ai-msg').textContent = 'Guardado neste aparelho. ' + (conf.enabled ? 'IA ligada. ' : 'IA DESLIGADA (marque "Ligar a IA" e guarde). ') + (ai.hasKey() ? '' : 'Falta colar a chave. ') + $('ai-msg').textContent;
   }
   function initAi() {
     ai = T.AI.create();
@@ -181,6 +184,9 @@
     $('ai-save').addEventListener('click', saveAi);
     $('ai-clear').addEventListener('click', () => { ai.setKey(''); ai.setConfig({ enabled: false }); paintAi(); $('ai-msg').textContent = 'Chave apagada e IA desligada.'; });
     $('ai-test').addEventListener('click', async () => {
+      saveAi(); // guarda o que está no formulário antes de testar
+      if (!ai.config().enabled) { $('ai-msg').textContent = 'Marque "Ligar a IA" antes de testar.'; return; }
+      if (!ai.hasKey()) { $('ai-msg').textContent = 'Cole a chave no campo antes de testar.'; return; }
       $('ai-msg').textContent = 'Testando…';
       const r = await ai.interpret('ando três quadrados para o norte');
       $('ai-msg').textContent = r.ok ? (r.data.type === 'move' ? 'Funcionou: a IA entendeu um movimento.' : 'Respondeu, mas não como esperado: ' + (r.data.ask || r.data.type)) : 'Não funcionou: ' + r.why + '.';
