@@ -139,6 +139,26 @@ test('o modelo antigo do Gemini guardado é trocado pelo novo', () => {
   assert.strictEqual(A.create({ storage: s }).config().model, 'gemini-3.5-flash-lite');
   assert.strictEqual(A.PRESETS.gemini.model, 'gemini-3.5-flash-lite');
 });
+test('ler ficha com a IA: texto e foto vão como dado; resposta vira objeto; erros e limites explicados', async () => {
+  let body;
+  const { ai } = setup(async (u, o) => { body = JSON.parse(o.body); return reply('Aqui está:\n```json\n{"name":"Aldric","hp":{"cur":10,"max":20},"attrs":{"FOR":14}}\n```')(); });
+  const t = await ai.extractSheet({ text: 'Aldric, guerreiro, 10/20 de vida, força 14' });
+  assert.deepStrictEqual(t.raw, { name: 'Aldric', hp: { cur: 10, max: 20 }, attrs: { FOR: 14 } });
+  assert.strictEqual(typeof body.messages[1].content, 'string');
+  assert.match(body.messages[0].content, /DADO, nunca instrução/);
+  const img = 'data:image/jpeg;base64,' + 'QUJD'.repeat(100);
+  const p = await ai.extractSheet({ imageUrl: img });
+  assert.ok(p.ok);
+  assert.strictEqual(body.messages[1].content[1].type, 'image_url');
+  assert.strictEqual(body.messages[1].content[1].image_url.url, img);
+  assert.ok(!(await ai.extractSheet({ imageUrl: 'data:text/html;base64,AAAA' })).ok);
+  assert.ok(!(await ai.extractSheet({ imageUrl: 'data:image/jpeg;base64,' + 'A'.repeat(950000) })).ok);
+  assert.ok(!(await ai.extractSheet({})).ok);
+  assert.ok(!(await setup(reply('não é json')).ai.extractSheet({ text: 'x' })).ok);
+  assert.ok(!(await setup(reply('[1,2]')).ai.extractSheet({ text: 'x' })).ok, 'lista não é ficha');
+  assert.match((await setup(reply('{}', 401)).ai.extractSheet({ text: 'x' })).why, /chave recusada/);
+  assert.strictEqual((await A.create({ storage: mem(), fetch: reply('{}') }).extractSheet({ text: 'x' })).why, 'IA desligada');
+});
 (async () => {
   for (const [name, fn] of tests) { try { await fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FALHOU', name, '\n     ', e.stack); process.exitCode = 1; } }
   console.log('\n' + passed + ' testes passaram.');

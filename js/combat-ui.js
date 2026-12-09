@@ -39,7 +39,7 @@
     const base = stats[token.id] || { hp: { cur: 10, max: 10 }, pm: { cur: 0, max: 0 }, defense: 10, attrs: {}, conditions: [] };
     const sheet = token.owner && T.sheetsUi ? T.sheetsUi.sheetOf(token.owner) : null;
     const a = Object.assign({ id: token.id, name: token.name, conditions: [] }, base);
-    if (sheet && !stats[token.id]) { a.hp = Object.assign({}, sheet.hp); a.pm = Object.assign({}, sheet.pm); a.attrs = Object.assign({}, sheet.attrs); }
+    if (sheet && !stats[token.id]) { a.hp = Object.assign({}, sheet.hp); a.pm = Object.assign({}, sheet.pm); a.attrs = Object.assign({}, sheet.attrs); if (Number.isFinite(sheet.defense)) a.defense = sheet.defense; }
     a.defense = Number.isFinite(a.defense) ? a.defense : 10;
     return a;
   }
@@ -247,5 +247,17 @@
   }
   function reset() { pending = null; if ($('rules-panel')) { toggle(false); paintButton(); } }
 
-  T.combatUi = { receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
+  // O mestre guarda os números de combate de um token (NPC/monstro importado, ou ajuste de um token existente).
+  function setStats(tokenId, s) {
+    if (!tokenId || !s) return false;
+    const prev = stats[tokenId] || { hp: { cur: 10, max: 10 }, pm: { cur: 0, max: 0 }, defense: 10, attrs: {}, conditions: [] };
+    stats[tokenId] = {
+      hp: s.hp ? Object.assign({}, s.hp) : prev.hp, pm: s.pm ? Object.assign({}, s.pm) : prev.pm,
+      defense: Number.isFinite(s.defense) ? s.defense : prev.defense, attrs: Object.assign({}, prev.attrs, s.attrs || {}), conditions: prev.conditions || [],
+    };
+    saveStats();
+    return true;
+  }
+
+  T.combatUi = { setStats, receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
 })();

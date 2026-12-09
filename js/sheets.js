@@ -31,6 +31,7 @@
       tokenId: typeof raw.tokenId === 'string' && /^[\w-]{0,64}$/.test(raw.tokenId) ? raw.tokenId : '',
       hp: bar(raw.hp, 10),
       pm: bar(raw.pm, 0),
+      defense: int(raw.defense, 0, 99, 10),
       attrs,
       inventory: String(raw.inventory || '').slice(0, LIMITS.text),
       notes: String(raw.notes || '').slice(0, LIMITS.text),

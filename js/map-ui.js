@@ -946,7 +946,19 @@
     if (view) paintRole();
   }
 
+  // Cria um token com esse nome numa célula livre (usado pela importação de fichas). Devolve o id ou ''.
+  function addToken(name) {
+    if (!editor || role() === 'player') return '';
+    const s = editor.state;
+    const cell = freeCellNear(s, s.grid.w >> 1, s.grid.h >> 1);
+    if (!cell) return '';
+    const id = 't' + Date.now().toString(36) + s.tokens.length + Math.floor(Math.random() * 99);
+    const ok = editor.run({ k: 'token-add', token: { id, name: String(name || 'Token').slice(0, 40), x: cell[0], y: cell[1], color: PALETTE[s.tokens.length % PALETTE.length], owner: '' } }).ok;
+    if (ok) refresh();
+    return ok ? id : '';
+  }
+  function renameToken(id, name) { if (editor && role() !== 'player' && name) { const r = editor.run({ k: 'token-set', id, set: { name } }); if (r.ok) refresh(); } }
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
-  T.mapUi = { init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();
