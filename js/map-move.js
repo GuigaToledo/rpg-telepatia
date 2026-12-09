@@ -28,7 +28,7 @@
   // Custo do terreno de uma célula (Infinity = bloqueada).
   function terrainCost(state, x, y, cfg) {
     const c = M.cell(state, x, y);
-    if (c === null || c === '#') return Infinity;
+    if (c === null || c === '#' || M.structBlocked(state, x, y)) return Infinity;
     if (c === ',') return 2;
     if (c === '~') return cfg.water;
     return 1;

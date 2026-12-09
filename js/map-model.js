@@ -23,6 +23,7 @@
   const LIMITS = {
     maxSide: 200, maxTokens: 200, maxWalls: 8000, maxCellsPerOp: 5000,
     maxName: 60, maxTokenName: 40, maxSize: 4, maxJson: 1024 * 1024,
+    maxStructs: 300, maxStructSide: 40, maxHeight: 5, maxStructName: 24,
   };
   const TERRAIN = '.#~,';
   const WALLS = ['parede', 'porta', 'porta-aberta'];
@@ -81,9 +82,35 @@
       grid: { w, h, cell: 1.5, diagonal: DIAGONALS.includes(o.diagonal) ? o.diagonal : '1-2' },
       terrain: TERRAIN[0].repeat(w * h),
       walls: [],
+      structures: [],
       tokens: [],
     };
   }
+
+  // Objeto no mapa (casa, pilar, árvore, móvel): retângulo de células com altura. Se `blocks`, ninguém passa nem enxerga através.
+  function cleanStruct(raw, grid) {
+    if (!raw || typeof raw !== 'object' || !isId(raw.id)) return null;
+    const w = raw.w === undefined ? 1 : raw.w, h = raw.h === undefined ? 1 : raw.h;
+    if (!isInt(w, 1, LIMITS.maxStructSide) || !isInt(h, 1, LIMITS.maxStructSide)) return null;
+    if (!isInt(raw.x, 0, grid.w - 1) || !isInt(raw.y, 0, grid.h - 1) || raw.x + w > grid.w || raw.y + h > grid.h) return null;
+    const height = raw.height === undefined ? 1 : raw.height;
+    if (!isInt(height, 1, LIMITS.maxHeight)) return null;
+    return { id: raw.id, name: text(raw.name, LIMITS.maxStructName), x: raw.x, y: raw.y, w, h, height, color: isColor(raw.color) ? raw.color.toLowerCase() : '#7a6a58', blocks: raw.blocks !== false };
+  }
+
+  // Máscara (1 = coberta por objeto que bloqueia), refeita só quando a lista de objetos muda.
+  const structMasks = new WeakMap();
+  function structMask(state) {
+    const list = state.structures || [];
+    let mask = structMasks.get(list);
+    if (!mask) {
+      mask = new Uint8Array(state.grid.w * state.grid.h);
+      for (const s of list) if (s.blocks) for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) mask[y * state.grid.w + x] = 1;
+      structMasks.set(list, mask);
+    }
+    return mask;
+  }
+  const structBlocked = (state, x, y) => inside(state.grid, x, y) && structMask(state)[y * state.grid.w + x] === 1;
 
   function cleanToken(raw, grid) {
     if (!raw || typeof raw !== 'object' || !isId(raw.id)) return null;
@@ -118,6 +145,13 @@
     for (const c of raw.terrain) if (!TERRAIN.includes(c)) return null;
     if (!Array.isArray(raw.walls) || raw.walls.length > LIMITS.maxWalls) return null;
     if (!Array.isArray(raw.tokens) || raw.tokens.length > LIMITS.maxTokens) return null;
+    if (raw.structures !== undefined && (!Array.isArray(raw.structures) || raw.structures.length > LIMITS.maxStructs)) return null;
+    const structs = new Map();
+    for (const s of raw.structures || []) {
+      const ok = cleanStruct(s, grid);
+      if (!ok) return null;
+      if (!structs.has(ok.id)) structs.set(ok.id, ok);
+    }
 
     const walls = new Map();
     for (const w of raw.walls) {
@@ -139,6 +173,7 @@
       grid,
       terrain: raw.terrain,
       walls: Array.from(walls.values()),
+      structures: Array.from(structs.values()),
       tokens: Array.from(tokens.values()),
     };
   }
@@ -256,6 +291,35 @@
     };
   }
 
+  // ---------- objetos (estruturas) ----------
+  const structById = (state, id) => (state.structures || []).find((s) => s.id === id) || null;
+  function applyStructAdd(state, op) {
+    const s = cleanStruct(op.struct, state.grid);
+    if (!s) return fail('objeto inválido');
+    if (structById(state, s.id)) return fail('objeto repetido');
+    if ((state.structures || []).length >= LIMITS.maxStructs) return fail('objetos demais');
+    return { ok: true, state: withVersion(state, { structures: (state.structures || []).concat(s) }), undo: { k: 'struct-del', id: s.id } };
+  }
+  function applyStructDel(state, op) {
+    const s = isId(op.id) && structById(state, op.id);
+    if (!s) return fail('objeto não existe');
+    return { ok: true, state: withVersion(state, { structures: state.structures.filter((x) => x !== s) }), undo: { k: 'struct-add', struct: Object.assign({}, s) } };
+  }
+  const STRUCT_FIELDS = ['name', 'x', 'y', 'w', 'h', 'height', 'color', 'blocks'];
+  function applyStructSet(state, op) {
+    const s = isId(op.id) && structById(state, op.id);
+    if (!s) return fail('objeto não existe');
+    if (!op.set || typeof op.set !== 'object') return fail('nada para mudar');
+    const keys = Object.keys(op.set);
+    if (!keys.length || keys.some((k) => !STRUCT_FIELDS.includes(k))) return fail('campo desconhecido');
+    const next = cleanStruct(Object.assign({}, s, op.set), state.grid);
+    if (!next) return fail('valor inválido ou fora do mapa');
+    if (JSON.stringify(next) === JSON.stringify(s)) return fail('nada mudou');
+    const before = {};
+    keys.forEach((k) => { before[k] = s[k]; });
+    return { ok: true, state: withVersion(state, { structures: state.structures.map((x) => (x === s ? next : x)) }), undo: { k: 'struct-set', id: s.id, set: before } };
+  }
+
   function applyName(state, op) {
     const name = text(op.name, LIMITS.maxName);
     if (!name) return fail('nome vazio');
@@ -271,6 +335,9 @@
     'token-del': applyTokenDel,
     'token-move': applyTokenMove,
     'token-set': applyTokenSet,
+    'struct-add': applyStructAdd,
+    'struct-del': applyStructDel,
+    'struct-set': applyStructSet,
   };
 
   // { ok: true, state, undo } ou { ok: false, error }. Nunca muda o estado recebido.
@@ -292,5 +359,5 @@
     return strip(a) === strip(b);
   }
 
-  T.MapModel = { LIMITS, TERRAIN, WALLS, create, clean, apply, cell, wallAt, tokenById, fits, sameContent };
+  T.MapModel = { LIMITS, TERRAIN, WALLS, create, clean, apply, cell, wallAt, tokenById, structById, structBlocked, structMask, fits, sameContent };
 })();

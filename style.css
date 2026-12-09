@@ -490,3 +490,4 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 #map-bg-ctl { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 #map-bg-ctl[hidden] { display: none; }
 #map-bg-ctl input { width: 70px; height: 30px; padding: 0 6px; }
+#map-panel .map-token input[type=number] { width: 64px; height: 32px; padding: 0 6px; }

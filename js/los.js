@@ -13,7 +13,8 @@
     const walls = [];
     for (const w of state.walls) if (w[4] !== 'porta-aberta') walls.push(w);
     const blocked = new Uint8Array(g.w * g.h);
-    for (let i = 0; i < blocked.length; i++) if (state.terrain[i] === '#') blocked[i] = 1;
+    const mask = T.MapModel.structMask ? T.MapModel.structMask(state) : null;
+    for (let i = 0; i < blocked.length; i++) if (state.terrain[i] === '#' || (mask && mask[i])) blocked[i] = 1;
     // pontos onde duas ou mais paredes se encontram (cantos e emendas): um olhar que passa justo por eles não escapa
     const count = new Map();
     for (const w of walls) for (const k of [w[0] + ',' + w[1], w[2] + ',' + w[3]]) count.set(k, (count.get(k) || 0) + 1);

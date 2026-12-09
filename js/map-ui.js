@@ -182,7 +182,7 @@
   function answered(a) {
     if (!view) { if (T.chatUi && T.chatUi.notice) T.chatUi.notice(a.ok ? 'O mestre aprovou o movimento.' : 'Movimento recusado: ' + a.reason + '.'); return; }
     status(a.ok ? 'O mestre aprovou o movimento.' : 'Movimento recusado: ' + a.reason + '.');
-    view.setOverlay({ selected });
+    view.setOverlay({ selected, struct: structSel });
     paintAsk();
   }
   const asked = (a) => status('O mestre perguntou: ' + a.question);
@@ -315,7 +315,7 @@
     const state = (role() === 'player' && !remote) ? WAITING : editor.state;
     if (selected && !M.tokenById(state, selected)) selected = null;
     view.setState(state);
-    view.setOverlay({ selected });
+    view.setOverlay({ selected, struct: structSel });
     if (document.activeElement !== $('map-name')) $('map-name').value = state.name;
     $('map-undo').disabled = !editor.canUndo || role() === 'player';
     $('map-redo').disabled = !editor.canRedo;
@@ -323,6 +323,7 @@
     paintCards();
     paintAsk();
     paintSay();
+    paintStruct();
     paintTurns();
     if (mode === 'edit') paintVersions();
   }
@@ -365,6 +366,7 @@
 
   function onTap(cell) {
     if (!cell || (role() === 'player' && !remote)) return;
+    if (tool === 'struct' && mode === 'edit' && role() !== 'player') { structTap(cell); return; }
     if (fxPending && role() === 'master') { castFx(cell); return; }
     if (adjusting && role() === 'master') {
       const id = adjusting;
@@ -495,6 +497,35 @@
     editor.load(r.state);
     scheduleSave();
     status('Mapa importado.');
+  }
+
+  // ---------- objetos com altura ----------
+  let structSel = null;
+  const structAt = (s, c) => (s.structures || []).find((o) => c[0] >= o.x && c[0] < o.x + o.w && c[1] >= o.y && c[1] < o.y + o.h) || null;
+  function paintStruct() {
+    const o = structSel && editor && M.structById(editor.state, structSel);
+    if (!o) structSel = null;
+    $('map-struct').hidden = !(mode === 'edit' && o);
+    if (!o) return;
+    const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+    set('map-struct-name', o.name); set('map-struct-w', o.w); set('map-struct-h', o.h); set('map-struct-height', o.height);
+    $('map-struct-color').value = o.color; $('map-struct-blocks').checked = o.blocks;
+  }
+  function structTap(cell) {
+    const s = editor.state;
+    const there = structAt(s, cell);
+    if (there) { structSel = there.id; }
+    else {
+      const id = 'o' + Date.now().toString(36) + (s.structures || []).length;
+      if (fail(editor.run({ k: 'struct-add', struct: { id, x: cell[0], y: cell[1], w: 1, h: 1, height: 2, name: 'Objeto' } }))) structSel = id;
+    }
+    view.setOverlay({ selected, struct: structSel });
+    refresh();
+  }
+  function structSet(set) {
+    if (!structSel) return;
+    fail(editor.run({ k: 'struct-set', id: structSel, set }));
+    refresh();
   }
 
   // ---------- imagem de fundo ----------
@@ -663,6 +694,11 @@
     document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.addEventListener('click', () => { setTool(b.dataset.tool); }));
     $('map-undo').addEventListener('click', () => { editor.undo(); });
     $('map-redo').addEventListener('click', () => { editor.redo(); });
+    $('map-struct-name').addEventListener('change', (e) => structSet({ name: e.target.value }));
+    ['w', 'h', 'height'].forEach((k) => $('map-struct-' + k).addEventListener('change', (e) => structSet({ [k]: Math.round(Number(e.target.value)) })));
+    $('map-struct-color').addEventListener('change', (e) => structSet({ color: e.target.value }));
+    $('map-struct-blocks').addEventListener('change', (e) => structSet({ blocks: e.target.checked }));
+    $('map-struct-del').addEventListener('click', () => { if (structSel) { editor.run({ k: 'struct-del', id: structSel }); structSel = null; refresh(); } });
     $('map-bg-file').addEventListener('change', (e) => { pickBackground(e.target.files[0]); e.target.value = ''; });
     ['map-bg-cell', 'map-bg-ox', 'map-bg-oy'].forEach((i) => $(i).addEventListener('input', previewBg));
     $('map-bg-apply').addEventListener('click', sendBg);

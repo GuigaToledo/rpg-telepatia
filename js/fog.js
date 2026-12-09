@@ -51,7 +51,12 @@
       for (let dy = 0; dy < t.size; dy++) for (let dx = 0; dx < t.size; dx++) if (seen.has((t.x + dx) + ',' + (t.y + dy))) return true;
       return false;
     });
-    return { state: Object.assign({}, state, { terrain, walls, tokens }), visible, explored };
+    // objeto só aparece se alguma célula dele já foi vista
+    const structures = (state.structures || []).filter((s) => {
+      for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) if (known(x, y)) return true;
+      return false;
+    });
+    return { state: Object.assign({}, state, { terrain, walls, structures, tokens }), visible, explored };
   }
 
   // Máscara '0'/'1' em corridas (mais curta para enviar): "3,5,2" = 3 zeros, 5 uns, 2 zeros...

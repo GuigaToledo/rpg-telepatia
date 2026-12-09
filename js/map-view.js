@@ -189,7 +189,7 @@
     }
 
     function setOverlay(o) {
-      overlay = Object.assign({ selected: null, path: null, ok: true, hover: null }, o);
+      overlay = Object.assign({ selected: null, path: null, ok: true, hover: null, struct: null }, o);
       invalidate();
     }
 
@@ -265,6 +265,24 @@
       }
       ctx.setLineDash([]);
       ctx.lineCap = 'butt';
+
+      // objetos (casas, pilares...): retângulo com a cor e a altura escrita
+      for (const o of state.structures || []) {
+        if (o.x + o.w < v.x0 || o.x > v.x1 || o.y + o.h < v.y0 || o.y > v.y1) continue;
+        const [px, py] = p.toPixel(o.x, o.y);
+        ctx.globalAlpha = o.blocks ? 0.92 : 0.55;
+        ctx.fillStyle = o.color;
+        ctx.fillRect(px + 1, py + 1, o.w * s - 2, o.h * s - 2);
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = o.id === overlay.struct ? 3 : 1.5;
+        ctx.strokeStyle = o.id === overlay.struct ? COLORS.select : 'rgba(0,0,0,0.55)';
+        ctx.strokeRect(px + 1, py + 1, o.w * s - 2, o.h * s - 2);
+        if (s >= 18) {
+          ctx.fillStyle = '#fff'; ctx.font = '700 ' + Math.round(Math.min(s * 0.4, 16)) + 'px system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText((o.name ? o.name + ' ' : '') + o.height + 'm', px + o.w * s / 2, py + o.h * s / 2);
+        }
+      }
 
       // caminho proposto
       if (overlay.path && overlay.path.length) {
@@ -394,6 +412,7 @@
       const items = [];
       for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (state.terrain[y * g.w + x] === '#') items.push({ d: x + y + 1, o: 0, k: 'block', x, y });
       for (const w of state.walls) items.push({ d: (w[0] + w[1] + w[2] + w[3]) / 2 + 0.5, o: 1, k: 'wall', w });
+      for (const o of state.structures || []) items.push({ d: o.x + o.y + o.w + o.h - 1 + 0.2, o: 1, k: 'struct', s: o });
       for (const t of state.tokens) items.push({ d: t.x + t.y + t.size, o: 2, k: 'token', t });
       items.sort((q, r) => q.d - r.d || q.o - r.o);
       // caminho proposto fica no chão, por baixo dos objetos
@@ -422,6 +441,16 @@
           poly([top[3], top[2], base[2], base[3]], '#16121b');
           poly([top[2], top[1], base[1], base[2]], '#0e0b12');
           poly(top, '#2a2430', 'rgba(255,255,255,0.08)');
+        } else if (it.k === 'struct') {
+          const o = it.s;
+          const lift = o.height * a * 0.35;
+          const A = p.toPixel(o.x, o.y), B = p.toPixel(o.x + o.w, o.y), C = p.toPixel(o.x + o.w, o.y + o.h), D = p.toPixel(o.x, o.y + o.h);
+          const up = (q) => [q[0], q[1] - lift];
+          ctx.globalAlpha = o.blocks ? 1 : 0.6;
+          poly([D, C, up(C), up(D)], shade(o.color, 0.7), 'rgba(0,0,0,0.4)');
+          poly([B, C, up(C), up(B)], shade(o.color, 0.85), 'rgba(0,0,0,0.4)');
+          poly([up(A), up(B), up(C), up(D)], shade(o.color, 1.1), o.id === overlay.struct ? COLORS.select : 'rgba(0,0,0,0.4)');
+          ctx.globalAlpha = 1;
         } else if (it.k === 'wall') {
           const w = it.w;
           const A = p.toPixel(w[0], w[1]);
