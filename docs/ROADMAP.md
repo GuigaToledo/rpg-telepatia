@@ -87,3 +87,4 @@ documentação para jogadores. **Pronto quando:** checklist de `SEGURANCA_E_TEST
 | F7 | não feita |
 | F8 | `campaign.js` (diário, NPCs, busca, orçamento de contexto, o que os jogadores veem); falta a tela e a IA opcional |
 | F9 | não feita |
+- Atualização: 2.3 feita (versões do mapa: guardar, listar e restaurar no editor, `map-versions.js`, `versoes.test.js`). Restam em F2: camadas e altura (2.1) e imagem de fundo (2.2).

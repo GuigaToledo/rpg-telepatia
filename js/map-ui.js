@@ -289,6 +289,7 @@
     paintAsk();
     paintSay();
     paintTurns();
+    if (mode === 'edit') paintVersions();
   }
 
   function paintTokenForm() {
@@ -460,6 +461,37 @@
     status('Mapa importado.');
   }
 
+  // ---------- versões do mapa ----------
+  let versions = null;
+  function paintVersions() {
+    if (!editor) return;
+    versions = versions || T.MapVersions.create();
+    const sel = $('map-ver');
+    sel.textContent = '';
+    const list = versions.list(editor.state.id);
+    if (!list.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'Sem versões'; sel.appendChild(o); }
+    list.forEach((v) => { const o = document.createElement('option'); o.value = v.n; o.textContent = v.label + ' · ' + new Date(v.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); sel.appendChild(o); });
+    $('map-ver-restore').disabled = !list.length;
+  }
+  function saveVersion() {
+    versions = versions || T.MapVersions.create();
+    const r = versions.save(editor.state, '');
+    status(r.ok ? 'Versão guardada.' : 'Não deu para guardar: ' + r.why + '.');
+    paintVersions();
+  }
+  function restoreVersion() {
+    versions = versions || T.MapVersions.create();
+    const n = Number($('map-ver').value);
+    const back = versions.restore(editor.state.id, n, editor.state);
+    if (!back) { status('Não achei essa versão.'); return; }
+    versions.save(editor.state, 'Antes de restaurar'); // dá para desfazer o restaurar
+    selected = null;
+    editor.load(back); // o mestre espalha o mapa restaurado a todos
+    scheduleSave();
+    paintVersions();
+    status('Versão restaurada.');
+  }
+
   // ---------- abrir e fechar ----------
   async function open() {
     $('map-panel').hidden = false;
@@ -541,6 +573,8 @@
     document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.addEventListener('click', () => { setTool(b.dataset.tool); }));
     $('map-undo').addEventListener('click', () => { editor.undo(); });
     $('map-redo').addEventListener('click', () => { editor.redo(); });
+    $('map-ver-save').addEventListener('click', () => editor && saveVersion());
+    $('map-ver-restore').addEventListener('click', () => editor && restoreVersion());
     $('map-new').addEventListener('click', () => editor && newMap());
     $('map-gen').addEventListener('click', () => {
       if (!editor) return;
