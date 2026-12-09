@@ -172,8 +172,44 @@
       invalidate();
     }
 
+    // ---------- animação do movimento ----------
+    // Quando um token muda de lugar entre dois estados do MESMO mapa, ele anda célula por célula até o destino em vez de pular.
+    // Quem usa o mapa pode dar h.pathFor(estadoAnterior, id, destino) -> lista de células; sem isso a animação é em linha reta.
+    const STEP_MS = 110, MAX_MS = 1600, MAX_STEPS = 60;
+    const anims = new Map();           // id -> { pts: [[x, y], ...], t0, dur }
+    const skipAnim = new Set();        // tokens que acabaram de ser soltos (arrastar): já estão onde devem
+    const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    function startAnims(prev, next) {
+      const calm = reduced(); // "reduzir movimento" do sistema: o token ainda anda (é informação do jogo), mas bem mais rápido e curto
+      for (const nt of next.tokens) {
+        const ot = prev.tokens.find((t) => t.id === nt.id);
+        if (!ot || (ot.x === nt.x && ot.y === nt.y) || ot.size !== nt.size) continue;
+        if (skipAnim.has(nt.id)) continue;
+        let cells = null;
+        try { cells = h.pathFor ? h.pathFor(prev, nt.id, [nt.x, nt.y]) : null; } catch (_) { cells = null; }
+        const pts = [[ot.x, ot.y]].concat(cells && cells.length ? cells : [[nt.x, nt.y]]);
+        if (pts.length - 1 > MAX_STEPS) continue; // salto muito longo (teleporte): sem animação
+        anims.set(nt.id, { pts, t0: nowMs(), dur: calm ? Math.min(900, Math.max(150, (pts.length - 1) * 80)) : Math.min(MAX_MS, Math.max(180, (pts.length - 1) * STEP_MS)) });
+      }
+      skipAnim.clear();
+    }
+    // Posição (com fração) em que o token deve ser desenhado agora.
+    function animPos(t) {
+      const a = t.id !== undefined ? anims.get(t.id) : null;
+      if (!a) return [t.x, t.y];
+      const e = nowMs() - a.t0;
+      if (e >= a.dur) { anims.delete(t.id); return [t.x, t.y]; }
+      const f = (e / a.dur) * (a.pts.length - 1);
+      const i = Math.min(a.pts.length - 2, Math.floor(f));
+      const k = f - i;
+      return [a.pts[i][0] + (a.pts[i + 1][0] - a.pts[i][0]) * k, a.pts[i][1] + (a.pts[i + 1][1] - a.pts[i][1]) * k];
+    }
+
     function setState(next) {
       const first = !state || state.id !== (next && next.id);
+      if (!first && state && next) startAnims(state, next);
+      if (first) { anims.clear(); skipAnim.clear(); }
       state = next;
       if (first) { overlay = { selected: null, path: null, ok: true, hover: null }; fitted = false; if (width) fit(); }
       invalidate();
@@ -216,6 +252,7 @@
       dirty = false;
       if (dead) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (anims.size) invalidate(); // há token andando: pede o próximo quadro
       ctx.fillStyle = COLORS.bg;
       ctx.fillRect(0, 0, width, height);
       if (!state) return;
@@ -330,7 +367,8 @@
       // tokens
       for (const t of state.tokens) {
         if (t.x + t.size < v.x0 || t.x > v.x1 || t.y + t.size < v.y0 || t.y > v.y1) continue;
-        const [px, py] = p.toPixel(t.x, t.y);
+        const ap = animPos(t);
+        const [px, py] = p.toPixel(ap[0], ap[1]);
         const d = t.size * s;
         const r = d / 2 - Math.max(1, s * 0.06);
         ctx.globalAlpha = dragging && dragging.active && dragging.id === t.id ? 0.25 : (t.hidden ? 0.4 : 1);
@@ -401,7 +439,8 @@
     };
     const tokenBody = (t) => { // centro e raio do corpo do token na tela
       const a = camera.scale;
-      const [cx, cy] = iso(camera).toPixel(t.x + t.size / 2, t.y + t.size / 2);
+      const ap = animPos(t);
+      const [cx, cy] = iso(camera).toPixel(ap[0] + t.size / 2, ap[1] + t.size / 2);
       const lift = t.z === 1 ? a * ISO_WALL : 0; // no 2º andar: em cima do piso superior
       return { cx, cy: cy - a * 0.3 - lift, r: Math.max(4, a * 0.34 * t.size), base: cy - lift };
     };
@@ -449,7 +488,7 @@
       for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (state.terrain[y * g.w + x] === '#') items.push({ d: x + y + 1, o: 0, k: 'block', x, y });
       for (const w of state.walls) items.push({ d: (w[0] + w[1] + w[2] + w[3]) / 2 + 0.5, o: 1, k: 'wall', w });
       for (const o of state.structures || []) items.push({ d: o.x + o.y + o.w + o.h - 1 + 0.2, o: 1, k: 'struct', s: o });
-      for (const t of state.tokens) items.push({ d: t.x + t.y + t.size, o: 2, k: 'token', t });
+      for (const t of state.tokens) { const ap = animPos(t); items.push({ d: ap[0] + ap[1] + t.size, o: 2, k: 'token', t }); }
       items.sort((q, r) => q.d - r.d || q.o - r.o);
       // caminho proposto fica no chão, por baixo dos objetos
       if (overlay.path && overlay.path.length) {
@@ -677,7 +716,8 @@
 
     // centro de uma célula na tela (para efeitos desenhados por cima)
     const cellCenter = (x, y) => proj().toPixel(x + 0.5, y + 0.5);
-    return { setBackground, cellCenter, setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
+    const skipAnimation = (id) => skipAnim.add(id);
+    return { drawPos(id) { const t = state && state.tokens.find((x) => x.id === id); return t ? animPos(t) : null; }, get animating() { return anims.size; }, skipAnimation, setBackground, cellCenter, setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
   }
 
   T.MapView = { MIN_SCALE, MAX_SCALE, ISO_WALL, top, iso, fitIso, limitIso, nearestEdge, fitCamera, zoomAt, limit, visible, create };
