@@ -146,4 +146,44 @@ test('juntar linhas cola palavra quebrada com hífen', () => {
   assert.strictEqual(Livro.join(['A criatura é mui-', 'to forte e rápida.']), 'A criatura é muito forte e rápida.');
 });
 
+test('monstro com Pontos de Vida antes da Defesa também é lido', () => {
+  const m = Livro.monstros(L(300, ['Morcegão ND 3', 'Texto inventado.', 'Morto-vivo Médio', 'Iniciativa +5, Percepção +5, visão no escuro', 'Pontos de Vida 55', 'Defesa 20, Fort +9, Ref +7, Von +4, cura acelerada 2.', 'Deslocamento 9m', 'Corpo a Corpo Garra +10 (1d6+3, 19).', 'For +1, Des +2, Con +0, Int +0, Sab +0, Car +0', 'Tesouro Nenhum.']));
+  assert.strictEqual(m.length, 1);
+  assert.deepStrictEqual([m[0].pv, m[0].defesa, m[0].tipo], [55, 20, 'Morto-vivo']);
+  assert.ok(/cura acelerada/.test(m[0].resistencias));
+});
+
+const magicos = L(342, [
+  'Itens Mágicos', 'Armas', 'Encantos',
+  'Flamejante. A arma causa +1d6 de dano de fogo.', 'Segunda linha do texto.',
+  'Gélida. A arma causa dano de frio.',
+  'Armas Específicas',
+  'Tabela 8-9: Armas Específicas', 'd% Arma Preço', '01-05 Espada de Teste T$ 30.000',
+  'Espada de Teste. Dá +1 em ataque e dano.',
+  'Descrição dos Acessórios',
+  'Anel de Teste. Fornece +2 em Defesa.',
+  'Tabela 8-12: Poções', 'd% Poção Preço', '01 Cura de Teste (óleo) T$ 30', '02-03 Outra Poção T$ 270',
+  'Acessórios',
+]);
+test('lê itens mágicos por seção, com preço da tabela e poções', () => {
+  const r = Livro.itensMagicos(magicos);
+  const por = (n) => r.find((x) => x.nome === n);
+  assert.strictEqual(por('Flamejante').secao, 'Encantos de armas');
+  assert.ok(/Segunda linha/.test(por('Flamejante').descricao));
+  assert.strictEqual(por('Gélida').nome, 'Gélida');
+  assert.strictEqual(por('Espada de Teste').preco, 30000);
+  assert.strictEqual(por('Espada de Teste').secao, 'Armas específicas');
+  assert.strictEqual(por('Cura de Teste (óleo)').secao, 'Poções');
+  assert.strictEqual(por('Outra Poção').preco, 270);
+});
+
+test('lê materiais especiais e preços por tipo de item, na ordem certa das colunas', () => {
+  const m = Livro.materiais(L(172, ['Materiais Especiais', 'Aço-Rubi', 'Metal inventado.', 'Arma. Faz algo.', 'Gelo eterno', 'Gelo inventado.', 'Tabela 3-9: Preço', 'Item Aço-Rubi Adamante Gelo Eterno Madeira Tollon Matéria Vermelha Mitral', 'Arma + T$ 6.000 + T$ 3.000 + T$ 600 + T$ 1.500 + T$ 1.500 + T$ 1.500', 'Armadura leve + T$ 3.000 + T$ 6.000 + T$ 1.500 — + T$ 6.000 + T$ 1.500']));
+  assert.deepStrictEqual(m.map((x) => x.nome), ['Aço-Rubi', 'Gelo Eterno']);
+  assert.strictEqual(m[0].precos.Arma, 6000);
+  assert.strictEqual(m[1].precos.Arma, 600);
+  assert.strictEqual(m[1].precos['Armadura leve'], 1500);
+  assert.ok(/Arma\. Faz algo/.test(m[0].descricao));
+});
+
 console.log(passed + ' testes ok');

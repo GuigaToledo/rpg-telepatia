@@ -68,12 +68,13 @@
     const mt = RE_TIPO.exec(linhas[iTipo].trim());
     const descricao = join(linhas.slice(0, iTipo));
     const corpo = linhas.slice(iTipo + 1);
-    const t = join(corpo);
+    const t0 = join(corpo);
+    const pv = /Pontos de Vida\s*(\d+)/.exec(t0); // em alguns blocos vem antes da Defesa
+    const pm = /Pontos de Mana\s*(\d+)/.exec(t0);
+    const t = t0.replace(/\s*Pontos de (?:Vida|Mana)\s*\d+/g, ' ').replace(/\s+/g, ' ').trim();
     const ini = /Iniciativa\s*([+\-–−]?\d+)(?:\s*,\s*Percepção\s*([+\-–−]?\d+))?(?:\s*,\s*([^]*?))?(?=\sDefesa\s)/.exec(t);
-    const def = /Defesa\s*(\d+)\s*,\s*Fort\s*([+\-–−]?\d+)\s*,\s*Ref\s*([+\-–−]?\d+)\s*,\s*Von\w*\s*([+\-–−]?\d+)(?:\s*,\s*([^]*?))?(?=\sPontos de Vida\s)/.exec(t);
-    const pv = /Pontos de Vida\s*(\d+)/.exec(t);
+    const def = /Defesa\s*(\d+)\s*,\s*Fort\s*([+\-–−]?\d+)\s*,\s*Ref\s*([+\-–−]?\d+)\s*,\s*Von\w*\s*([+\-–−]?\d+)(?:\s*,\s*([^]*?))?(?=\s(?:Deslocamento|Corpo a Corpo|À Distância|Ataque à Distância)\s|$)/.exec(t);
     if (!def || !pv) return null;
-    const pm = /Pontos de Mana\s*(\d+)/.exec(t);
     const desl = /Deslocamento\s*([^]*?)(?=\s(?:Corpo a Corpo|À Distância|Ataque à Distância|For\s*[+\-–—−\d]*\s*,)|$)/.exec(t);
     const iAtq = t.search(/\s(?:Corpo a Corpo|À Distância)\s/);
     const iAtr = t.search(/\sFor\s*[+\-–—−]?\d*\s*,\s*Des/);
@@ -288,15 +289,82 @@
   function parse(linhas) {
     const L = (Array.isArray(linhas) ? linhas : []).filter((x) => x && typeof x.s === 'string' && x.s.trim());
     const mon = monstros(L);
-    const mag = magias(L);
+    const mag = magias(L), mags = itensMagicos(L), mats = materiais(L);
     const desc = descricoes(L, 140, 180);
     const a = comDescricao(armas(L), desc), ar = comDescricao(armaduras(L), desc), it = comDescricao(itens(L), desc);
     return {
-      versao: 1, monstros: mon, magias: mag, armas: a, municoes: municoes(L), armaduras: ar, itens: it, melhorias: melhorias(L), materiais: [],
-      contagens: { monstros: mon.length, magias: mag.length, armas: a.length, armaduras: ar.length, itens: it.length },
+      versao: 1, monstros: mon, magias: mag, armas: a, municoes: municoes(L), armaduras: ar, itens: it, melhorias: melhorias(L), materiais: mats, magicos: mags,
+      contagens: { monstros: mon.length, magicos: mags.length, materiais: mats.length, magias: mag.length, armas: a.length, armaduras: ar.length, itens: it.length },
     };
   }
 
+
+  // ---------- materiais especiais ----------
+  const MATERIAIS = ['Aço-Rubi', 'Adamante', 'Gelo Eterno', 'Madeira Tollon', 'Matéria Vermelha', 'Mitral'];
+  function materiais(L) {
+    const ini = L.findIndex((x) => /^Materiais Especiais$/.test(x.s.trim()));
+    if (ini < 0) return [];
+    const fim = L.findIndex((x, i) => i > ini && /^Tabela 3-9/.test(x.s));
+    const trecho = L.slice(ini + 1, fim > ini ? fim : ini + 80);
+    const out = [];
+    let atual = null;
+    for (const x of trecho) {
+      const s = x.s.trim();
+      const nome = MATERIAIS.find((n) => n.toLowerCase() === s.toLowerCase());
+      if (nome) { atual = { nome, linhas: [], pagina: x.p }; out.push(atual); } else if (atual && !/^(Capítulo\b|Equipamento$)/.test(s)) atual.linhas.push(s);
+    }
+    // preços: uma linha por tipo de item, na ordem das colunas
+    const linhasPreco = {};
+    const iT = fim >= 0 ? fim : -1;
+    for (let i = Math.max(0, iT); i < Math.min(L.length, iT + 20); i++) {
+      const m = /^(Arma|Armadura leve|Armadura pesada|Escudo|Esotéricos)\s+(.+)$/.exec(L[i].s.trim());
+      if (m) linhasPreco[m[1]] = (m[2].match(/\+\s*T\$\s*[\d.]+|—/g) || []).map((v) => (v === '—' ? null : num(v.replace(/[+\sT$]/g, ''))));
+    }
+    return out.map((o) => {
+      const k = MATERIAIS.indexOf(o.nome);
+      const precos = {};
+      Object.keys(linhasPreco).forEach((t) => { precos[t] = linhasPreco[t][k] === undefined ? null : linhasPreco[t][k]; });
+      return { nome: o.nome, descricao: join(o.linhas), precos, pagina: o.pagina };
+    });
+  }
+
+  // ---------- itens mágicos (capítulo "Recompensas") ----------
+  const SECOES_MAG = [[/^Armas$/, 'Encantos de armas'], [/^Armas Específicas$/, 'Armas específicas'], [/^Armaduras$/, 'Encantos de armaduras e escudos'],
+    [/^Armaduras Específicas$/, 'Armaduras específicas'], [/^Escudos Específicos$/, 'Escudos específicos'], [/^Poções$/, 'Poções'], [/^Pergaminhos$/, ''],
+    [/^Descrição dos Acessórios$/, 'Acessórios']];
+  const NAO_NOME = /^(Ativação|Pré-requisito|Pré-requisitos|Exemplo|Tabela|Preço|Observação|Importante)\b/;
+  function itensMagicos(L) {
+    const ini = L.findIndex((x) => /^Itens Mágicos$/.test(x.s.trim()) && x.p >= 330);
+    if (ini < 0) return [];
+    const precos = new Map();
+    const out = [];
+    let sec = '', atual = null, prevFim = true;
+    for (let i = ini; i < L.length; i++) {
+      const x = L[i], s = x.s.trim();
+      if (/^CAPÍTULO\b/.test(s) || /^Artefatos$/.test(s) || x.p > L[ini].p + 18) break;
+      let m;
+      if ((m = /^(?:\d+(?:-\d+)?|\d+\s*-\s*\d+)\s+([A-ZÀ-Ú][^$]*?)\s+(T\$\s*[\d.,]+)$/.exec(s))) { precos.set(norm(m[1]), num(m[2].replace(/T\$\s*/, ''))); atual = null; prevFim = true; continue; }
+      if (/^d%/.test(s)) { atual = null; prevFim = true; continue; }
+      if (/^Tabela\b/.test(s)) { atual = null; prevFim = true; continue; }
+      const sc = SECOES_MAG.find((r) => r[0].test(s));
+      if (sc) { sec = sc[1]; atual = null; prevFim = true; continue; }
+      if (/^(Capítulo\b|Recompensas$)/.test(s)) continue;
+      m = /^([A-ZÀ-Ú][A-Za-zÀ-ú'’ \-]{2,40})\.\s+(\S.*)$/.exec(s);
+      if (sec && m && prevFim && m[1].split(' ').length <= 6 && !NAO_NOME.test(m[1])) { atual = { nome: m[1].trim(), secao: sec, linhas: [m[2]], pagina: x.p }; out.push(atual); }
+      else if (atual) atual.linhas.push(s);
+      prevFim = /[.!?:”")]$/.test(s) || (/^[A-ZÀ-Ú]/.test(s) && s.length <= 24 && !/[,;]$/.test(s));
+    }
+    const pocoes = [];
+    const iP = L.findIndex((x) => /^Tabela 8-12/.test(x.s)), iA = L.findIndex((x, i) => i > iP && /^Acessórios$/.test(x.s.trim()));
+    if (iP >= 0) {
+      const txt = L.slice(iP + 1, iA > iP ? iA : iP + 60).map((x) => x.s).filter((t) => !/^d%/.test(t)).join(' ');
+      const re = /(?:^|\s)\d+(?:-\d+)?\s+([A-ZÀ-Ú][^$]*?)\s+T\$\s*([\d.]+)/g;
+      let m;
+      while ((m = re.exec(txt))) pocoes.push({ nome: m[1].trim().replace(/\s+/g, ' '), secao: 'Poções', preco: num(m[2]), descricao: 'Poção (ou óleo/granada) com o efeito da magia de mesmo nome; o texto entre parênteses indica a forma ou o aprimoramento.', pagina: L[iP].p });
+    }
+    out.forEach((o) => { if (o.secao === 'Encantos de armaduras e escudos' && precos.has(norm(o.nome))) o.secao = 'Armas específicas'; });
+    return pocoes.concat(out.map((o) => ({ nome: o.nome, secao: o.secao, preco: precos.get(norm(o.nome)) === undefined ? null : precos.get(norm(o.nome)), descricao: join(o.linhas), pagina: o.pagina })));
+  }
 
   // ---------- usar no jogo ----------
   // Busca simples (sem acento, sem maiúsculas) em campos de texto de cada item.
@@ -329,5 +397,5 @@
     return X.clean(f);
   }
 
-  T.Livro = { buscar, fichaDe, parse, join, norm, monstros, magias, armas, armaduras, itens, ataquesDe, atributos };
+  T.Livro = { materiais, itensMagicos, buscar, fichaDe, parse, join, norm, monstros, magias, armas, armaduras, itens, ataquesDe, atributos };
 })();

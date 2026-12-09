@@ -19,7 +19,8 @@
     { id: 'armas', nome: 'Armas', campos: ['nome', 'grupo', 'categoria', 'tipoDano', 'descricao'] },
     { id: 'armaduras', nome: 'Armaduras e escudos', campos: ['nome', 'grupo', 'descricao'] },
     { id: 'itens', nome: 'Itens gerais', campos: ['nome', 'descricao'] },
-    { id: 'melhorias', nome: 'Melhorias e munições', campos: ['nome', 'efeito', 'grupo'] },
+    { id: 'magicos', nome: 'Itens mágicos', campos: ['nome', 'secao', 'descricao'] },
+    { id: 'melhorias', nome: 'Melhorias, materiais e munições', campos: ['nome', 'efeito', 'grupo'] },
   ];
 
   function load() {
@@ -32,7 +33,7 @@
 
   function dadosDa(abaId) {
     if (!lib) return [];
-    if (abaId === 'melhorias') return (lib.melhorias || []).map((x) => ({ nome: x.nome, efeito: x.efeito, grupo: x.grupo, pagina: x.pagina })).concat((lib.municoes || []).map((x) => ({ nome: x.nome, efeito: 'Munição · T$ ' + x.preco + ' · ' + x.espacos + ' espaço(s)', grupo: 'Munições', pagina: x.pagina })));
+    if (abaId === 'melhorias') return (lib.materiais || []).map((x) => ({ nome: x.nome, efeito: x.descricao + ' Preço extra: ' + Object.keys(x.precos || {}).map((k) => k + ' ' + (x.precos[k] === null ? '—' : 'T$ ' + x.precos[k])).join(', ') + '.', grupo: 'Materiais especiais', pagina: x.pagina })).concat(lib.melhorias || []).map((x) => ({ nome: x.nome, efeito: x.efeito, grupo: x.grupo, pagina: x.pagina })).concat((lib.municoes || []).map((x) => ({ nome: x.nome, efeito: 'Munição · T$ ' + x.preco + ' · ' + x.espacos + ' espaço(s)', grupo: 'Munições', pagina: x.pagina })));
     return lib[abaId] || [];
   }
 
@@ -66,6 +67,8 @@
     } else if (aba === 'armaduras') {
       add('Categoria', x.grupo); add('Preço', x.preco === null ? '—' : 'T$ ' + x.preco); add('Bônus na Defesa', sg(x.defesa)); add('Penalidade de armadura', x.penalidade); add('Espaços', x.espacos);
       add('Descrição', x.descricao);
+    } else if (aba === 'magicos') {
+      add('Tipo', x.secao); add('Preço', x.preco === null ? '—' : 'T$ ' + x.preco); add('Descrição', x.descricao);
     } else if (aba === 'itens') {
       add('Preço', x.preco === null ? '—' : 'T$ ' + x.preco); add('Espaços', x.espacos); add('Descrição', x.descricao);
     } else {
@@ -130,7 +133,7 @@
     let base = dadosDa(tab);
     const filtro = $('livro-f');
     // filtro por categoria: tipo (monstros/magias) ou grupo (equipamentos)
-    const chave = tab === 'monstros' ? 'tipo' : tab === 'magias' ? 'tipo' : 'grupo';
+    const chave = tab === 'monstros' ? 'tipo' : tab === 'magias' ? 'tipo' : tab === 'magicos' ? 'secao' : 'grupo';
     const vals = Array.from(new Set(base.map((x) => x[chave]).filter(Boolean)));
     const atual = filtro.value;
     filtro.textContent = '';
@@ -157,7 +160,7 @@
       li.addEventListener('keydown', (e) => { if (e.key === 'Enter') abre(); });
       ul.appendChild(li);
     });
-    if (!lista.length) ul.appendChild(el('li', 'livro-vazio', lib ? 'Nada encontrado.' : ''));
+    if (!lista.length) ul.appendChild(el('li', 'livro-vazio', lib ? (base.length ? 'Nada encontrado.' : 'Nada aqui ainda. Se você importou o livro antes desta seção existir, importe o PDF de novo.') : ''));
   }
   function paint() {
     paintTabs();
@@ -184,7 +187,7 @@
       if (!save()) { msg('Li o livro, mas não coube no armazenamento do navegador.'); lib = null; paint(); return; }
       tab = 'monstros'; sel = -1;
       paint();
-      msg('Pronto: ' + c.monstros + ' monstros/NPCs, ' + c.magias + ' magias, ' + c.armas + ' armas, ' + c.armaduras + ' armaduras/escudos e ' + c.itens + ' itens. Fica só neste aparelho.');
+      msg('Pronto: ' + c.monstros + ' monstros/NPCs, ' + c.magias + ' magias, ' + c.armas + ' armas, ' + c.armaduras + ' armaduras/escudos, ' + c.itens + ' itens e ' + (c.magicos || 0) + ' itens mágicos. Fica só neste aparelho.');
     } catch (err) { msg('Não deu para ler o PDF: ' + (err && err.message || err)); }
   }
 
