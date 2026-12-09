@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="715269d755eb">
+<meta name="versao" content="c588f425864a">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=715269d755eb">
+<link rel="stylesheet" href="style.css?v=c588f425864a">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -171,6 +171,7 @@
             <button type="button" data-map-mode="edit" title="Montar o mapa">Editar</button>
           </span>
           <span class="map-tools">
+            <button type="button" class="btn small" id="camp-open" title="Diário, NPCs, locais e missões">Diário</button>
             <button type="button" class="btn small" id="rules-open" hidden title="Regras e combate (só o mestre)">Regras</button>
             <button type="button" class="btn small" id="sheet-open" title="Ficha do personagem">Ficha</button>
             <button type="button" class="btn small" id="map-proj" title="Trocar entre a vista de cima e a isométrica (só muda o desenho)" aria-pressed="false">Isométrico</button>
@@ -220,6 +221,16 @@
         <div class="map-stage">
           <canvas id="map-canvas" aria-label="Mapa"></canvas>
           <canvas id="map-fx" aria-hidden="true"></canvas>
+        </div>
+        <div class="sheet-panel" id="camp-panel" hidden>
+          <div class="sheet-head"><strong>Diário da campanha</strong><button type="button" class="icon-btn" id="camp-close" aria-label="Fechar o diário">✕</button></div>
+          <div id="camp-form" hidden>
+            <div class="sheet-row"><select id="camp-kind" aria-label="Tipo"></select><input id="camp-title" type="text" placeholder="Título" maxlength="80"><input id="camp-tags" type="text" placeholder="Etiquetas (vírgula)" maxlength="80"></div>
+            <textarea id="camp-text" rows="3" maxlength="4000" placeholder="Texto" aria-label="Texto"></textarea>
+            <div class="sheet-row"><button type="button" class="btn small primary" id="camp-add">Guardar (só você vê até liberar)</button></div>
+          </div>
+          <input id="camp-search" type="text" placeholder="Buscar" aria-label="Buscar no diário">
+          <div id="camp-list"></div>
         </div>
         <div class="sheet-panel" id="rules-panel" hidden>
           <div class="sheet-head"><strong>Regras e combate</strong><button type="button" class="icon-btn" id="rules-close" aria-label="Fechar">✕</button></div>
@@ -548,46 +559,48 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=715269d755eb"></script>
-<script src="js/logs.js?v=715269d755eb"></script>
-<script src="js/config.js?v=715269d755eb"></script>
-<script src="js/login.js?v=715269d755eb"></script>
-<script src="js/media.js?v=715269d755eb"></script>
-<script src="js/quality.js?v=715269d755eb"></script>
-<script src="js/net.js?v=715269d755eb"></script>
-<script src="js/dice.js?v=715269d755eb"></script>
-<script src="js/chat.js?v=715269d755eb"></script>
-<script src="js/chat-ui.js?v=715269d755eb"></script>
-<script src="js/music.js?v=715269d755eb"></script>
-<script src="js/recovery.js?v=715269d755eb"></script>
-<script src="js/appaudio.js?v=715269d755eb"></script>
-<script src="js/update.js?v=715269d755eb"></script>
-<script src="js/fallback.js?v=715269d755eb"></script>
-<script src="js/dice-net.js?v=715269d755eb"></script>
-<script src="js/dice-anim.js?v=715269d755eb"></script>
-<script src="js/map-model.js?v=715269d755eb"></script>
-<script src="js/los.js?v=715269d755eb"></script>
-<script src="js/fog.js?v=715269d755eb"></script>
-<script src="js/session.js?v=715269d755eb"></script>
-<script src="js/map-net.js?v=715269d755eb"></script>
-<script src="js/mapgen.js?v=715269d755eb"></script>
-<script src="js/fx.js?v=715269d755eb"></script>
-<script src="js/map-versions.js?v=715269d755eb"></script>
-<script src="js/turns.js?v=715269d755eb"></script>
-<script src="js/sheets.js?v=715269d755eb"></script>
-<script src="js/sheets-ui.js?v=715269d755eb"></script>
-<script src="js/rules.js?v=715269d755eb"></script>
-<script src="js/rules-t20.js?v=715269d755eb"></script>
-<script src="js/combat-ui.js?v=715269d755eb"></script>
-<script src="js/proposals.js?v=715269d755eb"></script>
-<script src="js/intent.js?v=715269d755eb"></script>
-<script src="js/voice.js?v=715269d755eb"></script>
-<script src="js/map-move.js?v=715269d755eb"></script>
-<script src="js/map-editor.js?v=715269d755eb"></script>
-<script src="js/map-store.js?v=715269d755eb"></script>
-<script src="js/map-view.js?v=715269d755eb"></script>
-<script src="js/map-ui.js?v=715269d755eb"></script>
-<script src="js/dice-ui.js?v=715269d755eb"></script>
-<script src="js/app.js?v=715269d755eb"></script>
+<script src="vendor/mqtt.min.js?v=c588f425864a"></script>
+<script src="js/logs.js?v=c588f425864a"></script>
+<script src="js/config.js?v=c588f425864a"></script>
+<script src="js/login.js?v=c588f425864a"></script>
+<script src="js/media.js?v=c588f425864a"></script>
+<script src="js/quality.js?v=c588f425864a"></script>
+<script src="js/net.js?v=c588f425864a"></script>
+<script src="js/dice.js?v=c588f425864a"></script>
+<script src="js/chat.js?v=c588f425864a"></script>
+<script src="js/chat-ui.js?v=c588f425864a"></script>
+<script src="js/music.js?v=c588f425864a"></script>
+<script src="js/recovery.js?v=c588f425864a"></script>
+<script src="js/appaudio.js?v=c588f425864a"></script>
+<script src="js/update.js?v=c588f425864a"></script>
+<script src="js/fallback.js?v=c588f425864a"></script>
+<script src="js/dice-net.js?v=c588f425864a"></script>
+<script src="js/dice-anim.js?v=c588f425864a"></script>
+<script src="js/map-model.js?v=c588f425864a"></script>
+<script src="js/los.js?v=c588f425864a"></script>
+<script src="js/fog.js?v=c588f425864a"></script>
+<script src="js/session.js?v=c588f425864a"></script>
+<script src="js/map-net.js?v=c588f425864a"></script>
+<script src="js/mapgen.js?v=c588f425864a"></script>
+<script src="js/campaign.js?v=c588f425864a"></script>
+<script src="js/campaign-ui.js?v=c588f425864a"></script>
+<script src="js/fx.js?v=c588f425864a"></script>
+<script src="js/map-versions.js?v=c588f425864a"></script>
+<script src="js/turns.js?v=c588f425864a"></script>
+<script src="js/sheets.js?v=c588f425864a"></script>
+<script src="js/sheets-ui.js?v=c588f425864a"></script>
+<script src="js/rules.js?v=c588f425864a"></script>
+<script src="js/rules-t20.js?v=c588f425864a"></script>
+<script src="js/combat-ui.js?v=c588f425864a"></script>
+<script src="js/proposals.js?v=c588f425864a"></script>
+<script src="js/intent.js?v=c588f425864a"></script>
+<script src="js/voice.js?v=c588f425864a"></script>
+<script src="js/map-move.js?v=c588f425864a"></script>
+<script src="js/map-editor.js?v=c588f425864a"></script>
+<script src="js/map-store.js?v=c588f425864a"></script>
+<script src="js/map-view.js?v=c588f425864a"></script>
+<script src="js/map-ui.js?v=c588f425864a"></script>
+<script src="js/dice-ui.js?v=c588f425864a"></script>
+<script src="js/app.js?v=c588f425864a"></script>
 </body>
 </html>

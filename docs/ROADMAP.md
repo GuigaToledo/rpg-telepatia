@@ -85,6 +85,6 @@ documentação para jogadores. **Pronto quando:** checklist de `SEGURANCA_E_TEST
 | F5 | só a parte sem custo: `mapgen.js` (masmorra, floresta, taverna) ligado ao editor. **IA externa não foi feita**: exige conta e chave do dono em plano gratuito |
 | F6 | motor testado + tela do mestre (`combat-ui.js`): pacote vazio de Tormenta 20 ou importado, cadastro de armas, ataque com Aplicar/Descartar e PV guardados; faltam magias e condições na tela, e usar o sorteio justo entre aparelhos |
 | F7 | 11 efeitos em Canvas (`fx.js`, `efeitos.test.js`), o mestre escolhe o efeito e toca no mapa; todos veem (dado extra assinado `fx`); respeita "reduzir movimento"; falta medir 30 fps em celular modesto |
-| F8 | `campaign.js` (diário, NPCs, busca, orçamento de contexto, o que os jogadores veem); falta a tela e a IA opcional |
+| F8 | `campaign.js` + tela do Diário (`campaign-ui.js`): o mestre escreve, busca e libera; só o liberado vai aos jogadores (assinado); falta a IA opcional |
 | F9 | não feita |
 - Atualização: 2.3 feita (versões do mapa: guardar, listar e restaurar no editor, `map-versions.js`, `versoes.test.js`). Restam em F2: camadas e altura (2.1) e imagem de fundo (2.2).

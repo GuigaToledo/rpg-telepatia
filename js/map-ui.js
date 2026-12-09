@@ -108,6 +108,7 @@
     if (r === 'player' && mode === 'edit') { mode = 'play'; $('map-edit').hidden = true; }
     paintTurns();
     if (T.combatUi) T.combatUi.paintButton();
+    if (T.campaignUi) T.campaignUi.paint();
   }
 
   async function declareMaster() {
@@ -116,6 +117,7 @@
     try {
       const fp = await net().becomeMaster(editor.state);
       paintRole();
+      T.campaignUi.onMaster();
       status('Você é o mestre. Chave ' + fp + '. O link de convite copiado agora leva essa chave; quem entra por ele só aceita você.');
       if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Você agora é o mestre do mapa desta mesa (chave ' + fp + ').');
     } catch (err) { status('Não deu para virar mestre: ' + (err.message || err)); }
@@ -299,6 +301,7 @@
   }
   function onAuxData(kind, data) {
     if (kind === 'fx') { onFxData(data); return; }
+    if (kind === 'campaign') { T.campaignUi.receive(data); return; }
     if (kind !== 'turns') return;
     turns = data && data.round >= 1 ? T.Turns.clean(data) : null; // round 0 = combate encerrado
     paintTurns();

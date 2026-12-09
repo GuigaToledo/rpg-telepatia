@@ -84,7 +84,7 @@
     }
 
     // Dados extras do mestre (hoje: 'turns'), assinados do mesmo jeito. Só tipos conhecidos, com tamanho limitado.
-    const AUX = ['turns', 'fx'];
+    const AUX = ['turns', 'fx', 'campaign'];
     const EPHEMERAL = ['fx'];   // acontece uma vez: não é reenviado a quem chega depois
     const auxSent = {};   // mestre: último dado de cada tipo (reenviado a quem chega)
     const auxAt = {};     // jogador: `at` do último aceito de cada tipo

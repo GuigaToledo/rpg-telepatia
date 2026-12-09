@@ -681,6 +681,7 @@
     T.proposals.reset();
     T.sheetsUi.reset();
     T.combatUi.reset();
+    T.campaignUi.reset();
     T.mapUi.reset();
     T.chatUi.stop();
     T.music.reset();
@@ -1486,6 +1487,7 @@
     send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
   });
   T.combatUi.init({ notice: (text) => T.chatUi.notice(text) });
+  T.campaignUi.init();
   T.mapUi.init();
   T.music.init({
     toast,
