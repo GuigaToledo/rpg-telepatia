@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="03226f1c4ab2">
+<meta name="versao" content="0c5a2bc2b1c4">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=03226f1c4ab2">
+<link rel="stylesheet" href="style.css?v=0c5a2bc2b1c4">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -287,6 +287,23 @@
             </div>
             <div id="rules-result"></div>
           </div>
+          <details id="ai-box">
+            <summary>IA opcional (só para frases que as regras não entendem)</summary>
+            <p class="muted-text">Desligada por padrão. A chave fica só neste aparelho, nunca vai para os outros jogadores nem para o código. Planos pagos podem cobrar por uso: confira o limite de gasto no site do provedor.</p>
+            <div class="sheet-row">
+              <label class="check"><input type="checkbox" id="ai-on"> Ligar a IA</label>
+              <select id="ai-provider" aria-label="Provedor"></select>
+              <input id="ai-model" type="text" placeholder="Modelo" maxlength="80" aria-label="Modelo">
+              <input id="ai-cap" type="number" min="1" max="500" title="Máximo de chamadas por dia" aria-label="Chamadas por dia">
+            </div>
+            <div class="sheet-row">
+              <input id="ai-key" type="password" placeholder="Cole a chave aqui" autocomplete="off" aria-label="Chave da API" style="width:260px">
+              <button type="button" class="btn small" id="ai-save">Guardar</button>
+              <button type="button" class="btn small" id="ai-clear">Apagar chave</button>
+              <button type="button" class="btn small" id="ai-test" title="Faz UMA chamada ao provedor (pode gastar do seu plano)">Testar (1 chamada)</button>
+            </div>
+            <p id="ai-msg" class="muted-text" role="status"></p>
+          </details>
           <p id="rules-msg" role="status"></p>
         </div>
         <div class="sheet-panel" id="sheet-panel" hidden>
@@ -302,6 +319,7 @@
           <label class="check" id="map-fog-row" hidden title="Cada jogador recebe só o que os tokens dele enxergam"><input type="checkbox" id="map-fog"> Neblina</label>
         </div>
         <div id="map-cards" aria-live="polite"></div>
+        <div id="ai-cards" aria-live="polite"></div>
         <div class="map-ask" id="map-ask" hidden>
           <button type="button" class="btn small primary" id="map-propose">Pedir ao mestre para mover</button>
         </div>
@@ -579,48 +597,49 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=03226f1c4ab2"></script>
-<script src="js/logs.js?v=03226f1c4ab2"></script>
-<script src="js/config.js?v=03226f1c4ab2"></script>
-<script src="js/login.js?v=03226f1c4ab2"></script>
-<script src="js/media.js?v=03226f1c4ab2"></script>
-<script src="js/quality.js?v=03226f1c4ab2"></script>
-<script src="js/net.js?v=03226f1c4ab2"></script>
-<script src="js/dice.js?v=03226f1c4ab2"></script>
-<script src="js/chat.js?v=03226f1c4ab2"></script>
-<script src="js/chat-ui.js?v=03226f1c4ab2"></script>
-<script src="js/music.js?v=03226f1c4ab2"></script>
-<script src="js/recovery.js?v=03226f1c4ab2"></script>
-<script src="js/appaudio.js?v=03226f1c4ab2"></script>
-<script src="js/update.js?v=03226f1c4ab2"></script>
-<script src="js/fallback.js?v=03226f1c4ab2"></script>
-<script src="js/dice-net.js?v=03226f1c4ab2"></script>
-<script src="js/dice-anim.js?v=03226f1c4ab2"></script>
-<script src="js/map-model.js?v=03226f1c4ab2"></script>
-<script src="js/los.js?v=03226f1c4ab2"></script>
-<script src="js/fog.js?v=03226f1c4ab2"></script>
-<script src="js/session.js?v=03226f1c4ab2"></script>
-<script src="js/map-net.js?v=03226f1c4ab2"></script>
-<script src="js/mapgen.js?v=03226f1c4ab2"></script>
-<script src="js/campaign.js?v=03226f1c4ab2"></script>
-<script src="js/campaign-ui.js?v=03226f1c4ab2"></script>
-<script src="js/fx.js?v=03226f1c4ab2"></script>
-<script src="js/map-versions.js?v=03226f1c4ab2"></script>
-<script src="js/turns.js?v=03226f1c4ab2"></script>
-<script src="js/sheets.js?v=03226f1c4ab2"></script>
-<script src="js/sheets-ui.js?v=03226f1c4ab2"></script>
-<script src="js/rules.js?v=03226f1c4ab2"></script>
-<script src="js/rules-t20.js?v=03226f1c4ab2"></script>
-<script src="js/combat-ui.js?v=03226f1c4ab2"></script>
-<script src="js/proposals.js?v=03226f1c4ab2"></script>
-<script src="js/intent.js?v=03226f1c4ab2"></script>
-<script src="js/voice.js?v=03226f1c4ab2"></script>
-<script src="js/map-move.js?v=03226f1c4ab2"></script>
-<script src="js/map-editor.js?v=03226f1c4ab2"></script>
-<script src="js/map-store.js?v=03226f1c4ab2"></script>
-<script src="js/map-view.js?v=03226f1c4ab2"></script>
-<script src="js/map-ui.js?v=03226f1c4ab2"></script>
-<script src="js/dice-ui.js?v=03226f1c4ab2"></script>
-<script src="js/app.js?v=03226f1c4ab2"></script>
+<script src="vendor/mqtt.min.js?v=0c5a2bc2b1c4"></script>
+<script src="js/logs.js?v=0c5a2bc2b1c4"></script>
+<script src="js/config.js?v=0c5a2bc2b1c4"></script>
+<script src="js/login.js?v=0c5a2bc2b1c4"></script>
+<script src="js/media.js?v=0c5a2bc2b1c4"></script>
+<script src="js/quality.js?v=0c5a2bc2b1c4"></script>
+<script src="js/net.js?v=0c5a2bc2b1c4"></script>
+<script src="js/dice.js?v=0c5a2bc2b1c4"></script>
+<script src="js/chat.js?v=0c5a2bc2b1c4"></script>
+<script src="js/chat-ui.js?v=0c5a2bc2b1c4"></script>
+<script src="js/music.js?v=0c5a2bc2b1c4"></script>
+<script src="js/recovery.js?v=0c5a2bc2b1c4"></script>
+<script src="js/appaudio.js?v=0c5a2bc2b1c4"></script>
+<script src="js/update.js?v=0c5a2bc2b1c4"></script>
+<script src="js/fallback.js?v=0c5a2bc2b1c4"></script>
+<script src="js/dice-net.js?v=0c5a2bc2b1c4"></script>
+<script src="js/dice-anim.js?v=0c5a2bc2b1c4"></script>
+<script src="js/map-model.js?v=0c5a2bc2b1c4"></script>
+<script src="js/los.js?v=0c5a2bc2b1c4"></script>
+<script src="js/fog.js?v=0c5a2bc2b1c4"></script>
+<script src="js/session.js?v=0c5a2bc2b1c4"></script>
+<script src="js/map-net.js?v=0c5a2bc2b1c4"></script>
+<script src="js/mapgen.js?v=0c5a2bc2b1c4"></script>
+<script src="js/campaign.js?v=0c5a2bc2b1c4"></script>
+<script src="js/campaign-ui.js?v=0c5a2bc2b1c4"></script>
+<script src="js/fx.js?v=0c5a2bc2b1c4"></script>
+<script src="js/map-versions.js?v=0c5a2bc2b1c4"></script>
+<script src="js/turns.js?v=0c5a2bc2b1c4"></script>
+<script src="js/sheets.js?v=0c5a2bc2b1c4"></script>
+<script src="js/sheets-ui.js?v=0c5a2bc2b1c4"></script>
+<script src="js/rules.js?v=0c5a2bc2b1c4"></script>
+<script src="js/rules-t20.js?v=0c5a2bc2b1c4"></script>
+<script src="js/ai.js?v=0c5a2bc2b1c4"></script>
+<script src="js/combat-ui.js?v=0c5a2bc2b1c4"></script>
+<script src="js/proposals.js?v=0c5a2bc2b1c4"></script>
+<script src="js/intent.js?v=0c5a2bc2b1c4"></script>
+<script src="js/voice.js?v=0c5a2bc2b1c4"></script>
+<script src="js/map-move.js?v=0c5a2bc2b1c4"></script>
+<script src="js/map-editor.js?v=0c5a2bc2b1c4"></script>
+<script src="js/map-store.js?v=0c5a2bc2b1c4"></script>
+<script src="js/map-view.js?v=0c5a2bc2b1c4"></script>
+<script src="js/map-ui.js?v=0c5a2bc2b1c4"></script>
+<script src="js/dice-ui.js?v=0c5a2bc2b1c4"></script>
+<script src="js/app.js?v=0c5a2bc2b1c4"></script>
 </body>
 </html>

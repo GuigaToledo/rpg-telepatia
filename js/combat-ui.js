@@ -151,8 +151,85 @@
 
   function paintButton() { $('rules-open').hidden = role() !== 'master'; if (role() !== 'master') $('rules-panel').hidden = true; }
 
+  // ---------- IA opcional: configuração (a chave é digitada aqui, só neste aparelho) ----------
+  let ai = null;
+  function paintAi() {
+    const conf = ai.config();
+    $('ai-on').checked = conf.enabled;
+    $('ai-provider').value = conf.provider;
+    $('ai-model').value = conf.model;
+    $('ai-cap').value = conf.dailyCap;
+    $('ai-key').value = '';
+    $('ai-key').placeholder = ai.hasKey() ? 'Chave guardada (cole outra para trocar)' : 'Cole a chave aqui';
+    $('ai-msg').textContent = `Hoje: ${ai.used()} de ${conf.dailyCap} chamadas.`;
+  }
+  function saveAi() {
+    const prov = $('ai-provider').value;
+    const preset = T.AI.PRESETS[prov];
+    const prev = ai.config();
+    const model = $('ai-model').value.trim();
+    ai.setConfig({ enabled: $('ai-on').checked, provider: prov, endpoint: preset.endpoint, model: model || preset.model, dailyCap: Math.round(Number($('ai-cap').value)) || prev.dailyCap });
+    if ($('ai-key').value.trim()) ai.setKey($('ai-key').value);
+    paintAi();
+    $('ai-msg').textContent = 'Guardado neste aparelho. ' + $('ai-msg').textContent;
+  }
+  function initAi() {
+    ai = T.AI.create();
+    T.aiInstance = ai;
+    Object.keys(T.AI.PRESETS).forEach((k) => { const o = el('option', '', T.AI.PRESETS[k].name); o.value = k; $('ai-provider').appendChild(o); });
+    $('ai-provider').addEventListener('change', () => { $('ai-model').value = T.AI.PRESETS[$('ai-provider').value].model; });
+    $('ai-save').addEventListener('click', saveAi);
+    $('ai-clear').addEventListener('click', () => { ai.setKey(''); ai.setConfig({ enabled: false }); paintAi(); $('ai-msg').textContent = 'Chave apagada e IA desligada.'; });
+    $('ai-test').addEventListener('click', async () => {
+      $('ai-msg').textContent = 'Testando…';
+      const r = await ai.interpret('ando três quadrados para o norte');
+      $('ai-msg').textContent = r.ok ? (r.data.type === 'move' ? 'Funcionou: a IA entendeu um movimento.' : 'Respondeu, mas não como esperado: ' + (r.data.ask || r.data.type)) : 'Não funcionou: ' + r.why + '.';
+    });
+    paintAi();
+  }
+
+  // ---------- frases dos jogadores que as regras não entenderam (o mestre decide) ----------
+  const lastVoice = new Map();
+  async function receiveVoice(peer, data) {
+    if (role() !== 'master' || !data || data.t !== 'voice-text') return;
+    const text = typeof data.text === 'string' ? data.text.replace(/[ -]/g, ' ').trim().slice(0, 120) : '';
+    const now = Date.now();
+    if (!text || now - (lastVoice.get(peer) || 0) < 3000) return;
+    lastVoice.set(peer, now);
+    const s = T.mapUi.state();
+    const mine = s ? s.tokens.filter((t) => t.owner === peer) : [];
+    const card = el('div', 'map-card');
+    const who = api && api.peerName ? api.peerName(peer) : 'Jogador';
+    const what = el('span', 'what', `${who} disse: "${text}"`);
+    card.append(what);
+    const done = () => card.remove();
+    const dismiss = el('button', 'btn small', 'Dispensar'); dismiss.type = 'button'; dismiss.addEventListener('click', done);
+    if (mine.length !== 1) { what.textContent += mine.length ? ' (o jogador tem mais de um token: não sei qual)' : ' (o jogador não tem token)'; card.append(dismiss); $('ai-cards').append(card); return; }
+    const token = mine[0];
+    $('ai-cards').append(card);
+    const r = await ai.interpret(text);
+    if (!r.ok) { what.textContent += ` · IA: ${r.why}`; card.append(dismiss); return; }
+    if (r.data.type !== 'move') { what.textContent += ` · IA não entendeu${r.data.ask ? ': ' + r.data.ask : ''}`; card.append(dismiss); return; }
+    const to = [token.x + r.data.dx * r.data.steps, token.y + r.data.dy * r.data.steps];
+    const path = T.MapMove.path(s, token.id, to);
+    what.textContent += ` · IA entendeu: ${token.name} anda ${r.data.steps} (${r.data.dx},${r.data.dy})` + (path.ok ? '' : ` — mas ${path.why}`);
+    if (path.ok) {
+      const ok = el('button', 'btn small primary', 'Aprovar movimento'); ok.type = 'button';
+      ok.addEventListener('click', () => {
+        const cur = T.mapUi.state();
+        const again = T.MapMove.path(cur, token.id, to); // confere de novo no mapa de agora
+        const moved = again.ok && T.mapUi.applyMove(token.id, to[0], to[1]).ok;
+        if (moved && api && api.notice) api.notice(`${token.name} (${who}) andou ${again.cost} quadrado(s) (por voz, aprovado).`);
+        done();
+      });
+      card.append(ok);
+    }
+    card.append(dismiss);
+  }
+
   function init(functions) {
     api = functions;
+    initAi();
     load();
     $('rules-open').addEventListener('click', () => toggle());
     $('rules-close').addEventListener('click', () => toggle(false));
@@ -164,5 +241,5 @@
   }
   function reset() { pending = null; if ($('rules-panel')) { toggle(false); paintButton(); } }
 
-  T.combatUi = { init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
+  T.combatUi = { receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
 })();

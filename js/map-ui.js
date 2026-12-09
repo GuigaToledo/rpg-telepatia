@@ -216,7 +216,15 @@
     const t = (selected && mine.find((x) => x.id === selected)) || (mine.length === 1 ? mine[0] : null);
     if (intent.type === 'rule-question') { status('Isso parece uma pergunta: nada foi feito.'); return; }
     if (intent.type === 'talk') { status('Isso não parece uma ação: nada foi feito.'); return; }
-    if (intent.type === 'unclear') { status(intent.ask || 'Não entendi.'); return; }
+    if (intent.type === 'unclear') {
+      status(intent.ask || 'Não entendi.');
+      // frase que as regras não entenderam (e não é pedido estranho): o mestre pode tentar entender com a IA dele, se ligada
+      if (!intent.hostile && role() === 'player' && net().master && T.chatUi && T.chatUi.chat) {
+        T.chatUi.chat.sendTo(net().master.peer, { t: 'voice-text', text: text.slice(0, 120) });
+        status((intent.ask || 'Não entendi.') + ' Mandei a frase ao mestre.');
+      }
+      return;
+    }
     if (intent.type !== 'move') { status('Entendi "' + intent.type + '", mas ataques, magias e interações entram numa fase futura. Fale com o mestre.'); return; }
     if (!t) { status('Escolha qual token seu vai andar (toque nele) e diga de novo.'); return; }
     const to = T.Intent.destination(intent, [t.x, t.y]);
