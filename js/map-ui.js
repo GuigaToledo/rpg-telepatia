@@ -129,6 +129,7 @@
     askPath = null;
     clearTimeout(saveTimer);
     editor.load(state); // dispara refresh pelo onChange do editor
+    if (view) view.setFog(info && info.fog ? info.fog : '');
     if (info && info.gone && view) status('O mestre saiu: o mapa fica só para ver até ele voltar.');
   }
 
@@ -236,6 +237,7 @@
     const box = $('map-turns');
     const master = r === 'master';
     box.hidden = !(master || turns);
+    $('map-fog-row').hidden = !master;
     $('map-turn-start').hidden = !(master && !turns);
     $('map-turn-next').hidden = !(master && turns);
     $('map-turn-end').hidden = !(master && turns);
@@ -503,6 +505,7 @@
     });
     $('open-map').addEventListener('click', () => ($('map-panel').hidden ? open() : close()));
     $('map-master').addEventListener('click', declareMaster);
+    $('map-fog').addEventListener('change', async (e) => { await net().setFog(e.target.checked, 8); status(e.target.checked ? 'Neblina ligada: cada jogador vê só o que os tokens dele enxergam (raio 8). Você continua vendo tudo.' : 'Neblina desligada.'); });
     $('map-turn-start').addEventListener('click', startCombat);
     $('map-turn-next').addEventListener('click', nextTurn);
     $('map-turn-end').addEventListener('click', () => { setTurns(null); status('Combate encerrado.'); });
@@ -570,6 +573,7 @@
     close();
     selected = null; hover = null;
     turns = null;
+    if (view) view.setFog('');
     if (remote) { editor = null; remote = false; } // da próxima vez, volta aos mapas deste aparelho
     if (view) paintRole();
   }

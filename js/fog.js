@@ -54,5 +54,20 @@
     return { state: Object.assign({}, state, { terrain, walls, tokens }), visible, explored };
   }
 
-  T.Fog = { DEFAULT_RADIUS, filterFor };
+  // Máscara '0'/'1' em corridas (mais curta para enviar): "3,5,2" = 3 zeros, 5 uns, 2 zeros...
+  function packMask(mask) {
+    const runs = [];
+    let cur = '0', n = 0;
+    for (const c of mask) { if (c === cur) n++; else { runs.push(n); cur = c; n = 1; } }
+    runs.push(n);
+    return runs.join(',');
+  }
+  function unpackMask(text, size) {
+    if (typeof text !== 'string' || text.length > 400000 || !/^\d+(,\d+)*$/.test(text)) return null;
+    let out = '', c = '0', total = 0;
+    for (const part of text.split(',')) { total += Number(part); if (total > size) return null; out += c.repeat(Number(part)); c = c === '0' ? '1' : '0'; }
+    return total === size ? out : null;
+  }
+
+  T.Fog = { DEFAULT_RADIUS, filterFor, packMask, unpackMask };
 })();

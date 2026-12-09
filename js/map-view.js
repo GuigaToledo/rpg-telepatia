@@ -141,6 +141,7 @@
     let pinch = null;
     let mode = 'top';      // 'top' | 'iso'
     const proj = () => (mode === 'iso' ? iso(camera) : top(camera));
+    let fog = '';          // máscara '0'/'1' por célula: '0' = fora de vista (escurece); vazia = sem neblina
     let paintMode = false; // true: um dedo/mouse pinta (onPaint) em vez de arrastar o mapa
     let painting = false;
 
@@ -173,6 +174,11 @@
       const first = !state || state.id !== (next && next.id);
       state = next;
       if (first) { overlay = { selected: null, path: null, ok: true, hover: null }; fitted = false; if (width) fit(); }
+      invalidate();
+    }
+
+    function setFog(mask) {
+      fog = typeof mask === 'string' && state && mask.length === state.grid.w * state.grid.h ? mask : '';
       invalidate();
     }
 
@@ -267,6 +273,22 @@
         ctx.globalAlpha = 1;
       }
 
+      // neblina: o que está fora de vista escurece
+      if (fog) {
+        ctx.fillStyle = 'rgba(8,6,12,0.62)';
+        for (let y = v.y0; y < v.y1; y++) {
+          let x = v.x0;
+          while (x < v.x1) {
+            if (fog[y * g.w + x] === '1') { x++; continue; }
+            let end = x + 1;
+            while (end < v.x1 && fog[y * g.w + end] === '0') end++;
+            const [px, py] = p.toPixel(x, y);
+            ctx.fillRect(px, py, (end - x) * s + 0.5, s + 0.5);
+            x = end;
+          }
+        }
+      }
+
       // tokens
       for (const t of state.tokens) {
         if (t.x + t.size < v.x0 || t.x > v.x1 || t.y + t.size < v.y0 || t.y > v.y1) continue;
@@ -343,6 +365,14 @@
           if (px + a < 0 || px - a > width || py + a < 0 || py - L > height) continue;
           const c = state.terrain[y * g.w + x];
           poly(diamond(x, y), TERRAIN_COLOR[c === '#' ? '.' : c] || COLORS.floor, a >= 14 ? COLORS.grid : null);
+        }
+      }
+      if (fog) {
+        for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+          if (fog[y * g.w + x] === '1') continue;
+          const [px, py] = p.toPixel(x, y);
+          if (px + a < 0 || px - a > width || py + a < 0 || py - L > height) continue;
+          poly(diamond(x, y), 'rgba(8,6,12,0.62)');
         }
       }
       // objetos por profundidade (quem está mais atrás é desenhado primeiro)
@@ -510,7 +540,7 @@
 
     function setPaint(on) { paintMode = !!on; if (!paintMode) endPaint(); canvas.style.cursor = paintMode ? 'crosshair' : ''; }
 
-    return { setState, setOverlay, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
+    return { setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
   }
 
   T.MapView = { MIN_SCALE, MAX_SCALE, ISO_WALL, top, iso, fitIso, limitIso, nearestEdge, fitCamera, zoomAt, limit, visible, create };

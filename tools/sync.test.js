@@ -5,7 +5,7 @@ globalThis.window = globalThis;
 globalThis.crypto = require('crypto').webcrypto;
 const memory = {};
 globalThis.localStorage = { getItem: (k) => (k in memory ? memory[k] : null), setItem: (k, v) => { memory[k] = String(v); }, removeItem: (k) => { delete memory[k]; } };
-for (const f of ['map-model', 'map-editor', 'session', 'map-net']) require(path.join(__dirname, '..', 'js', f + '.js'));
+for (const f of ['map-model', 'map-move', 'los', 'fog', 'map-editor', 'session', 'map-net']) require(path.join(__dirname, '..', 'js', f + '.js'));
 const T = globalThis.Telepatia;
 const M = T.MapModel, E = T.MapEditor, S = T.Session, N = T.MapNet;
 let passed = 0;
@@ -186,11 +186,9 @@ test('sem impressão no convite adota a primeira chave e recusa outra depois (co
   assert.strictEqual(p1.net.role, 'player');
   // outro aparelho vira "mestre" e se apresenta a alguém que já conhece a chave desta mesa
   const outro = m.add('outro', { keyStore: memKey() });
-  const p2 = m.add('p2');
-  p2.net.reset();
-  S.known.set('sala-ssh', real.net.identity.fp);
   await outro.net.becomeMaster(E.create(M.create({ id: 'x', name: 'x', w: 5, h: 5 })).state);
-  S.known.set('sala-ssh', real.net.identity.fp); // becomeMaster do impostor anotou a chave dele; volta a do mestre real
+  S.known.set('sala-ssh', real.net.identity.fp); // becomeMaster do impostor anotou a chave dele (memória compartilhada do teste): volta a do mestre real
+  const p2 = m.add('p2'); // só agora, para não receber o aviso do impostor antes de a chave certa estar anotada
   p2.net.receive('outro', { t: 'master-hello', pub: outro.net.identity.pub });
   await quiet();
   assert.strictEqual(p2.net.master, null);
@@ -327,6 +325,50 @@ test('dados extras (turnos) chegam assinados; falsos, repetidos e de tipo descon
   const tarde = m.add('tarde'); const got2 = []; tarde.net.onAux((k, d) => got2.push(d));
   m.join(tarde); await quiet();
   assert.strictEqual(got2.length, 1);
+});
+
+test('neblina: cada jogador recebe só o que o personagem dele vê (inspeção da rede)', async () => {
+  const m = mesa();
+  const mestre = m.add('mestre', { keyStore: memKey() }), p1 = m.add('p1'), p2 = m.add('p2');
+  const ed = E.create(M.create({ id: 'fog1', name: 'Fortaleza', w: 40, h: 20 }));
+  ed.run({ k: 'token-add', token: { id: 'h1', name: 'Heroi1', x: 3, y: 3, owner: 'p1' } });
+  ed.run({ k: 'token-add', token: { id: 'h2', name: 'Heroi2', x: 35, y: 15, owner: 'p2' } });
+  ed.run({ k: 'token-add', token: { id: 'm1', name: 'OrcPerto', x: 5, y: 3 } });
+  ed.run({ k: 'token-add', token: { id: 'm2', name: 'ChefeLonge', x: 36, y: 15 } });
+  ed.run({ k: 'token-add', token: { id: 'm3', name: 'EmboscadaOculta', x: 4, y: 4, hidden: true } });
+  ed.run({ k: 'cells', list: [[30, 2, '~']] });
+  ed.onChange((s, op) => mestre.net.publish(s, op));
+  await mestre.net.becomeMaster(ed.state);
+  m.join(p1); m.join(p2); await quiet();
+  assert.ok(p1.net.state.tokens.some((t) => t.id === 'm2'), 'sem neblina todos veem tudo');
+  m.wire.length = 0;
+  await mestre.net.setFog(true, 6);
+  await quiet();
+  const names = (dev) => dev.net.state.tokens.map((t) => t.id).sort();
+  assert.deepStrictEqual(names(p1), ['h1', 'm1']);
+  assert.deepStrictEqual(names(p2), ['h2', 'm2']);
+  const toP1 = JSON.stringify(m.wire.filter((w) => w.to === 'p1').map((w) => w.data));
+  for (const secret of ['ChefeLonge', 'EmboscadaOculta', 'Heroi2', '"m2"', '"m3"', '"h2"']) assert.ok(!toP1.includes(secret), 'vazou para p1: ' + secret);
+  assert.ok(!p1.net.state.terrain.includes('~'), 'água distante não vazou');
+  assert.strictEqual(p1.net.fogMask.length, 40 * 20);
+  assert.strictEqual(p1.net.fogMask[3 * 40 + 3], '1');
+  assert.strictEqual(p1.net.fogMask[15 * 40 + 35], '0');
+  // o mestre mexe num token: a visão acompanha
+  ed.run({ k: 'token-move', id: 'm1', x: 20, y: 10 });
+  await quiet();
+  assert.deepStrictEqual(names(p1), ['h1']);
+  // desligar devolve o mapa inteiro
+  await mestre.net.setFog(false);
+  await quiet();
+  assert.ok(p1.net.state.tokens.some((t) => t.id === 'm2') && p1.net.fogMask === '');
+});
+
+test('máscara da neblina: empacota, desempacota e recusa lixo', () => {
+  const mask = '0001111100110';
+  assert.strictEqual(T.Fog.unpackMask(T.Fog.packMask(mask), mask.length), mask);
+  assert.strictEqual(T.Fog.unpackMask('3,5', 9), null);
+  assert.strictEqual(T.Fog.unpackMask('x', 1), null);
+  assert.strictEqual(T.Fog.unpackMask('999999999', 5), null);
 });
 
 test('quando o mestre sai, o último mapa fica para ver e o jogador é avisado', async () => {

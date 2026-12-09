@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="c85cebf956e8">
+<meta name="versao" content="c7f1025233d0">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=c85cebf956e8">
+<link rel="stylesheet" href="style.css?v=c7f1025233d0">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -216,6 +216,7 @@
           <button type="button" class="btn small" id="map-turn-start" hidden>Iniciar combate</button>
           <button type="button" class="btn small primary" id="map-turn-next" hidden>Próximo turno</button>
           <button type="button" class="btn small" id="map-turn-end" hidden>Encerrar combate</button>
+          <label class="check" id="map-fog-row" hidden title="Cada jogador recebe só o que os tokens dele enxergam"><input type="checkbox" id="map-fog"> Neblina</label>
         </div>
         <div id="map-cards" aria-live="polite"></div>
         <div class="map-ask" id="map-ask" hidden>
@@ -495,37 +496,39 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=c85cebf956e8"></script>
-<script src="js/logs.js?v=c85cebf956e8"></script>
-<script src="js/config.js?v=c85cebf956e8"></script>
-<script src="js/login.js?v=c85cebf956e8"></script>
-<script src="js/media.js?v=c85cebf956e8"></script>
-<script src="js/quality.js?v=c85cebf956e8"></script>
-<script src="js/net.js?v=c85cebf956e8"></script>
-<script src="js/dice.js?v=c85cebf956e8"></script>
-<script src="js/chat.js?v=c85cebf956e8"></script>
-<script src="js/chat-ui.js?v=c85cebf956e8"></script>
-<script src="js/music.js?v=c85cebf956e8"></script>
-<script src="js/recovery.js?v=c85cebf956e8"></script>
-<script src="js/appaudio.js?v=c85cebf956e8"></script>
-<script src="js/update.js?v=c85cebf956e8"></script>
-<script src="js/fallback.js?v=c85cebf956e8"></script>
-<script src="js/dice-net.js?v=c85cebf956e8"></script>
-<script src="js/dice-anim.js?v=c85cebf956e8"></script>
-<script src="js/map-model.js?v=c85cebf956e8"></script>
-<script src="js/session.js?v=c85cebf956e8"></script>
-<script src="js/map-net.js?v=c85cebf956e8"></script>
-<script src="js/mapgen.js?v=c85cebf956e8"></script>
-<script src="js/turns.js?v=c85cebf956e8"></script>
-<script src="js/proposals.js?v=c85cebf956e8"></script>
-<script src="js/intent.js?v=c85cebf956e8"></script>
-<script src="js/voice.js?v=c85cebf956e8"></script>
-<script src="js/map-move.js?v=c85cebf956e8"></script>
-<script src="js/map-editor.js?v=c85cebf956e8"></script>
-<script src="js/map-store.js?v=c85cebf956e8"></script>
-<script src="js/map-view.js?v=c85cebf956e8"></script>
-<script src="js/map-ui.js?v=c85cebf956e8"></script>
-<script src="js/dice-ui.js?v=c85cebf956e8"></script>
-<script src="js/app.js?v=c85cebf956e8"></script>
+<script src="vendor/mqtt.min.js?v=c7f1025233d0"></script>
+<script src="js/logs.js?v=c7f1025233d0"></script>
+<script src="js/config.js?v=c7f1025233d0"></script>
+<script src="js/login.js?v=c7f1025233d0"></script>
+<script src="js/media.js?v=c7f1025233d0"></script>
+<script src="js/quality.js?v=c7f1025233d0"></script>
+<script src="js/net.js?v=c7f1025233d0"></script>
+<script src="js/dice.js?v=c7f1025233d0"></script>
+<script src="js/chat.js?v=c7f1025233d0"></script>
+<script src="js/chat-ui.js?v=c7f1025233d0"></script>
+<script src="js/music.js?v=c7f1025233d0"></script>
+<script src="js/recovery.js?v=c7f1025233d0"></script>
+<script src="js/appaudio.js?v=c7f1025233d0"></script>
+<script src="js/update.js?v=c7f1025233d0"></script>
+<script src="js/fallback.js?v=c7f1025233d0"></script>
+<script src="js/dice-net.js?v=c7f1025233d0"></script>
+<script src="js/dice-anim.js?v=c7f1025233d0"></script>
+<script src="js/map-model.js?v=c7f1025233d0"></script>
+<script src="js/los.js?v=c7f1025233d0"></script>
+<script src="js/fog.js?v=c7f1025233d0"></script>
+<script src="js/session.js?v=c7f1025233d0"></script>
+<script src="js/map-net.js?v=c7f1025233d0"></script>
+<script src="js/mapgen.js?v=c7f1025233d0"></script>
+<script src="js/turns.js?v=c7f1025233d0"></script>
+<script src="js/proposals.js?v=c7f1025233d0"></script>
+<script src="js/intent.js?v=c7f1025233d0"></script>
+<script src="js/voice.js?v=c7f1025233d0"></script>
+<script src="js/map-move.js?v=c7f1025233d0"></script>
+<script src="js/map-editor.js?v=c7f1025233d0"></script>
+<script src="js/map-store.js?v=c7f1025233d0"></script>
+<script src="js/map-view.js?v=c7f1025233d0"></script>
+<script src="js/map-ui.js?v=c7f1025233d0"></script>
+<script src="js/dice-ui.js?v=c7f1025233d0"></script>
+<script src="js/app.js?v=c7f1025233d0"></script>
 </body>
 </html>

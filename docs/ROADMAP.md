@@ -80,7 +80,7 @@ documentação para jogadores. **Pronto quando:** checklist de `SEGURANCA_E_TEST
 |---|---|
 | F1 mapa (1.1 a 1.7) | feita e testada no Node e no Chrome; falta o teste com 3 abas/aparelhos reais |
 | F2 | turnos com tela e sincronizados pelo mestre (dado extra assinado `map-aux`); núcleos testados: fichas (`sheets.js`), linha de visão e alcance (`los.js`); **faltam as telas** de ficha, camadas/altura (2.1), imagem de fundo (2.2) e versões do mapa (2.3) |
-| F3 | núcleo da neblina (`fog.js`) com teste de vazamento; **falta ligar ao envio por jogador e à tela** |
+| F3 | neblina ligada: o mestre filtra e assina o mapa de cada jogador (só o que os tokens dele veem; teste inspeciona a rede), com escurecimento na tela; falta luz com raio e camada só do mestre |
 | F4 | `intent.js` (≥ 60 frases), `voice.js` (voz do navegador ou digitar) e ligação à proposta; falta o spike em Windows/APK |
 | F5 | só a parte sem custo: `mapgen.js` (masmorra, floresta, taverna) ligado ao editor. **IA externa não foi feita**: exige conta e chave do dono em plano gratuito |
 | F6 | `rules.js` + `rules-t20.js` (estrutura vazia para o mestre cadastrar) com `regras.test.js`; falta tela de cadastro e ligar ao combate no mapa |

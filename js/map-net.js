@@ -31,6 +31,8 @@
       lastAt: 0,               // `at` do último mapa aceito
       master: null,            // { pub, fp, peer } conhecido por este aparelho
       identity: null,          // só no mestre: { priv, pub, fp }
+      fog: { on: false, radius: 8 }, // mestre: neblina por jogador
+      fogMask: '',             // jogador: o que ele vê agora ('1' à vista), vem assinado
     };
     let sentVersion = -1;      // versão que os outros já têm (no mestre)
     let pending = [];          // operações ainda não enviadas (no mestre)
@@ -107,19 +109,39 @@
     const auxListeners = [];
     const emitAux = (kind, data) => auxListeners.forEach((fn) => { try { fn(kind, data); } catch (err) { console.warn('map-net', err); } });
 
+    // Neblina (Fase 3): com ela ligada, cada jogador recebe SÓ o que os tokens dele enxergam (filtrado aqui, antes de enviar).
+    const explored = new Map();   // jogador -> máscara do que já explorou
     async function sendState(peers, all) {
       const state = net.state;
-      const at = stamp();
-      const sig = await S.sign(net.identity.priv, { k: 'map-state', room: api.room(), at, state });
-      const text = JSON.stringify(state);
-      const n = Math.max(1, Math.ceil(text.length / PART));
       const id = Math.random().toString(36).slice(2, 10);
       for (const p of peers) {
+        const at = stamp();
+        let body = state, fog;
+        if (net.fog.on) {
+          const viewers = state.tokens.filter((t) => t.owner === p).map((t) => t.id);
+          const f = T.Fog.filterFor(state, viewers, { radius: net.fog.radius, explored: explored.get(p) });
+          explored.set(p, f.explored);
+          body = f.state; fog = T.Fog.packMask(f.visible);
+        }
+        const sig = await S.sign(net.identity.priv, { k: 'map-state', room: api.room(), at, state: body, fog });
+        const text = JSON.stringify(fog === undefined ? body : { fogged: true, state: body, fog });
+        const n = Math.max(1, Math.ceil(text.length / PART));
         for (let i = 0; i < n; i++) {
-          api.send(p, { t: 'map-state', id, i, n, at, data: text.slice(i * PART, (i + 1) * PART), sig: i === n - 1 ? sig : undefined });
+          api.send(p, { t: 'map-state', id: id + p.slice(0, 6), i, n, at, data: text.slice(i * PART, (i + 1) * PART), sig: i === n - 1 ? sig : undefined });
         }
       }
       if (all) sentVersion = state.version;
+    }
+
+    // Liga/desliga a neblina (só o mestre). Reenvia o mapa a todos já filtrado (ou inteiro, se desligou).
+    async function setFog(on, radius) {
+      if (net.role !== 'master') return false;
+      net.fog = { on: !!on, radius: Number.isInteger(radius) && radius >= 1 && radius <= 30 ? radius : net.fog.radius };
+      if (!on) explored.clear();
+      forceFull = true;
+      pending = [];
+      if (net.state) await flush();
+      return true;
     }
 
     // O editor avisa de cada mudança; juntamos o que vier em seguida e mandamos uma vez.
@@ -143,7 +165,7 @@
       pending = [];
       const peers = api.peers();
       if (!peers.length) { sentVersion = state.version; forceFull = false; return; }
-      if (forceFull || sentVersion < 0 || ops.length === 0 || state.version - ops.length !== sentVersion) {
+      if (net.fog.on || forceFull || sentVersion < 0 || ops.length === 0 || state.version - ops.length !== sentVersion) {
         forceFull = false;
         await sendState(peers, true);
         return;
@@ -226,21 +248,24 @@
       assembling.delete(peer);
       let state;
       try { state = JSON.parse(a.parts.join('')); } catch (_) { return; }
-      await accept(state, a.at, a.sig);
+      let fog;
+      if (state && state.fogged === true) { fog = state.fog; state = state.state; }
+      await accept(state, a.at, a.sig, fog);
     }
 
-    async function accept(raw, at, sig) {
+    async function accept(raw, at, sig, fog) {
       if (!Number.isFinite(at) || typeof sig !== 'string') return refuse('sem assinatura');
-      if (!(await S.verify(net.master.pub, { k: 'map-state', room: api.room(), at, state: raw }, sig))) return refuse('assinatura inválida');
+      if (!(await S.verify(net.master.pub, { k: 'map-state', room: api.room(), at, state: raw, fog }, sig))) return refuse('assinatura inválida');
       const state = M.clean(raw);
       if (!state) return refuse('mapa inválido');
       const cur = net.state;
       const sameMap = cur && cur.id === state.id;
       // Mapa já visto (repetido ou antigo) não volta: mesma identidade só avança de versão; outra identidade só se for mais nova.
-      if (sameMap ? state.version <= cur.version : at <= net.lastAt) return false;
+      if (sameMap ? (state.version < cur.version || (state.version === cur.version && at <= net.lastAt)) : at <= net.lastAt) return false;
       net.state = state;
+      net.fogMask = typeof fog === 'string' ? (T.Fog.unpackMask(fog, state.grid.w * state.grid.h) || '') : '';
       net.lastAt = Math.max(net.lastAt, at);
-      emit(state, { full: true });
+      emit(state, { full: true, fog: net.fogMask });
       return true;
     }
 
@@ -286,7 +311,7 @@
       assembling.clear(); served.clear(); noticed.clear();
       pending = []; sentVersion = -1; forceFull = false;
       Object.keys(auxSent).forEach((k) => delete auxSent[k]); Object.keys(auxAt).forEach((k) => delete auxAt[k]);
-      net.role = 'none'; net.state = null; net.lastAt = 0; net.master = null;
+      net.role = 'none'; net.state = null; net.lastAt = 0; net.master = null; net.fog = { on: false, radius: 8 }; net.fogMask = ''; explored.clear();
     }
 
     // Assinatura e conferência para outras mensagens do mestre (respostas às propostas).
@@ -301,7 +326,7 @@
     // Quem está na mesa agora, para o mestre escolher o dono de cada token.
     const peerList = () => api.peers().map((id) => ({ id, name: api.peerName(id) }));
 
-    return Object.assign(net, { sendAux, onAux: (fn) => auxListeners.push(fn), selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
+    return Object.assign(net, { setFog, sendAux, onAux: (fn) => auxListeners.push(fn), selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
   }
 
   T.MapNet = { PART, MAX_PARTS, MAX_OPS, create };
