@@ -122,7 +122,7 @@
     if (!pending || !pending.r.ok) return;
     const { r, actors, at, tg } = pending;
     const after = T.Rules.apply({ actors }, r.changes).actors;
-    for (const id of Object.keys(after)) { const a = after[id]; stats[id] = { hp: a.hp, pm: a.pm, defense: a.defense, attrs: a.attrs || {}, conditions: a.conditions || [] }; }
+    for (const id of Object.keys(after)) { const a = after[id]; stats[id] = Object.assign({}, stats[id], { hp: a.hp, pm: a.pm, defense: a.defense, attrs: a.attrs || {}, conditions: a.conditions || [] }); }
     saveStats();
     const dmg = r.changes.filter((c) => c.type === 'hp').reduce((n, c) => n + c.delta, 0);
     if (api && api.notice) api.notice(`${at.name} atacou ${tg.name}: ${r.crit ? 'crítico' : r.hit ? 'acertou' : 'errou'}${r.hit ? `, ${-dmg} de dano (PV ${after[tg.id].hp.cur}/${after[tg.id].hp.max})` : ''}.`);
@@ -257,7 +257,8 @@
     const prev = stats[tokenId] || { hp: { cur: 10, max: 10 }, pm: { cur: 0, max: 0 }, defense: 10, attrs: {}, conditions: [] };
     stats[tokenId] = {
       hp: s.hp ? Object.assign({}, s.hp) : prev.hp, pm: s.pm ? Object.assign({}, s.pm) : prev.pm,
-      defense: Number.isFinite(s.defense) ? s.defense : prev.defense, attrs: Object.assign({}, prev.attrs, s.attrs || {}), conditions: prev.conditions || [],
+      defense: Number.isFinite(s.defense) ? s.defense : prev.defense, attrs: Object.assign({}, prev.attrs, s.attrs || {}), conditions: Array.isArray(s.conditions) ? s.conditions : (prev.conditions || []),
+      items: Array.isArray(s.items) ? s.items : prev.items, notes: typeof s.notes === 'string' ? s.notes : prev.notes, fichaId: typeof s.fichaId === 'string' ? s.fichaId : prev.fichaId,
     };
     saveStats();
     if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw(); // os medidores do mapa acompanham
@@ -285,5 +286,8 @@
     return sh ? { hp: sh.hp, pm: sh.pm && sh.pm.max ? sh.pm : null } : null;
   }
 
-  T.combatUi = { applyHp, barsOf, setStats, receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
+  // Números guardados de um token (cópia) e a lista de condições do pacote de regras.
+  const getStats = (id) => (stats[id] ? JSON.parse(JSON.stringify(stats[id])) : null);
+  const conditionList = () => (pack && Array.isArray(pack.conditions) ? pack.conditions.map((c) => ({ id: c.id, name: c.name })) : []);
+  T.combatUi = { getStats, conditionList, applyHp, barsOf, setStats, receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
 })();

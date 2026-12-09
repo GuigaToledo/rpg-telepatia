@@ -270,5 +270,19 @@
     });
   }
 
-  T.T20 = { ATTRS, SKILLS, LIM, blank, clean, modOf, meioNivel, bonusTreino, defesa, totalPericia, cargaMax, levantar, cargaTotal, cdMagia, sobrecarregado, ataqueBonus, parseCritico, parseDados, ataqueSpec, danoSpec, periciaSpec, magiaSpec, modsDaMagia, custoMagia, usaBonusDefesa, novoDia, bonusDefesaAtivo, mudaPv, mudaPm, gastaPm, toSimple, fromPdfFields, parseMagias };
+  // Ficha T20 a partir dos números guardados de um token (nome, PV, PM, defesa, atributos, itens, notas).
+  function fromToken(nome, st) {
+    const f = blank();
+    const s = st || {};
+    f.nome = txt(nome, LIM.curto) || 'Token';
+    ATTRS.forEach((a) => { const v = s.attrs && Number.isFinite(s.attrs[a]) ? Math.round(s.attrs[a]) : 0; f.attrs[a].mod = v; f.attrs[a].score = Math.max(1, Math.min(60, 10 + 2 * v)); });
+    if (s.hp) f.pv = { max: Math.max(1, int(s.hp.max, 1, 9999, 10)), cur: int(s.hp.cur, 0, 9999, 10) };
+    if (s.pm) f.pm = { max: int(s.pm.max, 0, 9999, 0), cur: int(s.pm.cur, 0, 9999, 0) };
+    f.defesa = { atr: 'DES', usaAtr: false, armadura: 0, escudo: 0, outros: int((Number.isFinite(s.defense) ? s.defense : 10) - 10, -50, 99, 0), penalidade: 0 };
+    f.equipamento = (Array.isArray(s.items) ? s.items : []).slice(0, LIM.equip).map((i) => ({ item: txt(i.nome, LIM.itens) + (i.qtd > 1 ? ' x' + i.qtd : ''), peso: 0 }));
+    f.textos.anotacoes = txt(s.notes, LIM.texto);
+    return clean(f);
+  }
+
+  T.T20 = { fromToken, ATTRS, SKILLS, LIM, blank, clean, modOf, meioNivel, bonusTreino, defesa, totalPericia, cargaMax, levantar, cargaTotal, cdMagia, sobrecarregado, ataqueBonus, parseCritico, parseDados, ataqueSpec, danoSpec, periciaSpec, magiaSpec, modsDaMagia, custoMagia, usaBonusDefesa, novoDia, bonusDefesaAtivo, mudaPv, mudaPm, gastaPm, toSimple, fromPdfFields, parseMagias };
 })();

@@ -86,7 +86,7 @@
     if (!id) { msg('Não deu para criar o token (sem mapa, sem lugar ou você não é o mestre).'); return; }
     const attrs = {};
     ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'].forEach((a) => { attrs[a] = m.atributos && typeof m.atributos[a] === 'number' ? m.atributos[a] : 0; });
-    if (T.combatUi && T.combatUi.setStats) T.combatUi.setStats(id, { hp: { cur: m.pv, max: m.pv }, pm: m.pm ? { cur: m.pm, max: m.pm } : undefined, defense: m.defesa, attrs });
+    if (T.combatUi && T.combatUi.setStats) T.combatUi.setStats(id, { hp: { cur: m.pv, max: m.pv }, pm: m.pm ? { cur: m.pm, max: m.pm } : undefined, defense: m.defesa, attrs, items: m.equipamento ? [{ nome: m.equipamento.replace(/\.$/, '').slice(0, 80), qtd: 1 }] : [], notes: [m.habilidades && m.habilidades.join(' '), m.tesouro && 'Tesouro: ' + m.tesouro].filter(Boolean).join('\n').slice(0, 3000) });
     msg('Token "' + m.nome + '" criado no mapa com PV ' + m.pv + ' e defesa ' + m.defesa + '.');
   }
   function criarFicha(m) {
@@ -212,5 +212,13 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('livro-modal').hidden) { e.stopPropagation(); close(); } }, true);
   }
 
-  T.livroUi = { init, open, close, reset, linhasDe, textoDe };
+  // Nomes de armas, armaduras, itens e itens mágicos da biblioteca importada (para sugerir ao pôr itens num token).
+  function nomes() {
+    if (!lib) load();
+    if (!lib) return [];
+    const todos = [].concat(lib.armas || [], lib.armaduras || [], lib.itens || [], lib.magicos || []).map((x) => x.nome);
+    return Array.from(new Set(todos)).slice(0, 800);
+  }
+
+  T.livroUi = { nomes, init, open, close, reset, linhasDe, textoDe };
 })();
