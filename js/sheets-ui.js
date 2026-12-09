@@ -156,10 +156,20 @@
     try {
       if (file) {
         if (file.size > 8 * 1024 * 1024) { say('Arquivo grande demais (máx. 8 MB).'); return; }
-        if (/^image\//.test(file.type)) image = await shrinkImage(file);
+        if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+          say('Lendo o PDF…');
+          const r = await T.PdfRead.read(file);
+          text = r.text;
+          image = r.imageUrl; // só vem se o PDF for escaneado (quase sem texto)
+          if (!text.trim() && !image) { say('Não achei texto nem páginas legíveis nesse PDF.'); return; }
+        } else if (/^image\//.test(file.type)) image = await shrinkImage(file);
         else text = (await file.text()).slice(0, T.SheetImport.MAX_TEXT * 4);
       }
-    } catch (err) { say('Não deu para ler o arquivo: ' + (err.message || err)); return; }
+    } catch (err) {
+      const m = String((err && err.message) || err);
+      say(/password|encrypt/i.test(m) ? 'Esse PDF tem senha: tire a senha e tente de novo.' : /pdf|xref|stream|format/i.test(m) ? 'Esse PDF está danificado ou não é um PDF válido.' : 'Não deu para ler o arquivo: ' + m);
+      return;
+    }
     if (!text.trim() && !image) { say('Escolha um arquivo, cole o texto ou envie uma foto.'); return; }
     let d = image ? T.SheetImport.finish(null) : T.SheetImport.fromAny(text);
     const ai = T.aiInstance;
@@ -171,7 +181,7 @@
       const r = await ai.extractSheet({ text: text.trim().slice(0, 9000), imageUrl: image || undefined });
       if (r.ok) { const ai2 = T.SheetImport.finish(r.raw); if (ai2.found.length) { d = ai2; note = 'Lida com a IA. '; } else note = 'A IA não achou campos. '; }
       else note = 'IA: ' + r.why + '. ';
-    } else if (image) { say('Foto precisa da IA ligada (o mestre liga em Regras → IA opcional).'); return; }
+    } else if (image) { say('Esse arquivo é uma imagem (foto ou PDF escaneado) e precisa da IA ligada (o mestre liga em Regras → IA opcional). Se tiver o texto, cole-o.'); return; }
     if (!d.found.length) { say(note + 'Não achei nada que pareça uma ficha. Confira o texto ou ligue a IA.'); return; }
     draft = d;
     paintPreview(note);

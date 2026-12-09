@@ -1,0 +1,1 @@
+pdf.js (Mozilla) versao 6.5.438, licenca Apache-2.0, do registro npm (pdfjs-dist), hash sha512 conferido. Usado so para ler texto de fichas em PDF, no aparelho do usuario.
