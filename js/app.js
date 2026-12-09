@@ -683,6 +683,7 @@
     T.sheetsUi.reset();
     T.combatUi.reset();
     T.t20Ui.reset();
+    T.livroUi.reset();
     T.campaignUi.reset();
     T.mapUi.reset();
     T.chatUi.stop();
@@ -1513,6 +1514,7 @@
     say: (texto) => { const c = T.chatUi.chat; if (c) c.send('geral', Object.assign({ body: texto }, { name: cfg.name || 'Aventureiro', photo: myPhoto() })); else T.chatUi.notice(texto); },
     notice: (text) => T.chatUi.notice(text),
   });
+  T.livroUi.init();
   T.combatUi.init({ notice: (text) => T.chatUi.notice(text), peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; } });
   T.campaignUi.init();
   T.mapUi.init();

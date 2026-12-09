@@ -95,5 +95,41 @@
     return { text, imageUrl, pages: doc.numPages, fields: campos };
   }
 
-  T.PdfRead = { MAX_PAGES, linesFromItems, fieldsToText, read };
+  // Linhas na ORDEM DO PDF (fluxo de conteúdo): é a que mantém fichas de monstro, magias e tabelas coerentes.
+  // Quebra a linha quando o texto muda de altura ou o PDF marca fim de linha.
+  function linesInOrder(items) {
+    const out = [];
+    let cur = '', y = null;
+    for (const it of items || []) {
+      if (!it || typeof it.str !== 'string' || !Array.isArray(it.transform)) continue;
+      const iy = it.transform[5];
+      if (cur && y !== null && Math.abs(iy - y) > 3) { out.push(cur); cur = ''; }
+      if (it.str.trim()) cur = cur ? cur + (/\s$/.test(cur) || /^\s/.test(it.str) ? '' : ' ') + it.str.trim() : it.str.trim();
+      y = iy;
+      if (it.hasEOL && cur) { out.push(cur); cur = ''; }
+    }
+    if (cur) out.push(cur);
+    // o PDF separa "Execução" de ":" em pedaços; cola a pontuação de volta
+    return out.map((s) => s.replace(/\s+/g, ' ').replace(/\s([:;,.!?)])/g, '$1').replace(/\(\s/g, '(').trim()).filter(Boolean);
+  }
+
+  // Livro inteiro (centenas de páginas, sem limite de tamanho): devolve [{ p, s }]. Nada sai do aparelho.
+  async function readBook(file, onProgress) {
+    if (!file) throw new Error('Sem arquivo');
+    const pdfjs = await load();
+    const data = new Uint8Array(await file.arrayBuffer());
+    const doc = await pdfjs.getDocument({ data, isEvalSupported: false, disableFontFace: true }).promise;
+    const all = [];
+    const total = doc.numPages;
+    for (let i = 1; i <= total; i++) {
+      const page = await doc.getPage(i);
+      for (const s of linesInOrder((await page.getTextContent()).items)) all.push({ p: i, s });
+      page.cleanup();
+      if (onProgress && (i % 10 === 0 || i === total)) onProgress(i, total);
+    }
+    try { await doc.destroy(); } catch (_) { /* ok */ }
+    return all;
+  }
+
+  T.PdfRead = { MAX_PAGES, linesFromItems, linesInOrder, fieldsToText, read, readBook };
 })();

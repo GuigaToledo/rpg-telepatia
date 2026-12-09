@@ -513,5 +513,15 @@
   }
   function reset() { if ($('t20-modal') && !$('t20-modal').hidden) close(); }
 
-  T.t20Ui = { init, open, close, reset, barsFor, applyEffect, current: () => t };
+  // Guarda uma ficha pronta (ex.: monstro da biblioteca) numa vaga nova. Devolve o id ou '' se estiver cheio.
+  function addSheet(sheet) {
+    if (!data) load();
+    if (Object.keys(data.sheets).length >= MAX_SLOTS) return '';
+    const id = 'f' + Date.now().toString(36) + Math.floor(Math.random() * 99);
+    data.sheets[id] = X.clean(sheet);
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) { delete data.sheets[id]; return ''; }
+    return id;
+  }
+
+  T.t20Ui = { addSheet, init, open, close, reset, barsFor, applyEffect, current: () => t };
 })();
