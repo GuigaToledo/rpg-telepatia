@@ -71,6 +71,17 @@
   const sessionOf = (sdp) => (/^o=.*$/m.exec(sdp) || [''])[0];
   const isTurn = (s) => s && typeof s.urls === 'string' && /^turns?:[^\s]+$/.test(s.urls);
 
+  // Diagnóstico: tipo de rede do aparelho, quando o navegador informa (celulares Android).
+  const netType = () => (navigator.connection && navigator.connection.type ? String(navigator.connection.type) : '');
+  const NET_NAMES = { wifi: 'Wi-Fi', cellular: 'dados móveis', ethernet: 'cabo', none: 'sem rede', bluetooth: 'Bluetooth', vpn: 'VPN' };
+  const netName = (t) => NET_NAMES[t] || t;
+  // ['host', 'host', 'srflx'] -> 'host×2, srflx'
+  const tally = (list) => {
+    const n = {};
+    list.forEach((x) => { n[x] = (n[x] || 0) + 1; });
+    return Object.keys(n).sort().map((k) => (n[k] > 1 ? `${k}×${n[k]}` : k)).join(', ') || 'nenhum';
+  };
+
   // A chave e o nome do canal saem do mesmo cálculo lento (PBKDF2). Antes o canal era um SHA-256
   // simples do código: quem olhasse o servidor público conseguia testar códigos muito rápido,
   // achar o da sala e abrir as mensagens.
@@ -142,6 +153,67 @@
         this.clients.push(client);
       });
       this.timer = setInterval(() => this._tick(), 1000);
+      // Avisa a mesa na hora quando a tela apaga, o app vai para trás ou a rede troca.
+      this._onDevice = () => !this.closed && this._ping();
+      document.addEventListener('visibilitychange', this._onDevice);
+      if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', this._onDevice);
+    }
+
+    _ping() {
+      const up = Array.from(this.peers.values()).filter((p) => p.connection === 'connected').map((p) => p.id);
+      this._send({ t: 'ping', up, rede: netType(), fundo: document.hidden });
+    }
+
+    // Diagnóstico: anota quando o aparelho de alguém troca de rede ou vai para segundo plano.
+    _noteDevice(peer, msg) {
+      if (typeof msg.fundo === 'boolean' && msg.fundo !== peer.fundo) {
+        if (peer.fundo !== undefined || msg.fundo) this._log(peer, msg.fundo ? 'foi para segundo plano (tela apagada ou outro app na frente)' : 'voltou para a frente');
+        peer.fundo = msg.fundo;
+      }
+      const rede = typeof msg.rede === 'string' ? msg.rede.slice(0, 16) : '';
+      if (rede && rede !== peer.rede) {
+        this._log(peer, peer.rede ? `trocou de rede: ${netName(peer.rede)} → ${netName(rede)}` : `rede: ${netName(rede)}`);
+        peer.rede = rede;
+      }
+    }
+
+    // Diagnóstico: por quais tipos de endereço cada lado tentou e quantos testes tiveram resposta.
+    // Só os tipos (host = rede local, srflx = endereço público, relay = retransmissor), nunca os IPs.
+    async _snapshotIce(peer, pc) {
+      try {
+        const stats = await pc.getStats();
+        const local = [];
+        const remote = [];
+        const pairs = [];
+        let sent = 0;
+        let got = 0;
+        stats.forEach((s) => {
+          const kind = `${s.candidateType}${s.protocol === 'tcp' ? '/tcp' : ''}`;
+          if (s.type === 'local-candidate') local.push(kind);
+          else if (s.type === 'remote-candidate') remote.push(kind);
+          else if (s.type === 'candidate-pair') {
+            pairs.push(s.state);
+            sent += s.requestsSent || 0;
+            got += s.responsesReceived || 0;
+          }
+        });
+        if (peer.pc !== pc) return;
+        peer.ice = { link: peer.link, gathering: pc.iceGatheringState, local, remote, pairs, sent, got };
+      } catch (_) { /* ligação já fechada */ }
+    }
+
+    // Diagnóstico: resumo de uma tentativa que não ligou (repetições iguais não são anotadas de novo).
+    _logIce(peer) {
+      const pc = peer.pc;
+      const ice = peer.ice && peer.ice.link === peer.link ? peer.ice : null;
+      const errors = Array.from(peer.iceErrors || []).join(', ') || 'nenhum';
+      const text = ice
+        ? `meus endereços: ${tally(ice.local)} (busca ${ice.gathering}); dele: ${tally(ice.remote)}; `
+          + `pares: ${tally(ice.pairs)}; testes ${ice.sent} enviados, ${ice.got} respondidos; erros STUN: ${errors}; sinal ${pc.signalingState}`
+        : `sem dados de rede ainda; erros STUN: ${errors}; sinal ${pc.signalingState}`;
+      if (text === peer.iceText) return;
+      peer.iceText = text;
+      this._log(peer, `tentativa ${peer.link} não ligou: ${text}`);
     }
 
     async _send(msg, brokers) {
@@ -206,7 +278,10 @@
       }
       peer.lastSeen = Date.now();
       if (msg.mobile) peer.mobile = true;
-      if (msg.t === 'ping') peer.up = Array.isArray(msg.up) ? msg.up.slice(0, 20).map(String) : [];
+      if (msg.t === 'ping') {
+        peer.up = Array.isArray(msg.up) ? msg.up.slice(0, 20).map(String) : [];
+        this._noteDevice(peer, msg);
+      }
 
       if (msg.t === 'hello' || (msg.t === 'ping' && isNew)) this._send({ t: 'welcome', to: msg.from, turn: this.turn });
       // Quem tem o maior id faz a oferta; o outro apenas responde.
@@ -290,6 +365,7 @@
 
     // Cria (ou recria) a ligação direta com um participante.
     _newLink(peer, link) {
+      if (peer.pc && peer.connection !== 'connected') this._logIce(peer);
       this._closeLink(peer);
       this._log(peer, `nova tentativa ${link} (caminho ${peer.retries % 4}, ${peer.offerer ? 'eu ofereço' : 'ele oferece'}${peer.mobile ? ', celular' : ''})`);
       const pc = new RTCPeerConnection(this._strategy(peer));
@@ -327,6 +403,8 @@
       peer.files = pc.createDataChannel('arquivos', { negotiated: true, id: 2 });
       if (this.events.onChannels) this.events.onChannels(peer);
       pc.onicecandidate = (e) => e.candidate && this._send({ t: 'ice', to: peer.id, link, candidate: e.candidate });
+      peer.iceErrors = new Set();
+      pc.onicecandidateerror = (e) => { if (peer.pc === pc && peer.iceErrors.size < 6) peer.iceErrors.add(String(e.errorCode)); };
       pc.ontrack = (e) => {
         if (peer.pc !== pc) return;
         const slot = SLOTS[pc.getTransceivers().indexOf(e.transceiver)];
@@ -448,8 +526,7 @@
       // Há gente na mesa mas o servidor ficou mudo: abre as conexões com ele de novo.
       if (this.peers.size && now - this.heardAt > 15000 && now - this.revivedAt > 20000) this._reviveServers();
       if (this.ticks % 3 === 1) {
-        const up = Array.from(this.peers.values()).filter((p) => p.connection === 'connected').map((p) => p.id);
-        this._send({ t: 'ping', up });
+        this._ping();
       }
       for (const peer of Array.from(this.peers.values())) {
         const pc = peer.pc;
@@ -469,6 +546,7 @@
         }
         if (!peer.badSince) peer.badSince = now;
         if (!peer.downSince) peer.downSince = now;
+        if (pc && this.ticks % 2 === 0) this._snapshotIce(peer, pc);
         const age = now - peer.badSince;
         const patience = PATIENCE[peer.retries % PATIENCE.length]; // rápidas e longas se alternam; nunca desiste
         if (peer.offerer) {
@@ -652,6 +730,7 @@
     _remove(id) {
       const peer = this.peers.get(id);
       if (!peer) return;
+      if (peer.pc && peer.connection !== 'connected') this._logIce(peer);
       this._log(peer, 'saiu da lista');
       this._closeLink(peer);
       this.peers.delete(id);
@@ -760,6 +839,10 @@
       await this._send({ t: 'bye' });
       this.closed = true;
       clearInterval(this.timer);
+      if (this._onDevice) {
+        document.removeEventListener('visibilitychange', this._onDevice);
+        if (navigator.connection && navigator.connection.removeEventListener) navigator.connection.removeEventListener('change', this._onDevice);
+      }
       this.peers.forEach((p) => p.pc && p.pc.close());
       this.peers.clear();
       const clients = this.clients.splice(0);
