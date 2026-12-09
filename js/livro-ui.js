@@ -220,5 +220,8 @@
     return Array.from(new Set(todos)).slice(0, 800);
   }
 
-  T.livroUi = { nomes, init, open, close, reset, linhasDe, textoDe };
+  // Monstros e NPCs da biblioteca importada (vazio se ainda não importou). Alimentam os presets de token.
+  function monstros() { if (!lib) load(); return lib && Array.isArray(lib.monstros) ? lib.monstros : []; }
+
+  T.livroUi = { monstros, nomes, init, open, close, reset, linhasDe, textoDe };
 })();
