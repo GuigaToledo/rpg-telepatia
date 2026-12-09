@@ -79,7 +79,7 @@ documentação para jogadores. **Pronto quando:** checklist de `SEGURANCA_E_TEST
 | Fase | Estado |
 |---|---|
 | F1 mapa (1.1 a 1.7) | feita e testada no Node e no Chrome; falta o teste com 3 abas/aparelhos reais |
-| F2 | núcleos prontos e testados: fichas (`sheets.js`), turnos (`turns.js`), linha de visão e alcance (`los.js`); **faltam as telas** de ficha e turnos, camadas/altura (2.1), imagem de fundo (2.2) e versões do mapa (2.3) |
+| F2 | turnos com tela e sincronizados pelo mestre (dado extra assinado `map-aux`); núcleos testados: fichas (`sheets.js`), linha de visão e alcance (`los.js`); **faltam as telas** de ficha, camadas/altura (2.1), imagem de fundo (2.2) e versões do mapa (2.3) |
 | F3 | núcleo da neblina (`fog.js`) com teste de vazamento; **falta ligar ao envio por jogador e à tela** |
 | F4 | `intent.js` (≥ 60 frases), `voice.js` (voz do navegador ou digitar) e ligação à proposta; falta o spike em Windows/APK |
 | F5 | só a parte sem custo: `mapgen.js` (masmorra, floresta, taverna) ligado ao editor. **IA externa não foi feita**: exige conta e chave do dono em plano gratuito |

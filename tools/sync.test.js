@@ -304,6 +304,31 @@ test('mapa grande vai em pedaços de até 16 KB e chega inteiro', async () => {
   assert.ok(p1.net.state && M.sameContent(p1.net.state, big.state));
 });
 
+test('dados extras (turnos) chegam assinados; falsos, repetidos e de tipo desconhecido não valem', async () => {
+  const m = mesa();
+  const mestre = m.add('mestre', { keyStore: memKey() }), p1 = m.add('p1');
+  const got = [];
+  p1.net.onAux((k, d) => got.push([k, d]));
+  await mestre.net.becomeMaster(mapa().state);
+  m.join(p1); await quiet();
+  assert.ok(await mestre.net.sendAux('turns', { round: 1, index: 0, order: [] }));
+  assert.ok(!(await mestre.net.sendAux('segredos', { x: 1 })), 'tipo desconhecido');
+  await quiet();
+  assert.strictEqual(got.length, 1);
+  const real = m.wire.filter((w) => w.to === 'p1' && w.data.t === 'map-aux').pop().data;
+  p1.net.receive('mestre', real); // repetido
+  const ladrao = await S.generate();
+  const at = Date.now() + 5000;
+  p1.net.receive('p1', { t: 'map-aux', kind: 'turns', data: { round: 9 }, at, sig: await S.sign(ladrao.priv, { k: 'map-aux', room: m.room, at, kind: 'turns', data: { round: 9 } }) });
+  p1.net.receive('p1', { t: 'map-aux', kind: 'turns', data: { round: 9 }, at, sig: 'AAAA' });
+  await quiet();
+  assert.strictEqual(got.length, 1);
+  // quem chega depois recebe o último
+  const tarde = m.add('tarde'); const got2 = []; tarde.net.onAux((k, d) => got2.push(d));
+  m.join(tarde); await quiet();
+  assert.strictEqual(got2.length, 1);
+});
+
 test('quando o mestre sai, o último mapa fica para ver e o jogador é avisado', async () => {
   const m = mesa();
   const mestre = m.add('mestre', { keyStore: memKey() }), p1 = m.add('p1');

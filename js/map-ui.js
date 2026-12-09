@@ -106,6 +106,7 @@
     $('map-list').hidden = r === 'player';
     $('map-name').readOnly = r === 'player';
     if (r === 'player' && mode === 'edit') { mode = 'play'; $('map-edit').hidden = true; }
+    paintTurns();
   }
 
   async function declareMaster() {
@@ -227,6 +228,48 @@
     $('map-say-mic').hidden = !(show && T.Voice && T.Voice.supported());
   }
 
+  // ---------- turnos ----------
+  let turns = null;   // estado de T.Turns (no mestre é a verdade; nos jogadores vem assinado do mestre)
+
+  function paintTurns() {
+    const r = role();
+    const box = $('map-turns');
+    const master = r === 'master';
+    box.hidden = !(master || turns);
+    $('map-turn-start').hidden = !(master && !turns);
+    $('map-turn-next').hidden = !(master && turns);
+    $('map-turn-end').hidden = !(master && turns);
+    const cur = turns && T.Turns.current(turns);
+    $('map-turn-label').textContent = turns ? 'Rodada ' + turns.round + ' · vez de ' + (cur ? cur.name : '—') + (turns.order.length ? ' (' + turns.order.map((e) => e.name + (e.out ? '✕' : '')).join(' › ') + ')' : '') : (master ? 'Sem combate em andamento.' : '');
+  }
+  function setTurns(next) {
+    turns = next;
+    paintTurns();
+    if (role() === 'master') net().sendAux('turns', turns || { round: 0, index: 0, order: [] });
+  }
+  function startCombat() {
+    const s = state();
+    if (!s) return;
+    const roll = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 20);
+    const t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() })));
+    if (!t.order.length) { status('Ponha tokens no mapa para começar o combate.'); return; }
+    setTurns(t);
+    if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Combate iniciado. Vez de ' + T.Turns.current(t).name + '.');
+  }
+  function nextTurn() {
+    if (!turns) return;
+    setTurns(T.Turns.next(turns));
+    const cur = T.Turns.current(turns);
+    if (cur && T.chatUi && T.chatUi.notice) T.chatUi.notice('Rodada ' + turns.round + ': vez de ' + cur.name + '.');
+  }
+  function onAuxData(kind, data) {
+    if (kind !== 'turns') return;
+    turns = data && data.round >= 1 ? T.Turns.clean(data) : null; // round 0 = combate encerrado
+    paintTurns();
+    const cur = turns && T.Turns.current(turns);
+    if (cur && view) status('Vez de ' + cur.name + '.');
+  }
+
   // ---------- redesenho ----------
   function refresh() {
     paintRole();
@@ -241,6 +284,7 @@
     paintCards();
     paintAsk();
     paintSay();
+    paintTurns();
   }
 
   function paintTokenForm() {
@@ -459,6 +503,10 @@
     });
     $('open-map').addEventListener('click', () => ($('map-panel').hidden ? open() : close()));
     $('map-master').addEventListener('click', declareMaster);
+    $('map-turn-start').addEventListener('click', startCombat);
+    $('map-turn-next').addEventListener('click', nextTurn);
+    $('map-turn-end').addEventListener('click', () => { setTurns(null); status('Combate encerrado.'); });
+    net().onAux(onAuxData);
     $('map-propose').addEventListener('click', sendProposal);
     const go = () => { const v = $('map-say-text').value.trim(); if (v) understand(v); };
     $('map-say-go').addEventListener('click', go);
@@ -521,6 +569,7 @@
   function reset() {
     close();
     selected = null; hover = null;
+    turns = null;
     if (remote) { editor = null; remote = false; } // da próxima vez, volta aos mapas deste aparelho
     if (view) paintRole();
   }

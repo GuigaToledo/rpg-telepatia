@@ -78,7 +78,34 @@
       const peers = only ? [only] : api.peers();
       peers.forEach((p) => api.send(p, { t: 'master-hello', pub: net.identity.pub }));
       await sendState(peers, !only);
+      for (const kind of Object.keys(auxSent)) await sendAux(kind, auxSent[kind].data, peers, true);
     }
+
+    // Dados extras do mestre (hoje: 'turns'), assinados do mesmo jeito. Só tipos conhecidos, com tamanho limitado.
+    const AUX = ['turns'];
+    const auxSent = {};   // mestre: último dado de cada tipo (reenviado a quem chega)
+    const auxAt = {};     // jogador: `at` do último aceito de cada tipo
+    async function sendAux(kind, data, peers, resend) {
+      if (net.role !== 'master' || !AUX.includes(kind)) return false;
+      const text = JSON.stringify(data);
+      if (text.length > PART * 2) return false;
+      const at = resend && auxSent[kind] ? auxSent[kind].at : stamp();
+      auxSent[kind] = { data, at };
+      const sig = await S.sign(net.identity.priv, { k: 'map-aux', room: api.room(), at, kind, data });
+      (peers || api.peers()).forEach((p) => api.send(p, { t: 'map-aux', kind, data, at, sig }));
+      return true;
+    }
+    async function onAux(data) {
+      if (net.role === 'master' || !net.master || !AUX.includes(data.kind) || !Number.isFinite(data.at) || typeof data.sig !== 'string') return false;
+      if (JSON.stringify(data.data || null).length > PART * 2) return false;
+      if (!(await S.verify(net.master.pub, { k: 'map-aux', room: api.room(), at: data.at, kind: data.kind, data: data.data }, data.sig))) return refuse('assinatura inválida');
+      if (data.at <= (auxAt[data.kind] || 0)) return false;
+      auxAt[data.kind] = data.at;
+      emitAux(data.kind, data.data);
+      return true;
+    }
+    const auxListeners = [];
+    const emitAux = (kind, data) => auxListeners.forEach((fn) => { try { fn(kind, data); } catch (err) { console.warn('map-net', err); } });
 
     async function sendState(peers, all) {
       const state = net.state;
@@ -250,6 +277,7 @@
       if (data.t === 'map-want') return Promise.resolve(onWant(peer));
       if (data.t === 'map-state') return onState(peer, data);
       if (data.t === 'map-op') return onOp(data);
+      if (data.t === 'map-aux') return onAux(data);
       return Promise.resolve();
     }
 
@@ -257,6 +285,7 @@
       clearTimeout(flushTimer); clearTimeout(wantTimer);
       assembling.clear(); served.clear(); noticed.clear();
       pending = []; sentVersion = -1; forceFull = false;
+      Object.keys(auxSent).forEach((k) => delete auxSent[k]); Object.keys(auxAt).forEach((k) => delete auxAt[k]);
       net.role = 'none'; net.state = null; net.lastAt = 0; net.master = null;
     }
 
@@ -272,7 +301,7 @@
     // Quem está na mesa agora, para o mestre escolher o dono de cada token.
     const peerList = () => api.peers().map((id) => ({ id, name: api.peerName(id) }));
 
-    return Object.assign(net, { selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
+    return Object.assign(net, { sendAux, onAux: (fn) => auxListeners.push(fn), selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
   }
 
   T.MapNet = { PART, MAX_PARTS, MAX_OPS, create };

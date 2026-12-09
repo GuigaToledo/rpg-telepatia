@@ -472,3 +472,6 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 #map-say { display: flex; gap: 6px; padding: 4px 12px; background: #2a2230; }
 #map-say[hidden] { display: none; }
 #map-say input { flex: 1; height: 32px; padding: 0 8px; }
+#map-turns { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: #2a2230; font-size: 13px; }
+#map-turns[hidden], #map-turns [hidden] { display: none; }
+#map-turn-label { flex: 1; }
