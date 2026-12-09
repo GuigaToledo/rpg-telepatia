@@ -1488,7 +1488,7 @@
       const m = c && c.messages.get(rollId);
       if (!m || !m.roll || !m.roll.results || m.roll.total === null || Date.now() - m.at > 15 * 60 * 1000) return null;
       const v = await T.diceNet.verify(m);
-      return v && v.state === 'ok' ? { total: m.roll.total, title: m.roll.title || '', name: m.name } : null;
+      return v && v.state === 'ok' ? { total: m.roll.total, title: m.roll.title || '', name: m.name, info: T.Dice.d20Info(m.roll.spec, m.roll.results) } : null;
     },
     applyEffect: (id, tipo, total, titulo, who) => {
       const r = T.combatUi.applyHp(id, tipo === 'cura' ? total : -total, who + (titulo ? ' · ' + titulo : ''));
@@ -1497,6 +1497,7 @@
       T.chatUi.notice((tipo === 'cura' ? who + ' curou ' : who + ' causou dano em ') + (tk ? tk.name : 'alvo') + ': ' + (tipo === 'cura' ? '+' : '−') + total + ' PV (' + r.cur + '/' + r.max + ')' + (titulo ? ' · ' + titulo : '') + '.');
       return { ok: true };
     },
+    applyAction: (plano, quem) => T.acaoUi.executar(plano, quem),
     notice: (text) => T.chatUi.notice(text),
     onChange: () => T.mapUi.paintCards(),
     onAnswer: (a) => T.mapUi.answered(a),

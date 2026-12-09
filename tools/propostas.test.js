@@ -84,6 +84,7 @@ async function cena({ ttl } = {}) {
       verifyMaster: (payload, sig) => dev.net.verifyMaster(payload, sig),
       rollInfo: async (id) => (m.rolls && m.rolls[id]) || null,
       applyEffect: (id, tipo, total) => { m.effects = m.effects || []; m.effects.push([id, tipo, total]); return { ok: true }; },
+      applyAction: (plano, quem) => { m.actions = m.actions || []; m.actions.push([plano, quem]); return { ok: true }; },
       applyMove: apply, applyLevel: (id, z) => ed.run({ k: 'token-level', id, z }), notice: (t) => notes.push(t),
       onAnswer: (a) => dev.answers.push(a), onAsk: (a) => dev.asks.push(a),
     });
@@ -319,6 +320,37 @@ test('efeito (dano/cura): o valor vem da rolagem do chat, não do pedido; cada r
   assert.strictEqual(c2[0].total, 14, 'o valor é o da rolagem, não o do pedido');
   await mestre.prop.refuse(c2[0].id, 'não');
   assert.strictEqual(m.effects.length, 1, 'recusado: nada aplicado');
+});
+
+test('ação (ataque/magia): os números vêm das rolagens do chat; área e alvos são conferidos; cada rolagem vale uma vez', async () => {
+  const { m, mestre, p1, p2 } = await cena();
+  const A = 'a'.repeat(24), B = 'b'.repeat(24), C = 'c'.repeat(24);
+  m.rolls = { [A]: { total: 21, title: 'ataque', name: 'Ana', info: { natural: 19, margin: 19 } }, [B]: { total: 8, title: 'dano', name: 'Ana' }, [C]: { total: 16, title: 'dano crítico', name: 'Ana' } };
+  assert.ok(!p1.prop.proposeAction({ efeito: 'explodir', alvos: ['g'], dano: B }).ok);
+  assert.ok(!p1.prop.proposeAction({ efeito: 'dano', alvos: ['nao-existe'], dano: B }).ok);
+  assert.ok(!p1.prop.proposeAction({ efeito: 'dano', alvos: ['g'], dano: 'curto' }).ok);
+  assert.ok(!p1.prop.proposeAction({ efeito: 'dano', alvos: [], area: { forma: 'cone', metros: 6 }, centro: [5, 5], dano: B }).ok, 'cone precisa de quem lança');
+  assert.ok(p1.prop.proposeAction({ titulo: 'Espada', efeito: 'dano', alvos: ['g'], origem: 'a', ataque: A, dano: B, danoCrit: C }).ok);
+  await quiet();
+  const card = Array.from(mestre.prop.cards.values())[0];
+  assert.strictEqual(card.kind, 'acao');
+  assert.deepStrictEqual([card.plano.ataque.total, card.plano.ataque.natural, card.plano.ataque.margem, card.plano.dano, card.plano.danoCrit], [21, 19, 19, 8, 16]);
+  assert.ok((await mestre.prop.approve(card.id)).ok);
+  await quiet();
+  assert.strictEqual(m.actions.length, 1);
+  assert.deepStrictEqual(m.actions[0][0].alvos, ['g']);
+  assert.ok(p1.answers[0].ok);
+  // reuso das mesmas rolagens: recusado
+  p2.prop.proposeAction({ titulo: 'Reuso', efeito: 'dano', alvos: ['g'], dano: B }); await quiet();
+  assert.strictEqual(mestre.prop.cards.size, 0);
+  // magia em área e total forjado no pedido: ignora o total do pedido
+  const D = 'd'.repeat(24);
+  m.rolls[D] = { total: 22, title: 'Bola de Fogo', name: 'Ana' };
+  mestre.prop.receive('p1', { t: 'prop-new', id: 'forjado-ac1', kind: 'acao', tokenId: 'g', params: { titulo: 'Bola de Fogo', efeito: 'dano', alvos: [], area: { forma: 'esfera', metros: 6 }, centro: [20, 10], dano: D, total: 9999, cd: 15, resist: { pericia: 'reflexos', efeito: 'metade' } }, baseVersion: 0 });
+  await quiet();
+  const c2 = Array.from(mestre.prop.cards.values());
+  assert.strictEqual(c2.length, 1);
+  assert.deepStrictEqual([c2[0].plano.dano, c2[0].plano.area.forma, c2[0].plano.cd, c2[0].plano.resist.pericia], [22, 'esfera', 15, 'reflexos']);
 });
 
 test('cenários 7 e 8: o mestre cai (só ver) e volta (todos atualizam)', async () => {

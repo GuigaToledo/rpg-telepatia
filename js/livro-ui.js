@@ -86,7 +86,7 @@
     if (!id) { msg('Não deu para criar o token (sem mapa, sem lugar ou você não é o mestre).'); return; }
     const attrs = {};
     ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'].forEach((a) => { attrs[a] = m.atributos && typeof m.atributos[a] === 'number' ? m.atributos[a] : 0; });
-    if (T.combatUi && T.combatUi.setStats) T.combatUi.setStats(id, { hp: { cur: m.pv, max: m.pv }, pm: m.pm ? { cur: m.pm, max: m.pm } : undefined, defense: m.defesa, attrs, items: m.equipamento ? [{ nome: m.equipamento.replace(/\.$/, '').slice(0, 80), qtd: 1 }] : [], notes: [m.habilidades && m.habilidades.join(' '), m.tesouro && 'Tesouro: ' + m.tesouro].filter(Boolean).join('\n').slice(0, 3000) });
+    if (T.combatUi && T.combatUi.setStats) T.combatUi.setStats(id, { hp: { cur: m.pv, max: m.pv }, pm: m.pm ? { cur: m.pm, max: m.pm } : undefined, defense: m.defesa, attrs, saves: { fortitude: m.fortitude, reflexos: m.reflexos, vontade: m.vontade }, items: m.equipamento ? [{ nome: m.equipamento.replace(/\.$/, '').slice(0, 80), qtd: 1 }] : [], notes: [m.habilidades && m.habilidades.join(' '), m.tesouro && 'Tesouro: ' + m.tesouro].filter(Boolean).join('\n').slice(0, 3000) });
     msg('Token "' + m.nome + '" criado no mapa com PV ' + m.pv + ' e defesa ' + m.defesa + '.');
   }
   function criarFicha(m) {
@@ -124,6 +124,13 @@
     if (tab === 'monstros') {
       btn('Criar token no mapa', () => criarToken(x), 'Põe a criatura no mapa com PV, defesa e atributos');
       btn('Criar ficha T20', () => criarFicha(x), 'Guarda uma ficha de Tormenta 20 editável com os números dela');
+    }
+    if (tab === 'magias' && T.t20Ui && T.t20Ui.addSpell) {
+      btn('Adicionar à minha ficha', () => {
+        const custo = [1, 3, 6, 10, 15][Math.max(0, Math.min(4, (x.circulo || 1) - 1))];
+        const ok = T.t20Ui.addSpell({ nome: x.nome, pm: custo, tipo: x.efeito === 'cura' ? 'cura' : x.efeito === 'dano' ? 'dano' : 'outro', dados: x.dados || '', porPm: x.porPm || '', tags: x.escola || '', area: x.alvo || '', resistencia: x.resistencia || '', alcance: x.alcance || '', descricao: x.descricao || '' });
+        msg(ok ? '"' + x.nome + '" entrou nas magias da sua ficha (custo ' + custo + ' PM: confira o valor, ele muda com os poderes).' : 'A lista de magias da ficha está cheia.');
+      }, 'Põe a magia na sua Ficha T20 com dados, área e resistência');
     }
     btn('Copiar texto', () => copiar(textoDe(tab, x)));
     d.appendChild(acts);

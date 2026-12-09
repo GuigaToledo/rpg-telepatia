@@ -87,6 +87,41 @@
     return { ok: true, id };
   }
 
+  const ROLL_ID = /^[0-9a-f]{24}$/;
+  // Valida e limpa o pedido de ação (jogador e mestre usam a mesma regra). Devolve { plano, rollIds } ou { why }.
+  function cleanAction(par, state) {
+    if (!par || typeof par !== 'object') return { why: 'pedido inválido' };
+    const efeito = ['dano', 'cura', 'outro'].includes(par.efeito) ? par.efeito : null;
+    if (!efeito) return { why: 'tipo inválido' };
+    const okPt = (c) => Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && Number.isInteger(c[1]) && c[0] >= 0 && c[1] >= 0 && c[0] < 1000 && c[1] < 1000;
+    const alvos = (Array.isArray(par.alvos) ? par.alvos : []).slice(0, 12).filter((id) => typeof id === 'string' && M.tokenById(state, id));
+    const area = par.area && typeof par.area === 'object' && ['esfera', 'quadrado', 'cone', 'linha'].includes(par.area.forma) && Number(par.area.metros) > 0 && Number(par.area.metros) <= 200 ? { forma: par.area.forma, metros: Number(par.area.metros) } : null;
+    const centro = okPt(par.centro) ? par.centro : null;
+    if (area && !centro) return { why: 'falta o centro da área' };
+    if (!area && !alvos.length) return { why: 'nenhum alvo' };
+    const origem = typeof par.origem === 'string' && M.tokenById(state, par.origem) ? par.origem : '';
+    if (area && (area.forma === 'cone' || area.forma === 'linha') && !origem) return { why: 'cone e linha precisam de quem lança' };
+    const resist = par.resist && ['reflexos', 'fortitude', 'vontade'].includes(par.resist.pericia) ? { pericia: par.resist.pericia, efeito: par.resist.efeito === 'anula' ? 'anula' : 'metade' } : null;
+    const cd = Number.isInteger(par.cd) && par.cd >= 0 && par.cd <= 99 ? par.cd : null;
+    const rollIds = {};
+    for (const k of ['ataque', 'dano', 'danoCrit']) if (par[k] !== undefined && par[k] !== null) { if (typeof par[k] !== 'string' || !ROLL_ID.test(par[k])) return { why: 'rolagem inválida' }; rollIds[k] = par[k]; }
+    if (!rollIds.dano && efeito !== 'outro') return { why: 'falta a rolagem de dano ou cura' };
+    return { plano: { titulo: String(par.titulo || 'Ação').replace(/[\u0000-\u001f]/g, ' ').slice(0, 60), efeito, alvos, area, centro, origem, resist, cd, fxTexto: String(par.fxTexto || '').slice(0, 300) }, rollIds };
+  }
+  function proposeAction(par) {
+    const state = api.state();
+    if (!state) return { ok: false, why: 'ainda não há mapa do mestre' };
+    const c = cleanAction(par, state);
+    if (!c.plano) return { ok: false, why: c.why };
+    if (mine.size >= MAX_PENDING) return { ok: false, why: 'espere a resposta dos pedidos anteriores' };
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 16);
+    const timer = setTimeout(() => { mine.delete(id); if (api.onAnswer) api.onAnswer({ id, ok: false, reason: 'o mestre não respondeu', tokenId: '', timeout: true }); changed(); }, ttl() + 5000);
+    mine.set(id, { tokenId: c.plano.alvos[0] || '', to: [0, 0], timer });
+    api.send(api.master(), { t: 'prop-new', id, kind: 'acao', tokenId: c.plano.alvos[0] || '', params: Object.assign({}, c.plano, c.rollIds, { ataque: c.rollIds.ataque, dano: c.rollIds.dano, danoCrit: c.rollIds.danoCrit }), baseVersion: state.version });
+    changed();
+    return { ok: true, id };
+  }
+
   async function onAnswer(data) {
       const entry = mine.get(data.id);
       if (!entry || typeof data.ok !== 'boolean') return;
@@ -132,6 +167,29 @@
       if (seen.size > SEEN) seen.delete(seen.keys().next().value);
       if (!allowRate(peer)) return;
       const no = (why) => answer(peer, data.id, false, why);
+      if (data.kind === 'acao') {
+        const c = cleanAction(data.params, state);
+        if (!c.plano) return no(c.why);
+        if (Array.from(cards.values()).filter((x) => x.peer === peer).length >= MAX_PENDING) return no('muitos pedidos pendentes');
+        const ids = Object.values(c.rollIds);
+        if (ids.some((rid) => usedRolls.has(rid))) return no('essa rolagem já foi usada');
+        const info = {};
+        for (const k of Object.keys(c.rollIds)) {
+          const roll = api.rollInfo ? await api.rollInfo(c.rollIds[k]) : null;
+          if (!roll || !Number.isInteger(roll.total) || roll.total < 0 || roll.total > 999) return no('não achei a rolagem no chat (ou ela é oculta)');
+          info[k] = roll;
+        }
+        const plano = c.plano;
+        if (info.ataque) plano.ataque = { total: info.ataque.total, natural: info.ataque.info ? info.ataque.info.natural : 0, margem: info.ataque.info ? info.ataque.info.margin : 20 };
+        if (info.dano) plano.dano = info.dano.total;
+        if (info.danoCrit) plano.danoCrit = info.danoCrit.total;
+        const nomes = plano.alvos.map((id) => (M.tokenById(state, id) || {}).name).filter(Boolean);
+        const resumo = (plano.area ? 'área ' + plano.area.forma + ' de ' + plano.area.metros + ' m' : nomes.join(', ')) + (plano.ataque ? ' · ataque ' + plano.ataque.total : '') + ' · ' + (plano.efeito === 'cura' ? 'cura ' : 'dano ') + (plano.dano || 0) + (plano.resist && plano.cd ? ' · ' + plano.resist.pericia + ' CD ' + plano.cd : '');
+        const card = { id: data.id, peer, who: api.peerName(peer), tokenId: plano.alvos[0] || plano.origem || '', name: plano.titulo, kind: 'acao', titulo: plano.titulo, resumo, plano, rollIds: ids, path: { cost: 0, meters: 0, alerts: [], cells: [] }, from: [0, 0], to: [0, 0], say: '', at: now(), timer: setTimeout(() => expire(data.id), ttl()) };
+        cards.set(data.id, card);
+        changed();
+        return;
+      }
       if (data.kind === 'effect') {
         const tk = typeof data.tokenId === 'string' ? M.tokenById(state, data.tokenId) : null;
         if (!tk) return no('alvo não encontrado');
@@ -192,6 +250,16 @@
     async function approve(id, to) {
       const card = cards.get(id);
       if (!card || !api.isMaster()) return { ok: false, why: 'pedido não encontrado' };
+      if (card.kind === 'acao') {
+        if (card.rollIds.some((rid) => usedRolls.has(rid))) return { ok: false, why: 'essa rolagem já foi usada' };
+        const res = api.applyAction ? api.applyAction(card.plano, card.who) : null;
+        if (!res || !res.ok) return { ok: false, why: (res && res.why) || 'não deu para aplicar' };
+        card.rollIds.forEach((rid) => { usedRolls.add(rid); if (usedRolls.size > 500) usedRolls.delete(usedRolls.values().next().value); });
+        cards.delete(id); clearTimeout(card.timer);
+        await answer(card.peer, id, true, '');
+        changed();
+        return { ok: true, path: card.path };
+      }
       if (card.kind === 'effect') {
         if (usedRolls.has(card.rollId)) return { ok: false, why: 'essa rolagem já foi usada' };
         const res = api.applyEffect(card.tokenId, card.tipo, card.total, card.titulo, card.who);
@@ -287,7 +355,7 @@
       seen.clear(); rate.clear();
     }
 
-    return { propose, proposeLevel, proposeEffect, approve, refuse, ask, undoLast, peerGone, receive, reset, cards, mine, audit, TTL };
+    return { propose, proposeLevel, proposeEffect, proposeAction, cleanAction, approve, refuse, ask, undoLast, peerGone, receive, reset, cards, mine, audit, TTL };
   }
 
   T.Proposals = { TTL, MAX_PENDING, create };
