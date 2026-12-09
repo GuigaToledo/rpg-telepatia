@@ -632,6 +632,7 @@
         else if (/^(map-|master-)/.test(String(data.t))) T.mapNet.receive(id, data);
         else if (/^prop-/.test(String(data.t))) T.proposals.receive(id, data);
         else if (/^sheet-/.test(String(data.t))) T.sheetsUi.receive(id, data);
+        else if (data.t === 'voice-text') T.combatUi.receiveVoice(id, data);
       } });
       room = new T.Room(code, {
         name,
@@ -1486,7 +1487,7 @@
     peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
     send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
   });
-  T.combatUi.init({ notice: (text) => T.chatUi.notice(text) });
+  T.combatUi.init({ notice: (text) => T.chatUi.notice(text), peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; } });
   T.campaignUi.init();
   T.mapUi.init();
   T.music.init({
