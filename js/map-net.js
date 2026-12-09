@@ -84,7 +84,8 @@
     }
 
     // Dados extras do mestre (hoje: 'turns'), assinados do mesmo jeito. Só tipos conhecidos, com tamanho limitado.
-    const AUX = ['turns'];
+    const AUX = ['turns', 'fx'];
+    const EPHEMERAL = ['fx'];   // acontece uma vez: não é reenviado a quem chega depois
     const auxSent = {};   // mestre: último dado de cada tipo (reenviado a quem chega)
     const auxAt = {};     // jogador: `at` do último aceito de cada tipo
     async function sendAux(kind, data, peers, resend) {
@@ -92,7 +93,7 @@
       const text = JSON.stringify(data);
       if (text.length > PART * 2) return false;
       const at = resend && auxSent[kind] ? auxSent[kind].at : stamp();
-      auxSent[kind] = { data, at };
+      if (!EPHEMERAL.includes(kind)) auxSent[kind] = { data, at };
       const sig = await S.sign(net.identity.priv, { k: 'map-aux', room: api.room(), at, kind, data });
       (peers || api.peers()).forEach((p) => api.send(p, { t: 'map-aux', kind, data, at, sig }));
       return true;

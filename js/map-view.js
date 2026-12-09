@@ -540,7 +540,9 @@
 
     function setPaint(on) { paintMode = !!on; if (!paintMode) endPaint(); canvas.style.cursor = paintMode ? 'crosshair' : ''; }
 
-    return { setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
+    // centro de uma célula na tela (para efeitos desenhados por cima)
+    const cellCenter = (x, y) => proj().toPixel(x + 0.5, y + 0.5);
+    return { cellCenter, setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
   }
 
   T.MapView = { MIN_SCALE, MAX_SCALE, ISO_WALL, top, iso, fitIso, limitIso, nearestEdge, fitCamera, zoomAt, limit, visible, create };

@@ -231,6 +231,36 @@
     $('map-say-mic').hidden = !(show && T.Voice && T.Voice.supported());
   }
 
+  // ---------- efeitos visuais ----------
+  let fx = null;
+  let fxPending = null;   // nome do efeito à espera do toque no mapa (mestre)
+  const FX_LABEL = { fogo: 'Fogo', gelo: 'Gelo', raio: 'Raio', agua: 'Água', vento: 'Vento', terra: 'Terra', luz: 'Luz', escuridao: 'Escuridão', explosao: 'Explosão', escudo: 'Escudo', projetil: 'Projétil' };
+  function playFx(name, cell, from) {
+    if (!view || !T.Fx || $('map-panel').hidden) return;
+    fx = fx || T.Fx.create($('map-fx'));
+    const [x, y] = view.cellCenter(cell[0], cell[1]);
+    const o = { x, y, scale: Math.max(0.6, Math.min(2.5, view.camera.scale / 30)) };
+    if (from) { const [x2, y2] = view.cellCenter(from[0], from[1]); o.x = x2; o.y = y2; o.x2 = x; o.y2 = y; }
+    fx.play(name, o);
+  }
+  function castFx(cell) {
+    const name = fxPending;
+    fxPending = null;
+    $('map-fx-go').classList.remove('active');
+    const s = state();
+    const tok = selected && s && M.tokenById(s, selected);
+    const from = name === 'projetil' && tok ? [tok.x, tok.y] : null;
+    playFx(name, cell, from);
+    if (role() === 'master') net().sendAux('fx', { name, cell, from });
+    status('Efeito mostrado a todos.');
+  }
+  function onFxData(data) {
+    if (!data || typeof data.name !== 'string' || !T.Fx.NAMES.includes(data.name)) return;
+    const okCell = (c) => Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && Number.isInteger(c[1]) && c[0] >= 0 && c[1] >= 0 && c[0] < 1000 && c[1] < 1000;
+    if (!okCell(data.cell) || (data.from && !okCell(data.from))) return;
+    playFx(data.name, data.cell, data.from || null);
+  }
+
   // ---------- turnos ----------
   let turns = null;   // estado de T.Turns (no mestre é a verdade; nos jogadores vem assinado do mestre)
 
@@ -240,6 +270,7 @@
     const master = r === 'master';
     box.hidden = !(master || turns);
     $('map-fog-row').hidden = !master;
+    $('map-fx-row').hidden = !master;
     $('map-turn-start').hidden = !(master && !turns);
     $('map-turn-next').hidden = !(master && turns);
     $('map-turn-end').hidden = !(master && turns);
@@ -267,6 +298,7 @@
     if (cur && T.chatUi && T.chatUi.notice) T.chatUi.notice('Rodada ' + turns.round + ': vez de ' + cur.name + '.');
   }
   function onAuxData(kind, data) {
+    if (kind === 'fx') { onFxData(data); return; }
     if (kind !== 'turns') return;
     turns = data && data.round >= 1 ? T.Turns.clean(data) : null; // round 0 = combate encerrado
     paintTurns();
@@ -330,6 +362,7 @@
 
   function onTap(cell) {
     if (!cell || (role() === 'player' && !remote)) return;
+    if (fxPending && role() === 'master') { castFx(cell); return; }
     if (adjusting && role() === 'master') {
       const id = adjusting;
       adjusting = null;
@@ -540,6 +573,8 @@
     $('open-map').addEventListener('click', () => ($('map-panel').hidden ? open() : close()));
     $('map-master').addEventListener('click', declareMaster);
     $('map-fog').addEventListener('change', async (e) => { await net().setFog(e.target.checked, 8); status(e.target.checked ? 'Neblina ligada: cada jogador vê só o que os tokens dele enxergam (raio 8). Você continua vendo tudo.' : 'Neblina desligada.'); });
+    T.Fx.NAMES.forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = FX_LABEL[n] || n; $('map-fx-kind').appendChild(o); });
+    $('map-fx-go').addEventListener('click', () => { fxPending = $('map-fx-kind').value; $('map-fx-go').classList.add('active'); status('Toque no mapa onde o efeito deve aparecer.' + (fxPending === 'projetil' ? ' (Escolha antes o token de onde ele sai.)' : '')); });
     $('map-turn-start').addEventListener('click', startCombat);
     $('map-turn-next').addEventListener('click', nextTurn);
     $('map-turn-end').addEventListener('click', () => { setTurns(null); status('Combate encerrado.'); });
@@ -609,6 +644,8 @@
     close();
     selected = null; hover = null;
     turns = null;
+    fxPending = null;
+    if (fx) fx.clear();
     if (view) view.setFog('');
     if (remote) { editor = null; remote = false; } // da próxima vez, volta aos mapas deste aparelho
     if (view) paintRole();
