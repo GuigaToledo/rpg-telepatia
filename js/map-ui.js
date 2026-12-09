@@ -430,6 +430,13 @@
     $('map-token-owner').addEventListener('change', (e) => { if (selected) fail(editor.run({ k: 'token-set', id: selected, set: { owner: e.target.value } })); });
     net().onChange((state, info) => { onNet(state, info).catch((err) => console.warn('mapa', err)); });
     $('map-close').addEventListener('click', close);
+    $('map-proj').addEventListener('click', () => {
+      if (!view) return;
+      const iso = view.mode !== 'iso';
+      view.setProjection(iso ? 'iso' : 'top'); // só o desenho: seleção, caminho e destino ficam como estão
+      $('map-proj').textContent = iso ? 'De cima' : 'Isométrico';
+      $('map-proj').setAttribute('aria-pressed', String(iso));
+    });
     $('map-zoom-in').addEventListener('click', () => view && view.zoomBy(1.3));
     $('map-zoom-out').addEventListener('click', () => view && view.zoomBy(1 / 1.3));
     $('map-fit').addEventListener('click', () => view && view.fit());

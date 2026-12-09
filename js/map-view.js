@@ -1,9 +1,10 @@
 // Mapa: vista de cima em Canvas 2D (Fase 1, etapa 1.3 – ver docs/FASE1_MAPA.md).
 //
 // Só desenha e traduz toques em células. Não guarda regra nem estado do jogo: lê o estado de T.MapModel e devolve
-// "o jogador tocou na célula x,y". A vista isométrica (etapa 1.7) terá a mesma interface, com outra projeção.
+// "o jogador tocou na célula x,y". Há duas vistas sobre o MESMO modelo (D3): de cima e isométrica (etapa 1.7);
+// trocar de vista só muda o desenho e a conta pixel<->célula, nunca o estado, o destino nem o caminho.
 //
-// Parte pura (sem document, testada no Node): T.MapView.top(camera) -> { toPixel, toCell, ... }.
+// Parte pura (sem document, testada no Node): T.MapView.top(camera) e T.MapView.iso(camera) -> { toPixel, toCell, ... }.
 // Parte de tela: T.MapView.create(canvas, handlers) -> controle com setState, setOverlay, fit, zoomBy, destroy.
 (function () {
   const T = (window.Telepatia = window.Telepatia || {});
@@ -12,6 +13,7 @@
   const MAX_SCALE = 160;
   const TAP_MOVE = 8;    // até quantos pixels o dedo anda e ainda é um toque
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ISO_WALL = 0.6;   // altura das paredes na vista isométrica, em múltiplos de scale
 
   const COLORS = {
     bg: '#15111a', floor: '#2d2733', blocked: '#0c0a0f', water: '#27506e', rough: '#4a4030',
@@ -31,6 +33,46 @@
       toCell: (px, py) => [Math.floor((px - ox) / scale), Math.floor((py - oy) / scale)],
       // posição em células, com fração (para achar a borda mais próxima)
       toCellF: (px, py) => [(px - ox) / scale, (py - oy) / scale],
+    };
+  }
+
+  // ---------- projeção isométrica (pura) ----------
+  // Cada célula vira um losango de largura 2*scale e altura scale. (ox, oy) = pixel do canto "de trás" da célula (0, 0).
+  // Seguindo o eixo x o desenho desce para a direita; seguindo y, desce para a esquerda.
+  function iso(camera) {
+    const { scale: a, ox, oy } = camera;
+    const f = (px, py) => {
+      const u = (px - ox) / a;           // x - y
+      const v = (py - oy) / (a / 2);     // x + y
+      return [(u + v) / 2, (v - u) / 2];
+    };
+    return {
+      toPixel: (x, y) => [ox + (x - y) * a, oy + (x + y) * a / 2],
+      toCell: (px, py) => { const c = f(px, py); return [Math.floor(c[0]), Math.floor(c[1])]; },
+      toCellF: f,
+    };
+  }
+
+  // Câmera isométrica que mostra o mapa inteiro (com folga em cima para as paredes altas).
+  function fitIso(grid, width, height, margin) {
+    const m = margin === undefined ? 12 : margin;
+    const up = ISO_WALL; // altura das paredes, em múltiplos de scale
+    const scale = clamp(Math.min((width - 2 * m) / (grid.w + grid.h), (height - 2 * m) / ((grid.w + grid.h) / 2 + up)), MIN_SCALE / 2, MAX_SCALE);
+    return {
+      scale,
+      ox: width / 2 - (grid.w - grid.h) / 2 * scale,
+      oy: (height - ((grid.w + grid.h) / 2 + up) * scale) / 2 + up * scale,
+    };
+  }
+
+  function limitIso(camera, grid, width, height, keep) {
+    const k = keep === undefined ? 48 : keep;
+    const a = camera.scale;
+    const left = -grid.h * a, right = grid.w * a, bottom = (grid.w + grid.h) * a / 2;
+    return {
+      scale: a,
+      ox: clamp(camera.ox, k - right, width - k - left),
+      oy: clamp(camera.oy, k - bottom, height - k),
     };
   }
 
@@ -97,6 +139,8 @@
     let dead = false;
     const pointers = new Map(); // id -> { x, y, sx, sy, moved }
     let pinch = null;
+    let mode = 'top';      // 'top' | 'iso'
+    const proj = () => (mode === 'iso' ? iso(camera) : top(camera));
     let paintMode = false; // true: um dedo/mouse pinta (onPaint) em vez de arrastar o mapa
     let painting = false;
 
@@ -120,7 +164,7 @@
 
     function fit() {
       if (!state) return;
-      camera = fitCamera(state.grid, width, height);
+      camera = mode === 'iso' ? fitIso(state.grid, width, height) : fitCamera(state.grid, width, height);
       fitted = true;
       invalidate();
     }
@@ -138,7 +182,7 @@
     }
 
     function setCamera(c) {
-      camera = state ? limit(c, state.grid, width, height) : c;
+      camera = state ? (mode === 'iso' ? limitIso(c, state.grid, width, height) : limit(c, state.grid, width, height)) : c;
       fitted = false;
       invalidate();
     }
@@ -149,7 +193,7 @@
 
     // ---------- desenho ----------
     function line(x1, y1, x2, y2) {
-      const p = top(camera);
+      const p = proj();
       const a = p.toPixel(x1, y1);
       const b = p.toPixel(x2, y2);
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
@@ -163,6 +207,7 @@
       ctx.fillRect(0, 0, width, height);
       if (!state) return;
       const g = state.grid;
+      if (mode === 'iso') { drawIso(); return; }
       const s = camera.scale;
       const p = top(camera);
       const v = visible(camera, g, width, height);
@@ -251,16 +296,146 @@
       }
     }
 
+    // ---------- desenho isométrico ----------
+    const shade = (hex, k) => {
+      const n = parseInt(hex.slice(1), 16);
+      const c = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+      return 'rgb(' + c(n >> 16) + ',' + c((n >> 8) & 255) + ',' + c(n & 255) + ')';
+    };
+    const poly = (pts, fill, stroke) => {
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
+    };
+    const tokenBody = (t) => { // centro e raio do corpo do token na tela
+      const a = camera.scale;
+      const [cx, cy] = iso(camera).toPixel(t.x + t.size / 2, t.y + t.size / 2);
+      return { cx, cy: cy - a * 0.3, r: Math.max(4, a * 0.34 * t.size), base: cy };
+    };
+    function tokenHit(px, py) {
+      if (!state) return null;
+      const list = state.tokens.slice().sort((p, q) => (q.x + q.y + q.size) - (p.x + p.y + p.size)); // o da frente primeiro
+      for (const t of list) {
+        const b = tokenBody(t);
+        if (Math.hypot(px - b.cx, py - b.cy) <= b.r) return [t.x, t.y];
+      }
+      return null;
+    }
+
+    function drawIso() {
+      const g = state.grid;
+      const a = camera.scale;
+      const p = iso(camera);
+      const L = a * ISO_WALL;
+      ctx.lineJoin = 'round';
+      const diamond = (x, y, lift) => {
+        const [px, py] = p.toPixel(x, y);
+        const o = lift || 0;
+        return [[px, py - o], [px + a, py + a / 2 - o], [px, py + a - o], [px - a, py + a / 2 - o]];
+      };
+      // chão
+      ctx.lineWidth = 1;
+      for (let y = 0; y < g.h; y++) {
+        for (let x = 0; x < g.w; x++) {
+          const [px, py] = p.toPixel(x, y);
+          if (px + a < 0 || px - a > width || py + a < 0 || py - L > height) continue;
+          const c = state.terrain[y * g.w + x];
+          poly(diamond(x, y), TERRAIN_COLOR[c === '#' ? '.' : c] || COLORS.floor, a >= 14 ? COLORS.grid : null);
+        }
+      }
+      // objetos por profundidade (quem está mais atrás é desenhado primeiro)
+      const items = [];
+      for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (state.terrain[y * g.w + x] === '#') items.push({ d: x + y + 1, o: 0, k: 'block', x, y });
+      for (const w of state.walls) items.push({ d: (w[0] + w[1] + w[2] + w[3]) / 2 + 0.5, o: 1, k: 'wall', w });
+      for (const t of state.tokens) items.push({ d: t.x + t.y + t.size, o: 2, k: 'token', t });
+      items.sort((q, r) => q.d - r.d || q.o - r.o);
+      // caminho proposto fica no chão, por baixo dos objetos
+      if (overlay.path && overlay.path.length) {
+        const start = overlay.selected && state.tokens.find((t) => t.id === overlay.selected);
+        const size = start ? start.size : 1;
+        ctx.strokeStyle = overlay.ok ? COLORS.path : COLORS.bad;
+        ctx.lineWidth = Math.max(2, a * 0.1);
+        ctx.setLineDash([a * 0.25, a * 0.2]);
+        ctx.beginPath();
+        let first = true;
+        const to = (cx, cy) => { const [px, py] = p.toPixel(cx + size / 2, cy + size / 2); if (first) ctx.moveTo(px, py); else ctx.lineTo(px, py); first = false; };
+        if (start) to(start.x, start.y);
+        for (const c of overlay.path) to(c[0], c[1]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const last = overlay.path[overlay.path.length - 1];
+        ctx.globalAlpha = 0.35;
+        poly([p.toPixel(last[0], last[1]), p.toPixel(last[0] + size, last[1]), p.toPixel(last[0] + size, last[1] + size), p.toPixel(last[0], last[1] + size)], ctx.strokeStyle);
+        ctx.globalAlpha = 1;
+      }
+      for (const it of items) {
+        if (it.k === 'block') {
+          const top = diamond(it.x, it.y, L);
+          const base = diamond(it.x, it.y, 0);
+          poly([top[3], top[2], base[2], base[3]], '#16121b');
+          poly([top[2], top[1], base[1], base[2]], '#0e0b12');
+          poly(top, '#2a2430', 'rgba(255,255,255,0.08)');
+        } else if (it.k === 'wall') {
+          const w = it.w;
+          const A = p.toPixel(w[0], w[1]);
+          const B = p.toPixel(w[2], w[3]);
+          const open = w[4] === 'porta-aberta';
+          const h = open ? L * 0.12 : (w[4] === 'porta' ? L * 0.85 : L);
+          const col = w[4] === 'parede' ? COLORS.wall : w[4] === 'porta' ? COLORS.door : COLORS.doorOpen;
+          const face = [A, B, [B[0], B[1] - h], [A[0], A[1] - h]];
+          poly(face, shade(col, w[1] === w[3] ? 0.78 : 0.95), 'rgba(0,0,0,0.35)');
+          ctx.strokeStyle = shade(col, 1.15); ctx.lineWidth = Math.max(1.5, a * 0.06);
+          ctx.beginPath(); ctx.moveTo(A[0], A[1] - h); ctx.lineTo(B[0], B[1] - h); ctx.stroke();
+          ctx.lineWidth = 1;
+        } else {
+          const t = it.t;
+          const b = tokenBody(t);
+          ctx.globalAlpha = t.hidden ? 0.4 : 1;
+          ctx.fillStyle = 'rgba(0,0,0,0.4)';
+          ctx.beginPath(); ctx.ellipse(b.cx, b.base, b.r * 1.05, b.r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = t.color;
+          ctx.beginPath(); ctx.arc(b.cx, b.cy, b.r, 0, Math.PI * 2); ctx.fill();
+          ctx.lineWidth = Math.max(1.5, a * 0.07);
+          ctx.strokeStyle = t.id === overlay.selected ? COLORS.select : 'rgba(0,0,0,0.6)';
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          if (a >= 14) {
+            ctx.fillStyle = '#fff';
+            ctx.font = '700 ' + Math.round(Math.min(b.r * 1.1, 22)) + 'px system-ui, sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(Array.from(t.name)[0].toUpperCase(), b.cx, b.cy + 1);
+          }
+          if (a >= 24) {
+            ctx.font = '600 ' + Math.round(Math.min(a * 0.3, 13)) + 'px system-ui, sans-serif';
+            ctx.textBaseline = 'top';
+            ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+            ctx.strokeText(t.name, b.cx, b.base + 2);
+            ctx.fillStyle = '#fff'; ctx.fillText(t.name, b.cx, b.base + 2);
+          }
+        }
+      }
+    }
+
+    function setProjection(next) {
+      next = next === 'iso' ? 'iso' : 'top';
+      if (next === mode) return;
+      mode = next;
+      fit(); // só muda o desenho: o estado, a seleção e o caminho continuam os mesmos
+    }
+
     // ---------- toque, mouse e dedo ----------
     const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const cellAt = (px, py) => {
       if (!state) return null;
-      const c = top(camera).toCell(px, py);
+      if (mode === 'iso') { const hit = tokenHit(px, py); if (hit) return hit; }
+      const c = proj().toCell(px, py);
       return c[0] >= 0 && c[1] >= 0 && c[0] < state.grid.w && c[1] < state.grid.h ? c : null;
     };
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-    const frac = (px, py) => top(camera).toCellF(px, py);
+    const frac = (px, py) => proj().toCellF(px, py);
     function endPaint() { if (painting) { painting = false; if (h.onPaint) h.onPaint(null, 'end'); } }
 
     function onDown(e) {
@@ -335,8 +510,8 @@
 
     function setPaint(on) { paintMode = !!on; if (!paintMode) endPaint(); canvas.style.cursor = paintMode ? 'crosshair' : ''; }
 
-    return { setState, setOverlay, setPaint, fit, zoomBy, resize, destroy, cellAt, get camera() { return camera; } };
+    return { setState, setOverlay, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
   }
 
-  T.MapView = { MIN_SCALE, MAX_SCALE, top, nearestEdge, fitCamera, zoomAt, limit, visible, create };
+  T.MapView = { MIN_SCALE, MAX_SCALE, ISO_WALL, top, iso, fitIso, limitIso, nearestEdge, fitCamera, zoomAt, limit, visible, create };
 })();

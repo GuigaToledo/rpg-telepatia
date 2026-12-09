@@ -140,7 +140,7 @@ qualquer token sem proposta. Cada movimento aprovado vira uma linha discreta no 
 **Testes:** duplicada, expirada, versão velha, token de outra pessoa e caminho que atravessa parede.
 **Pronto quando:** os 10 cenários de falha da lista abaixo foram testados à mão ou no Node.
 
-### 1.7 Vista isométrica
+### 1.7 Vista isométrica (feita; `iso()` em `js/map-view.js`, botão "Isométrico" no painel)
 Segundo desenho em `map-view.js` usando o mesmo modelo: losangos, paredes com altura e tokens ordenados por
 profundidade. Um botão troca a vista; clicar numa célula na vista isométrica aponta a mesma célula da vista de cima.
 **Pronto quando:** trocar de vista no meio de uma proposta não muda o destino nem o caminho.

@@ -68,4 +68,37 @@ test('toCellF mantém a fração', () => {
   const [a, b] = V.top({ scale: 10, ox: 5, oy: 0 }).toCellF(20, 25);
   near(a, 1.5); near(b, 2.5);
 });
+test('iso: o centro de cada célula volta para a mesma célula (conversão pura)', () => {
+  const p = V.iso({ scale: 20, ox: 400, oy: 30 });
+  for (let y = 0; y < 25; y++) for (let x = 0; x < 30; x++) {
+    const [px, py] = p.toPixel(x + 0.5, y + 0.5);
+    assert.deepStrictEqual(p.toCell(px, py), [x, y]);
+    const f = p.toCellF(px, py);
+    near(f[0], x + 0.5); near(f[1], y + 0.5);
+  }
+});
+test('iso e vista de cima apontam a mesma célula, também perto das pontas do losango', () => {
+  const iso = V.iso({ scale: 24, ox: 300, oy: 40 }), top = V.top({ scale: 24, ox: 0, oy: 0 });
+  for (const [x, y] of [[0, 0], [5, 3], [29, 19], [10, 0], [0, 10]]) {
+    const [cx, cy] = iso.toPixel(x + 0.5, y + 0.5);
+    const [tx, ty] = top.toPixel(x + 0.5, y + 0.5);
+    assert.deepStrictEqual(iso.toCell(cx, cy), top.toCell(tx, ty));
+    for (const [dx, dy] of [[0, -5], [10, 0], [0, 5], [-10, 0]]) assert.deepStrictEqual(iso.toCell(cx + dx, cy + dy), [x, y]);
+  }
+});
+test('fitIso cabe o mapa inteiro na área', () => {
+  const g = { w: 30, h: 20 };
+  const c = V.fitIso(g, 800, 500);
+  const p = V.iso(c);
+  const xs = [p.toPixel(0, g.h)[0], p.toPixel(g.w, 0)[0]];
+  const ys = [p.toPixel(0, 0)[1] - V.ISO_WALL * c.scale, p.toPixel(g.w, g.h)[1]];
+  assert.ok(Math.min(...xs) >= 0 && Math.max(...xs) <= 800, 'largura');
+  assert.ok(ys[0] >= -0.001 && ys[1] <= 500, 'altura');
+});
+test('limitIso não deixa o mapa sumir', () => {
+  const g = { w: 30, h: 20 };
+  const a = V.limitIso({ scale: 20, ox: 99999, oy: -99999 }, g, 800, 500, 48);
+  const b = V.limitIso({ scale: 20, ox: -99999, oy: 99999 }, g, 800, 500, 48);
+  assert.ok(a.ox < 99999 && a.oy > -99999 && b.ox > -99999 && b.oy < 99999);
+});
 console.log('\n' + passed + ' testes passaram.');
