@@ -529,6 +529,60 @@
 
   function fail(r) { if (!r.ok) status('Não deu: ' + r.error + '.'); return r.ok; }
 
+  // ---------- arrastar tokens ----------
+  // Jogador: arrasta o PRÓPRIO token; ao soltar, o caminho é conferido e o pedido vai ao mestre.
+  // Mestre/quem joga sozinho: arrasta qualquer token; em "Testar" o caminho é conferido (parede, porta, terreno), em "Editar" solta em qualquer lugar.
+  function canDrag(cell) {
+    if (!editor || adjusting || fxPending) return null;
+    const s = state();
+    if (!s || (role() === 'player' && !remote)) return null;
+    if (mode === 'edit' && tool === 'struct') return null;
+    const t = tokenAt(s, cell);
+    if (!t) return null;
+    if (role() === 'player') { const me = T.mapNet.selfId(); return me && t.owner === me ? t.id : null; }
+    return t.id;
+  }
+  const checksPath = () => role() === 'player' || mode === 'play';
+
+  function onDrag(id, cell, phase) {
+    const s = state();
+    if (!s) return;
+    if (phase === 'cancel' || (phase === 'end' && !cell)) {
+      view.setOverlay({ selected, struct: structSel });
+      if (phase === 'end') status('Solte dentro do mapa. Nada mudou.');
+      return;
+    }
+    if (phase === 'move') {
+      if (selected !== id) { selected = id; paintTokenForm(); }
+      if (checksPath()) {
+        const r = T.MapMove.path(s, id, cell);
+        view.setOverlay({ selected: id, path: r.ok ? r.cells : null, ok: r.ok });
+        status(describe(r));
+      } else status('Solte onde quiser (modo Editar).');
+      return;
+    }
+    // soltou
+    selected = id;
+    if (checksPath()) {
+      const r = T.MapMove.path(s, id, cell);
+      if (!r.ok) { view.setOverlay({ selected: id }); status('Não dá para ir até lá: ' + r.why + '.'); refresh(); return; }
+      if (role() === 'player') {
+        const sent = T.proposals.propose(id, cell, '');
+        view.setOverlay({ selected: id, path: r.cells, ok: true });
+        status(sent.ok ? 'Pedido enviado ao mestre (' + describe(r) + '). Aguarde.' : 'Não dá para pedir: ' + sent.why + '.');
+        return;
+      }
+    }
+    const t = M.tokenById(s, id);
+    if (t && t.x === cell[0] && t.y === cell[1]) { view.setOverlay({ selected: id }); refresh(); return; } // soltou no mesmo lugar
+    const moved = editor.run({ k: 'token-move', id, x: cell[0], y: cell[1] });
+    if (!moved.ok) { status('Não deu: ' + moved.error + '.'); refresh(); return; }
+    view.setOverlay({ selected: id, struct: structSel });
+    if (role() === 'master' && T.chatUi && T.chatUi.notice && checksPath()) T.chatUi.notice(t.name + ' foi movido pelo mestre.');
+    status(t.name + ' movido.');
+    refresh();
+  }
+
   // ---------- testar (caminhos) ----------
   function preview(cell) {
     const r = T.MapMove.path(editor.state, selected, cell);
@@ -823,7 +877,7 @@
   }
 
   function start() {
-    view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint });
+    view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint, canDrag, onDrag });
     if (bgImg && bgCalLast) view.setBackground(bgImg, bgCalLast);
   }
 
