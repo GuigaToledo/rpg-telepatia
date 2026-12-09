@@ -88,3 +88,4 @@ documentação para jogadores. **Pronto quando:** checklist de `SEGURANCA_E_TEST
 | F8 | `campaign.js` + tela do Diário (`campaign-ui.js`): o mestre escreve, busca e libera; só o liberado vai aos jogadores (assinado); falta a IA opcional |
 | F9 | não feita |
 - Atualização: 2.3 feita (versões do mapa: guardar, listar e restaurar no editor, `map-versions.js`, `versoes.test.js`). Restam em F2: camadas e altura (2.1) e imagem de fundo (2.2).
+- F9 (parcial): `tools/desempenho.js` mede o cálculo (caminho 30×20 em 0,05 ms; 200×200 em ~30 ms; campo de visão e neblina em poucos ms; assinar o mapa 200×200 em ~3 ms). O desenho em Canvas e o uso em celular modesto precisam do `docs/ROTEIRO_TESTE.md`.
