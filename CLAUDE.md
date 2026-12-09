@@ -1,0 +1,8 @@
+# Rpg Telepatia
+
+- Site estático em JavaScript puro (sem npm, sem build). Os apps de Windows (Electron) e Android (WebView) abrem o
+  site publicado, então o que vai para a `main` chega na hora a todos.
+- Antes de mexer no mapa, leia `docs/AUDITORIA.md` e `docs/FASE1_MAPA.md`. Siga as etapas na ordem, uma por vez.
+- Testes: `node tools/dados.test.js` e `node tools/mapa.test.js`.
+- Hook de commit: `git config core.hooksPath tools/hooks` (atualiza a versão e o `?v=` do `index.html`).
+- Nunca gerar custo: nada de serviço pago, plano, trial ou chave de API no código.
