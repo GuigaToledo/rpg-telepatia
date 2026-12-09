@@ -491,3 +491,7 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 #map-bg-ctl[hidden] { display: none; }
 #map-bg-ctl input { width: 70px; height: 30px; padding: 0 6px; }
 #map-panel .map-token input[type=number] { width: 64px; height: 32px; padding: 0 6px; }
+#imp-box { margin-top: 8px; }
+#imp-box summary { cursor: pointer; }
+#imp-preview .sheet-card { margin-top: 6px; }
+#imp-preview select { height: 30px; max-width: 260px; }

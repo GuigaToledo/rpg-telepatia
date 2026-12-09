@@ -1483,9 +1483,11 @@
     onAsk: (a) => T.mapUi.asked(a),
   });
   T.sheetsUi.init({
+    room: () => cfg.room,
     myName: () => cfg.name || 'Aventureiro',
     peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
     send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
+    notice: (text) => T.chatUi.notice(text),
   });
   T.combatUi.init({ notice: (text) => T.chatUi.notice(text), peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; } });
   T.campaignUi.init();
