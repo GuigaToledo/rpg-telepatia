@@ -73,6 +73,16 @@ test('erros do provedor viram mensagens claras e também gastam do limite', asyn
   const { ai } = setup(async () => { throw new Error('offline'); });
   assert.match((await ai.interpret('x')).why, /sem conexão/);
 });
+test('erro do Gemini (400 com lista) vira "chave recusada" com o motivo e o provedor; resposta vazia é explicada', async () => {
+  const gem = async () => ({ ok: false, status: 400, json: async () => [{ error: { code: 400, message: 'Please pass a valid API key', status: 'INVALID_ARGUMENT' } }] });
+  const { ai } = setup(gem, { provider: 'gemini' });
+  const r = await ai.interpret('x');
+  assert.ok(!r.ok && /chave recusada/.test(r.why) && /Gemini/.test(r.why) && /valid API key/.test(r.why), r.why);
+  const other = setup(async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'model not found' } }) }), { provider: 'xai' });
+  assert.match((await other.ai.interpret('y')).why, /erro do provedor \(400\).*model not found/);
+  const empty = setup(async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '' } }] }) }));
+  assert.match((await empty.ai.interpret('z')).why, /sem texto/);
+});
 test('só endereços https de provedores conhecidos; frase gigante é cortada', async () => {
   const { ai } = setup(reply('{}'), { endpoint: 'http://api.x.ai/v1/chat/completions' });
   assert.match((await ai.interpret('x')).why, /não permitido/);
