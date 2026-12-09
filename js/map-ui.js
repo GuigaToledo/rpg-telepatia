@@ -151,7 +151,8 @@
       const what = document.createElement('span');
       what.className = 'what';
       const alerts = card.path.alerts.length ? ' · ' + card.path.alerts.join(', ') : '';
-      what.textContent = card.name + ' (' + card.who + '): (' + card.from + ') → (' + card.to + ') · ' + card.path.cost + ' quadrado' + (card.path.cost > 1 ? 's' : '') + ', ' + meters(card.path.meters) + ' m' + alerts;
+      if (card.kind === 'level') what.textContent = card.name + ' (' + card.who + ') quer ' + (card.z ? 'subir a escada para o 2º andar' : 'descer a escada para o térreo');
+      else what.textContent = card.name + ' (' + card.who + '): (' + card.from + ') → (' + card.to + ') · ' + card.path.cost + ' quadrado' + (card.path.cost > 1 ? 's' : '') + ', ' + meters(card.path.meters) + ' m' + alerts;
       what.title = 'Ver o caminho no mapa';
       if (card.say) what.textContent += ' · disse: "' + card.say + '"';
       what.addEventListener('click', () => { view.setOverlay({ selected: card.tokenId, path: card.path.cells, ok: true }); });
@@ -340,6 +341,18 @@
           const cells = [];
           for (let y = a.y; y < Math.min(g.h, a.y + a.h); y++) for (let x = a.x; x < Math.min(g.w, a.x + a.w); x++) cells.push([x, y, a.code]);
           if (cells.length) { editor.run({ k: 'cells', list: cells }); notes.push(cells.length + ' célula(s) de terreno'); }
+        } else if (a.do === 'casa') {
+          const sel = selected && M.tokenById(s, selected);
+          const w = Math.max(4, Math.min(a.w || 6, g.w - 1)), h = Math.max(4, Math.min(a.h || 5, g.h - 1));
+          const x = Number.isInteger(a.x) ? a.x : (sel ? sel.x + 2 : (g.w - w) >> 1), y = Number.isInteger(a.y) ? a.y : (sel ? sel.y : (g.h - h) >> 1);
+          let n = 0;
+          for (const op of T.MapGen.houseOps(g, { x, y, w, h, floors: a.floors === 2 ? 2 : 1 })) if (editor.run(op).ok) n++;
+          notes.push(a.floors === 2 ? 'casa de 2 andares (escada no canto de cima à esquerda)' : 'casa');
+        } else if (a.do === 'andar') {
+          const found = a.name ? tokensNamed(s, a.name) : (selected && M.tokenById(s, selected) ? [M.tokenById(s, selected)] : []);
+          if (found.length !== 1) { notes.push(found.length ? 'há mais de um ' + a.name : (a.name ? 'não achei ' + a.name : 'escolha um token para subir ou descer')); continue; }
+          const res = editor.run({ k: 'token-level', id: found[0].id, z: a.z });
+          notes.push(res.ok ? found[0].name + (a.z ? ' subiu' : ' desceu') : found[0].name + ': ' + res.error);
         } else if (a.do === 'turno') {
           const find = (n) => { const f = tokensNamed(s, n); return f.length === 1 ? f[0] : null; };
           const who = a.name ? find(a.name) : null, target = a.target ? find(a.target) : null;
@@ -496,6 +509,7 @@
     paintTokenForm();
     paintCards();
     paintAsk();
+    paintLevel();
     paintSay();
     paintStruct();
     paintTurns();
@@ -604,6 +618,7 @@
     }
     const state = editor.state;
     const there = tokenAt(state, cell);
+    if ((tool === 'casa' || tool === 'casa2') && mode === 'edit' && role() !== 'player') { placeHouse(cell, tool === 'casa2'); return; }
     if (tool === 'token' && mode === 'edit' && !there) {
       const n = state.tokens.length + 1;
       const id = 't' + Date.now().toString(36) + n;
@@ -658,6 +673,7 @@
     const old = M.wallAt(state, e[0], e[1], e[2], e[3]);
     let v;
     if (tool === 'wall') v = 'parede';
+    else if (tool === 'janela' || tool === 'janela2') v = tool;
     else if (tool === 'unwall') v = null;
     else if (tool === 'door') {
       // um toque numa porta a abre/fecha; arrastar por cima de vazio só põe portas fechadas
@@ -673,7 +689,7 @@
   function setTool(name) {
     tool = name;
     document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === name));
-    view.setPaint(mode === 'edit' && (name in TERRAIN_TOOLS || name === 'wall' || name === 'door' || name === 'unwall'));
+    view.setPaint(mode === 'edit' && (name in TERRAIN_TOOLS || name === 'wall' || name === 'door' || name === 'unwall' || name === 'janela' || name === 'janela2'));
   }
 
   function setMode(name) {
@@ -727,6 +743,45 @@
     status('Mapa importado.');
   }
 
+  // ---------- casas, escadas e andares ----------
+  function placeHouse(cell, twoFloors) {
+    const ops = T.MapGen.houseOps(editor.state.grid, { x: cell[0], y: cell[1], w: 6, h: 5, floors: twoFloors ? 2 : 1 });
+    let n = 0;
+    editor.beginGroup();
+    for (const op of ops) if (editor.run(op).ok) n++;
+    editor.endGroup();
+    refresh();
+    status(twoFloors ? 'Casa de 2 andares posta (escada no canto de cima à esquerda). Desfazer volta tudo.' : 'Casa posta. Desfazer volta tudo.');
+    return n;
+  }
+  // Sobe/desce a escada: o mestre (ou quem joga sozinho) muda na hora; o jogador PEDE ao mestre.
+  function levelOf(t) { return t && t.z === 1 ? 'Descer escada' : 'Subir escada'; }
+  function climb(tokenId) {
+    const s = state();
+    const t = s && M.tokenById(s, tokenId);
+    if (!t) return;
+    const z = t.z === 1 ? 0 : 1;
+    if (role() === 'player') {
+      const r = T.proposals.proposeLevel(tokenId, z);
+      status(r.ok ? 'Pedido enviado ao mestre. Aguarde.' : 'Não dá: ' + r.why + '.');
+      return;
+    }
+    const r = editor.run({ k: 'token-level', id: tokenId, z });
+    status(r.ok ? t.name + (z ? ' subiu a escada.' : ' desceu a escada.') : 'Não dá: ' + r.error + '.');
+    if (r.ok && role() === 'master' && T.chatUi && T.chatUi.notice) T.chatUi.notice(t.name + (z ? ' subiu ao segundo andar.' : ' desceu ao térreo.'));
+    refresh();
+  }
+  function paintLevel() {
+    const s = state();
+    const t = s && selected && M.tokenById(s, selected);
+    const me = T.mapNet.selfId();
+    const mine = t && (role() !== 'player' || (me && t.owner === me));
+    const onStairs = t && M.stairsAt(s, t.x, t.y);
+    $('map-level-row').hidden = !(mine && onStairs);
+    if (t) { $('map-level').textContent = levelOf(t); $('map-token-level').textContent = levelOf(t); }
+    $('map-token-level').disabled = !onStairs;
+  }
+
   // ---------- objetos com altura ----------
   let structSel = null;
   const structAt = (s, c) => (s.structures || []).find((o) => c[0] >= o.x && c[0] < o.x + o.w && c[1] >= o.y && c[1] < o.y + o.h) || null;
@@ -738,6 +793,7 @@
     const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
     set('map-struct-name', o.name); set('map-struct-w', o.w); set('map-struct-h', o.h); set('map-struct-height', o.height);
     $('map-struct-color').value = o.color; $('map-struct-blocks').checked = o.blocks;
+    $('map-struct-upper').checked = o.upper; $('map-struct-stairs').checked = o.stairs;
   }
   function structTap(cell) {
     const s = editor.state;
@@ -948,6 +1004,10 @@
     ['w', 'h', 'height'].forEach((k) => $('map-struct-' + k).addEventListener('change', (e) => structSet({ [k]: Math.round(Number(e.target.value)) })));
     $('map-struct-color').addEventListener('change', (e) => structSet({ color: e.target.value }));
     $('map-struct-blocks').addEventListener('change', (e) => structSet({ blocks: e.target.checked }));
+    $('map-struct-upper').addEventListener('change', (e) => structSet({ upper: e.target.checked }));
+    $('map-struct-stairs').addEventListener('change', (e) => structSet({ stairs: e.target.checked }));
+    $('map-level').addEventListener('click', () => selected && climb(selected));
+    $('map-token-level').addEventListener('click', () => selected && climb(selected));
     $('map-struct-del').addEventListener('click', () => { if (structSel) { editor.run({ k: 'struct-del', id: structSel }); structSel = null; refresh(); } });
     $('map-bg-file').addEventListener('change', (e) => { pickBackground(e.target.files[0]); e.target.value = ''; });
     ['map-bg-cell', 'map-bg-ox', 'map-bg-oy'].forEach((i) => $(i).addEventListener('input', previewBg));
@@ -1014,5 +1074,5 @@
   function renameToken(id, name) { if (editor && role() !== 'player' && name) { const r = editor.run({ k: 'token-set', id, set: { name } }); if (r.ok) refresh(); } }
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
-  T.mapUi = { addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();

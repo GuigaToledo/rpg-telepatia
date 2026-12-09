@@ -109,4 +109,16 @@ test('comandos de mapa do mestre por regras: gerar, pôr, apagar e esconder; apa
   }
   assert.strictEqual(P('tira o Ogro do combate').type, 'turn-out', 'tirar do combate continua sendo turno');
 });
+test('comandos do mestre: casas, sobrados e escada', () => {
+  const P = (t) => I.parseMaster(t, mctx);
+  assert.deepStrictEqual(P('monta uma casa').actions, [{ do: 'casa', floors: 1, w: 6, h: 5 }]);
+  assert.deepStrictEqual(P('constrói um sobrado 8 por 6').actions, [{ do: 'casa', floors: 2, w: 8, h: 6 }]);
+  assert.strictEqual(P('cria uma casa com segundo andar').actions[0].floors, 2);
+  assert.deepStrictEqual(P('sobe a escada').actions, [{ do: 'andar', name: '', z: 1 }]);
+  assert.deepStrictEqual(P('Aldric desce a escada').actions, [{ do: 'andar', name: 'Aldric', z: 0 }]);
+  assert.deepStrictEqual(P('o Ogro sobe').actions, [{ do: 'andar', name: 'Ogro', z: 1 }]);
+  assert.match(P('o Goblin sobe a escada').ask, /mais de um/);
+  assert.strictEqual(P('a casa é muito bonita').type, 'talk');
+  assert.strictEqual(P('o preço sobe todo ano').type, 'talk', 'sobe sem escada, andar ou nome não vira ação');
+});
 console.log('\n' + passed + ' testes passaram.');

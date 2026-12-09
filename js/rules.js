@@ -26,6 +26,7 @@
       item.bonus = isInt(raw.bonus, -99, 99) ? raw.bonus : 0;
       item.margin = isInt(raw.margin, 10, 20) ? raw.margin : 20;
       item.mult = isInt(raw.mult, 2, 4) ? raw.mult : 2;
+      item.range = isInt(raw.range, 0, 300) ? raw.range : 0; // alcance em metros; 0 = corpo a corpo (precisa estar ao lado)
     } else if (kind === 'spells') {
       item.cost = isInt(raw.cost, 0, 999) ? raw.cost : 0;
       item.effects = [];

@@ -16,7 +16,7 @@ test('adicionar, mover, redimensionar, mudar altura e apagar; desfazer volta tud
   assert.ok(ed.run({ k: 'struct-add', struct: S('s1', 5, 5) }).ok);
   assert.ok(ed.run({ k: 'struct-set', id: 's1', set: { x: 8, y: 6 } }).ok, 'mover');
   assert.ok(ed.run({ k: 'struct-set', id: 's1', set: { w: 4, h: 3, height: 5 } }).ok, 'redimensionar e altura');
-  assert.deepStrictEqual(M.structById(ed.state, 's1'), { id: 's1', name: 'Casa', x: 8, y: 6, w: 4, h: 3, height: 5, color: '#7a6a58', blocks: true });
+  assert.deepStrictEqual(M.structById(ed.state, 's1'), { id: 's1', name: 'Casa', x: 8, y: 6, w: 4, h: 3, height: 5, color: '#7a6a58', blocks: true, upper: false, stairs: false });
   assert.ok(ed.run({ k: 'struct-del', id: 's1' }).ok);
   assert.strictEqual(ed.state.structures.length, 0);
   for (let i = 0; i < 4; i++) assert.ok(ed.undo());

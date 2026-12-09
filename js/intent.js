@@ -186,6 +186,20 @@
       const size = /(\d{2,3})\s*(?:x|por)\s*(\d{2,3})/.exec(text);
       return out({ type: 'actions', actions: [{ do: 'gerar', kind: gen[2], w: size ? Number(size[1]) : 30, h: size ? Number(size[2]) : 20 }] });
     }
+    // casas e escadas
+    const houseWord = /\b(monta|montar|monte|constroi|construir|cria|criar|poe|por|coloca|colocar|faz|fazer|adiciona|adicionar)\b.*\b(casa|sobrado)\b/.exec(text);
+    if (houseWord) {
+      const hs = /(\d{1,2})\s*(?:x|por)\s*(\d{1,2})/.exec(text);
+      const floors = /\b(segundo andar|2 andares|dois andares|sobrado|dois pisos|2 pisos)\b/.test(text) ? 2 : 1;
+      return out({ type: 'actions', actions: [{ do: 'casa', floors, w: hs ? Number(hs[1]) : 6, h: hs ? Number(hs[2]) : 5 }] });
+    }
+    const climbUp = /\b(sobe|subir|suba|sobem)\b/.test(text), climbDown = /\b(desce|descer|desca|descem)\b/.test(text);
+    if ((climbUp || climbDown) && (/\b(escada|andar|terreo|piso|segundo)\b/.test(text) || namesIn(text, tokens).length)) {
+      const named = namesIn(text, tokens);
+      const who = named.length ? oneToken(named, tokens, 'token') : null;
+      if (who && who.ask) return out({ type: 'unclear', ask: who.ask, noAi: true });
+      return out({ type: 'actions', actions: [{ do: 'andar', name: who ? who.token.name : '', z: climbUp ? 1 : 0 }] });
+    }
     const add = /^(?:novo token|adicion(?:a|ar)|cri(?:a|ar)|p[oô]e|coloc(?:a|ar))(?:\s+(?:um|uma))?(?:\s+token)?(?:\s+(?:chamado|de nome))?\s+([\p{L}\p{N}][\p{L}\p{N} ]{0,23})$/iu.exec(original.replace(/[.!]+$/, ''));
     if (add && !/\b(combate|fila|turno|casa|objeto|parede)\b/.test(norm(add[1]))) return out({ type: 'actions', actions: [{ do: 'token', name: add[1].trim() }] });
     if (/\b(iniciar|comecar|comeca|abrir)\b.*\b(combate|batalha|luta|iniciativa)\b/.test(text)) return out({ type: 'turn-start' });
