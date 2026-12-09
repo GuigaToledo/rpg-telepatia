@@ -630,6 +630,7 @@
         else if (String(data.t).startsWith('replay')) T.recovery.receive(id, data);
         else if (String(data.t).startsWith('dice-')) T.diceNet.receive(id, data);
         else if (/^(map-|master-)/.test(String(data.t))) T.mapNet.receive(id, data);
+        else if (/^prop-/.test(String(data.t))) T.proposals.receive(id, data);
       } });
       room = new T.Room(code, {
         name,
@@ -642,7 +643,7 @@
           onPeers: renderSoon,
           onState: renderSoon,
           onChannels: (peer) => chat.attach(peer.id, peer.chat, peer.files),
-          onGone: (id) => { chat.detach(id); T.mapNet.peerGone(id); },
+          onGone: (id) => { chat.detach(id); T.mapNet.peerGone(id); T.proposals.peerGone(id); },
           onVoice: (peer, data, seq) => { if (T.fallback.receive(peer.id, data, seq)) renderSoon(); },
           onStatus: (text, ok) => {
             $('status-text').textContent = text;
@@ -676,6 +677,7 @@
     stopAppAudio();
     T.diceUi.reset();
     T.mapNet.reset();
+    T.proposals.reset();
     T.mapUi.reset();
     T.chatUi.stop();
     T.music.reset();
@@ -1458,6 +1460,22 @@
     send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
     notice: (text) => T.chatUi.notice(text),
     expected: () => invitedMaster,
+  });
+  T.proposals = T.Proposals.create({
+    room: () => cfg.room,
+    selfId: () => (room ? room.id : ''),
+    peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
+    state: () => T.mapUi.state(),
+    master: () => (T.mapNet.master ? T.mapNet.master.peer : ''),
+    isMaster: () => T.mapNet.role === 'master',
+    send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
+    sign: (payload) => T.mapNet.signAs(payload),
+    verifyMaster: (payload, sig) => T.mapNet.verifyMaster(payload, sig),
+    applyMove: (id, x, y) => T.mapUi.applyMove(id, x, y),
+    notice: (text) => T.chatUi.notice(text),
+    onChange: () => T.mapUi.paintCards(),
+    onAnswer: (a) => T.mapUi.answered(a),
+    onAsk: (a) => T.mapUi.asked(a),
   });
   T.mapUi.init();
   T.music.init({

@@ -131,7 +131,7 @@ versão menor que a que já tem.
 **Pronto quando:** com 3 abas abertas na mesma mesa, o mapa do mestre aparece igual nas outras; quem entra depois
 recebe o mapa; um jogador que tenta mandar `map-op` não muda nada.
 
-### 1.6 Propostas e aprovação
+### 1.6 Propostas e aprovação (feita; `js/proposals.js`, `tools/propostas.test.js`; arrastar o token ficou como "tocar no token, tocar no destino e Pedir ao mestre"; cenário 10 depende da etapa 1.7)
 O jogador arrasta o próprio token e vê o caminho e a distância; soltar manda `map-propose`. O mestre recebe um cartão
 com jogador, token, de onde, para onde, distância, alertas (por exemplo "passa por porta fechada") e os botões
 **Aprovar**, **Recusar** e **Ajustar** (o mestre arrasta outro destino). Propostas expiram em 60 s; uma proposta

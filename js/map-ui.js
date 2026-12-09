@@ -125,9 +125,74 @@
     if (role() !== 'player') return;
     if (!editor) await boot();
     remote = true;
+    askPath = null;
     clearTimeout(saveTimer);
     editor.load(state); // dispara refresh pelo onChange do editor
     if (info && info.gone && view) status('O mestre saiu: o mapa fica só para ver até ele voltar.');
+  }
+
+  // ---------- propostas ----------
+  let adjusting = null;      // id do pedido cujo destino o mestre está escolhendo
+  let askPath = null;        // { tokenId, cell } do último caminho válido visto pelo jogador
+
+  function paintCards() {
+    const box = $('map-cards');
+    box.textContent = '';
+    if (role() !== 'master' || !T.proposals) return;
+    T.proposals.cards.forEach((card) => {
+      const row = document.createElement('div');
+      row.className = 'map-card';
+      const what = document.createElement('span');
+      what.className = 'what';
+      const alerts = card.path.alerts.length ? ' · ' + card.path.alerts.join(', ') : '';
+      what.textContent = card.name + ' (' + card.who + '): (' + card.from + ') → (' + card.to + ') · ' + card.path.cost + ' quadrado' + (card.path.cost > 1 ? 's' : '') + ', ' + meters(card.path.meters) + ' m' + alerts;
+      what.title = 'Ver o caminho no mapa';
+      what.addEventListener('click', () => { view.setOverlay({ selected: card.tokenId, path: card.path.cells, ok: true }); });
+      const note = document.createElement('input');
+      note.type = 'text'; note.maxLength = 120; note.placeholder = 'Motivo ou pergunta';
+      const button = (label, fn, cls) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn small' + (cls ? ' ' + cls : ''); b.textContent = label;
+        b.addEventListener('click', fn);
+        return b;
+      };
+      row.append(what,
+        button('Aprovar', async () => { const r = await T.proposals.approve(card.id); if (!r.ok) status('Não deu para aprovar: ' + r.why + '.'); }, 'primary'),
+        button('Ajustar', () => { adjusting = card.id; status('Toque no mapa no destino que você prefere para ' + card.name + '.'); }),
+        note,
+        button('Recusar', () => T.proposals.refuse(card.id, note.value.trim())),
+        button('Perguntar', async () => { if (note.value.trim() && await T.proposals.ask(card.id, note.value)) status('Pergunta enviada a ' + card.who + '.'); }));
+      box.appendChild(row);
+    });
+    if (T.proposals.audit.length) {
+      const undo = document.createElement('button');
+      undo.type = 'button'; undo.className = 'btn small'; undo.textContent = 'Desfazer o último movimento aprovado';
+      undo.addEventListener('click', () => { const r = T.proposals.undoLast(); status(r.ok ? 'Movimento desfeito.' : 'Não deu: ' + r.why + '.'); });
+      box.appendChild(undo);
+    }
+  }
+
+  function answered(a) {
+    if (!view) { if (T.chatUi && T.chatUi.notice) T.chatUi.notice(a.ok ? 'O mestre aprovou o movimento.' : 'Movimento recusado: ' + a.reason + '.'); return; }
+    status(a.ok ? 'O mestre aprovou o movimento.' : 'Movimento recusado: ' + a.reason + '.');
+    view.setOverlay({ selected });
+    paintAsk();
+  }
+  const asked = (a) => status('O mestre perguntou: ' + a.question);
+
+  function paintAsk() {
+    const cur = state();
+    const token = cur && selected && M.tokenById(cur, selected);
+    const me = T.mapNet.selfId();
+    const mineToken = role() === 'player' && token && me && token.owner === me;
+    $('map-ask').hidden = !(mineToken && askPath && askPath.tokenId === selected);
+  }
+
+  function sendProposal() {
+    if (!askPath) return;
+    const r = T.proposals.propose(askPath.tokenId, askPath.cell);
+    status(r.ok ? 'Pedido enviado ao mestre. Aguarde a resposta.' : 'Não dá para pedir: ' + r.why + '.');
+    if (r.ok) { askPath = null; paintAsk(); }
   }
 
   // ---------- redesenho ----------
@@ -141,6 +206,8 @@
     $('map-undo').disabled = !editor.canUndo || role() === 'player';
     $('map-redo').disabled = !editor.canRedo;
     paintTokenForm();
+    paintCards();
+    paintAsk();
   }
 
   function paintTokenForm() {
@@ -150,6 +217,22 @@
     if (document.activeElement !== $('map-token-name')) $('map-token-name').value = t.name;
     $('map-token-color').value = t.color;
     $('map-token-hidden').checked = t.hidden;
+    fillOwners(t);
+  }
+
+  // Quem controla o token: ninguém, ou alguém que está na mesa agora (o dono é quem pode pedir para movê-lo).
+  function fillOwners(t) {
+    const sel = $('map-token-owner');
+    const people = net() && net().peerList ? net().peerList() : [];
+    const key = people.map((p) => p.id + p.name).join('|') + '#' + t.owner;
+    if (sel.dataset.key === key) return;
+    sel.dataset.key = key;
+    sel.textContent = '';
+    const add = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
+    add('', 'Sem dono');
+    people.forEach((p) => add(p.id, 'Dono: ' + p.name));
+    if (t.owner && !people.some((p) => p.id === t.owner)) add(t.owner, 'Dono (fora da mesa)');
+    sel.value = t.owner;
   }
 
   function fail(r) { if (!r.ok) status('Não deu: ' + r.error + '.'); return r.ok; }
@@ -158,11 +241,19 @@
   function preview(cell) {
     const r = T.MapMove.path(editor.state, selected, cell);
     view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
+    askPath = r.ok ? { tokenId: selected, cell } : null;
+    paintAsk();
     status(describe(r));
   }
 
   function onTap(cell) {
     if (!cell || (role() === 'player' && !remote)) return;
+    if (adjusting && role() === 'master') {
+      const id = adjusting;
+      adjusting = null;
+      T.proposals.approve(id, cell).then((r) => status(r.ok ? 'Aprovado com o destino ajustado.' : 'Não deu: ' + r.why + '.'));
+      return;
+    }
     const state = editor.state;
     const there = tokenAt(state, cell);
     if (tool === 'token' && mode === 'edit' && !there) {
@@ -335,6 +426,8 @@
     });
     $('open-map').addEventListener('click', () => ($('map-panel').hidden ? open() : close()));
     $('map-master').addEventListener('click', declareMaster);
+    $('map-propose').addEventListener('click', sendProposal);
+    $('map-token-owner').addEventListener('change', (e) => { if (selected) fail(editor.run({ k: 'token-set', id: selected, set: { owner: e.target.value } })); });
     net().onChange((state, info) => { onNet(state, info).catch((err) => console.warn('mapa', err)); });
     $('map-close').addEventListener('click', close);
     $('map-zoom-in').addEventListener('click', () => view && view.zoomBy(1.3));
@@ -372,5 +465,7 @@
     if (view) paintRole();
   }
 
-  T.mapUi = { init, reset, open, close };
+  const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
+  const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
+  T.mapUi = { init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();

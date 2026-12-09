@@ -462,3 +462,10 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 
 .map-master { font: inherit; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--accent, #c9a227); background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
 .map-master:hover { background: rgba(201, 162, 39, 0.18); }
+#map-cards { display: flex; flex-direction: column; gap: 6px; padding: 0 12px; background: #2a2230; }
+#map-cards:empty, #map-ask[hidden] { display: none; }
+.map-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; margin: 4px 0; border: 1px solid #ffffff22; border-radius: 8px; background: #231c2a; font-size: 13px; }
+.map-card .what { flex: 1 1 240px; cursor: pointer; }
+.map-card .warn { color: #f4c261; }
+.map-card input[type=text] { height: 30px; width: 150px; padding: 0 8px; }
+#map-ask { padding: 4px 12px; background: #2a2230; }

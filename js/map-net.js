@@ -260,7 +260,19 @@
       net.role = 'none'; net.state = null; net.lastAt = 0; net.master = null;
     }
 
-    return Object.assign(net, { becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
+    // Assinatura e conferência para outras mensagens do mestre (respostas às propostas).
+    async function signAs(payload) {
+      if (net.role !== 'master') throw new Error('só o mestre assina');
+      return S.sign(net.identity.priv, payload);
+    }
+    async function verifyMaster(payload, sig) {
+      return !!(net.role === 'player' && net.master && await S.verify(net.master.pub, payload, sig));
+    }
+
+    // Quem está na mesa agora, para o mestre escolher o dono de cada token.
+    const peerList = () => api.peers().map((id) => ({ id, name: api.peerName(id) }));
+
+    return Object.assign(net, { selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
   }
 
   T.MapNet = { PART, MAX_PARTS, MAX_OPS, create };
