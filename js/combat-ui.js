@@ -259,7 +259,7 @@
       hp: s.hp ? Object.assign({}, s.hp) : prev.hp, pm: s.pm ? Object.assign({}, s.pm) : prev.pm,
       defense: Number.isFinite(s.defense) ? s.defense : prev.defense, attrs: Object.assign({}, prev.attrs, s.attrs || {}), conditions: Array.isArray(s.conditions) ? s.conditions : (prev.conditions || []),
       items: Array.isArray(s.items) ? s.items : prev.items, notes: typeof s.notes === 'string' ? s.notes : prev.notes, fichaId: typeof s.fichaId === 'string' ? s.fichaId : prev.fichaId,
-      saves: s.saves && typeof s.saves === 'object' ? s.saves : prev.saves,
+      saves: s.saves && typeof s.saves === 'object' ? s.saves : prev.saves, ataques: Array.isArray(s.ataques) ? s.ataques : prev.ataques,
     };
     saveStats();
     if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw(); // os medidores do mapa acompanham
@@ -288,6 +288,8 @@
   }
 
   // Números guardados de um token (cópia) e a lista de condições do pacote de regras.
+  // Rola uma receita de dados no aparelho do mestre: { total, info (d20) }.
+  function rollLocal(spec) { const results = roller(spec); return { total: T.Dice.totalOf(spec, results), info: T.Dice.d20Info(spec, results) }; }
   const tokenOf = (id) => { const st = T.mapUi && T.mapUi.state(); return st ? st.tokens.find((t) => t.id === id) : null; };
   // Defesa de um token (números do mestre, ficha do jogador ou 10).
   const defenseOf = (id) => { const tk = tokenOf(id); return tk ? actorOf(tk).defense : 10; };
@@ -302,5 +304,5 @@
   }
   const getStats = (id) => (stats[id] ? JSON.parse(JSON.stringify(stats[id])) : null);
   const conditionList = () => (pack && Array.isArray(pack.conditions) ? pack.conditions.map((c) => ({ id: c.id, name: c.name })) : []);
-  T.combatUi = { defenseOf, saveOf, getStats, conditionList, applyHp, barsOf, setStats, receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
+  T.combatUi = { rollLocal, defenseOf, saveOf, getStats, conditionList, applyHp, barsOf, setStats, receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
 })();

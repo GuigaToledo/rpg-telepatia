@@ -16,6 +16,11 @@
     return (Array.isArray(arr) ? arr : []).slice(0, MAX_ITEMS).map((i) => (i && typeof i === 'object'
       ? { nome: String(i.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 80), qtd: num(i.qtd, 0, 999, 1) } : null)).filter(Boolean);
   }
+  // Ataques guardados no token: { nome, bonus, dados, critico }.
+  function cleanAtaques(arr) {
+    return (Array.isArray(arr) ? arr : []).slice(0, 8).map((a) => (a && typeof a === 'object'
+      ? { nome: String(a.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60), bonus: num(a.bonus, -99, 99, 0), dados: String(a.dados || '').slice(0, 40), critico: String(a.critico || '').slice(0, 12) } : null)).filter((a) => a && a.nome);
+  }
   // Números de um token, com padrões e limites (o que a tela mostra e guarda).
   function normalize(st) {
     const s = st || {};
@@ -27,7 +32,7 @@
       hp: { cur: num(s.hp && s.hp.cur, -99, hpMax, hpMax), max: hpMax }, pm: { cur: num(s.pm && s.pm.cur, 0, pmMax, pmMax), max: pmMax },
       defense: num(s.defense, 0, 99, 10), attrs, conditions: Array.isArray(s.conditions) ? s.conditions.filter((c) => c && typeof c.id === 'string').slice(0, 30) : [],
       saves: ['fortitude', 'reflexos', 'vontade'].reduce((o, k) => { if (s.saves && Number.isFinite(s.saves[k])) o[k] = num(s.saves[k], -30, 60, 0); return o; }, {}),
-      items: cleanItems(s.items), notes: typeof s.notes === 'string' ? s.notes.slice(0, 4000) : '', fichaId: typeof s.fichaId === 'string' ? s.fichaId : '',
+      ataques: cleanAtaques(s.ataques), items: cleanItems(s.items), notes: typeof s.notes === 'string' ? s.notes.slice(0, 4000) : '', fichaId: typeof s.fichaId === 'string' ? s.fichaId : '',
     };
   }
 
@@ -37,7 +42,7 @@
   function save() {
     if (!tokenId || !cur) return;
     cur.hp.cur = Math.min(cur.hp.cur, cur.hp.max); cur.pm.cur = Math.min(cur.pm.cur, cur.pm.max);
-    T.combatUi.setStats(tokenId, { hp: cur.hp, pm: cur.pm, defense: cur.defense, attrs: cur.attrs, conditions: cur.conditions, saves: cur.saves, items: cur.items, notes: cur.notes, fichaId: cur.fichaId });
+    T.combatUi.setStats(tokenId, { hp: cur.hp, pm: cur.pm, defense: cur.defense, attrs: cur.attrs, conditions: cur.conditions, saves: cur.saves, ataques: cur.ataques, items: cur.items, notes: cur.notes, fichaId: cur.fichaId });
   }
   function numField(label, get, set, min, max) {
     const w = el('label', 't20-lab');
@@ -111,6 +116,33 @@
     it.append(dl, list, add);
     row.append(cond, it);
 
+    const at2 = box('Ataques do token');
+    const alist = el('div', 'tok-items');
+    const toks = (T.mapUi && T.mapUi.state() ? T.mapUi.state().tokens : []).filter((k) => k.id !== tokenId);
+    const alvoSel = el('select'); alvoSel.setAttribute('aria-label', 'Alvo do ataque');
+    toks.forEach((k) => { const o = el('option', '', k.name); o.value = k.id; alvoSel.append(o); });
+    const renderA = () => {
+      alist.textContent = '';
+      cur.ataques.forEach((a, i) => {
+        const r = el('div', 'tok-item');
+        const f = (val, ph, w, set, type) => { const x = el('input', w); x.type = type || 'text'; x.value = val; x.placeholder = ph; x.setAttribute('aria-label', ph); x.addEventListener('input', () => { set(x.value); save(); }); return x; };
+        const go = el('button', 'btn small primary', 'Atacar'); go.type = 'button';
+        go.addEventListener('click', () => {
+          if (!alvoSel.value) { say('Ponha outro token no mapa para ser o alvo.'); return; }
+          const res = T.acaoUi.atacarComToken(tokenId, a, alvoSel.value);
+          say(res.ok ? 'Ataque resolvido: todos veem o resultado no mapa e no chat.' : 'Não deu: ' + res.why + '.');
+        });
+        const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Tirar o ataque'; del.addEventListener('click', () => { cur.ataques.splice(i, 1); save(); renderA(); });
+        r.append(f(a.nome, 'Ataque', '', (v) => { a.nome = v; }), f(a.bonus, 'Bônus', 't20-n', (v) => { a.bonus = num(v, -99, 99, 0); }, 'number'), f(a.dados, 'Dano (1d6+4)', '', (v) => { a.dados = v; }), f(a.critico, 'Crít. (19, x3)', 't20-n', (v) => { a.critico = v; }), go, del);
+        alist.append(r);
+      });
+    };
+    const addA = el('button', 'btn small', '+ Ataque'); addA.type = 'button';
+    addA.addEventListener('click', () => { if (cur.ataques.length < 8) { cur.ataques.push({ nome: 'Ataque', bonus: 0, dados: '1d6', critico: '' }); save(); renderA(); } });
+    renderA();
+    const alvoRow = el('label', 't20-lab'); alvoRow.append(el('span', '', 'Alvo dos ataques'), alvoSel);
+    at2.append(el('p', 't20-hint', 'O ataque rola contra a Defesa do alvo, aplica o dano nos PV e todos veem o resultado.'), alvoRow, alist, addA);
+    row.append(at2);
     const nt = box('Anotações do mestre sobre este token');
     const ta = el('textarea', 't20-area'); ta.rows = 5; ta.maxLength = 4000; ta.value = cur.notes; ta.setAttribute('aria-label', 'Anotações do token');
     ta.addEventListener('input', () => { cur.notes = ta.value; save(); });
@@ -157,5 +189,5 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('tok-modal').hidden) { e.stopPropagation(); close(); } }, true);
   }
 
-  T.tokenEdit = { init, open, close, reset, normalize, cleanItems };
+  T.tokenEdit = { cleanAtaques, init, open, close, reset, normalize, cleanItems };
 })();
