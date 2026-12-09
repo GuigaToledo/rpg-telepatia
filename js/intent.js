@@ -150,6 +150,68 @@
     return out(build('interact', 0.85, { params: { verb: (INTERACT_VERB.exec(text) || [''])[0], object: object[1].trim() } }));
   }
 
+  // ---------- comandos do mestre (turnos e mover qualquer token pelo nome) ----------
+  // Só interpreta; o mestre vê o resultado, pode desfazer e pode ditar outro comando a qualquer momento.
+  function namesIn(text, tokens) {
+    const out = [];
+    for (const t of tokens || []) {
+      const name = norm(t.name).replace(/[^a-z0-9 ]/g, '');
+      if (name.length < 2) continue;
+      const m = new RegExp('(^|\\s)' + name + '(\\s|$)').exec(text);
+      if (m) out.push({ token: t, at: m.index });
+    }
+    return out.sort((a, b) => a.at - b.at);
+  }
+  // Um nome só (ou erro): devolve { token } ou { ask }.
+  function oneToken(list, tokens, who) {
+    if (!list.length) return { ask: 'De quem? Diga o nome do ' + who + '.' };
+    const names = new Set(list.map((x) => norm(x.token.name)));
+    const same = (tokens || []).filter((t) => names.has(norm(t.name)));
+    if (names.size === 1 && same.length > 1) return { ask: 'Há mais de um "' + list[0].token.name + '": use o nome exato.' };
+    return { token: list[0].token };
+  }
+
+  function parseMaster(raw, ctx) {
+    const original = String(raw || '').trim();
+    const out = (r) => Object.assign({ params: {}, confidence: 0.9, text: original }, r);
+    if (!original || original.length > MAX_LEN) return out({ type: 'unclear', ask: 'Não entendi. Diga um comando curto.' });
+    const text = norm(original);
+    const tokens = (ctx && ctx.tokens) || [];
+    if (HOSTILE.test(text)) return out({ type: 'unclear', hostile: true, ask: 'Isso eu não faço.' });
+    if (/\b(iniciar|comecar|comeca|abrir)\b.*\b(combate|batalha|luta|iniciativa)\b/.test(text)) return out({ type: 'turn-start' });
+    if (/\b(encerrar|acabar|terminar|fechar|fim d[eo])\b.*\b(combate|batalha|luta)\b/.test(text)) return out({ type: 'turn-end' });
+    if (/\b(proximo turno|proximo|passa a vez|passar a vez|passa o turno|passar o turno|fim do turno|avanca o turno|proxima rodada)\b/.test(text)) return out({ type: 'turn-next' });
+    const found = namesIn(text, tokens);
+    const has = (re) => re.test(text);
+    if (has(/\bdepois d[oae]s?\b/) && found.length >= 2) {
+      return out({ type: 'turn-after', params: { id: found[0].token.id, name: found[0].token.name, targetId: found[1].token.id, targetName: found[1].token.name } });
+    }
+    if (has(/\bantes d[oae]s?\b/) && found.length >= 2) {
+      return out({ type: 'turn-before', params: { id: found[0].token.id, name: found[0].token.name, targetId: found[1].token.id, targetName: found[1].token.name } });
+    }
+    const turnWord = has(/\b(primeiro|primeira|inicio da fila|abre a fila)\b/) ? 'turn-first' : has(/\b(ultimo|ultima|por ultimo|final da fila|fim da fila)\b/) ? 'turn-last' : '';
+    const outWord = has(/\b(tira|tirar|remove|remover|sai|sair|fora)\b.*\b(combate|fila|turno|batalha|luta)\b/) ? 'turn-out' : has(/\b(volta|voltar|entra|entrar|poe|por|coloca|colocar)\b.*\b(combate|fila|turno|batalha|luta)\b/) ? 'turn-in' : '';
+    const init = /\biniciativa\b.*?(-?\d{1,3})\b/.exec(text);
+    if (turnWord || outWord || init) {
+      const who = oneToken(found, tokens, 'personagem');
+      if (who.ask) return out({ type: 'unclear', ask: who.ask, noAi: true });
+      if (init) return out({ type: 'turn-init', params: { id: who.token.id, name: who.token.name, value: Number(init[1]) } });
+      return out({ type: turnWord || outWord, params: { id: who.token.id, name: who.token.name } });
+    }
+    // mover qualquer token pelo nome: "o Goblin anda 3 quadrados para o sul"
+    if (found.length && has(/\b(anda|andar|mova|mover|move|corre|correr|avanca|desloca|caminha|recua)\b/)) {
+      const who = oneToken(found, tokens, 'token');
+      if (who.ask) return out({ type: 'unclear', ask: who.ask, noAi: true });
+      const name = norm(who.token.name).replace(/[^a-z0-9 ]/g, '');
+      const rest = text.replace(new RegExp('\\b' + name + '\\b'), ' ').replace(/\b(o|a|os|as)\b/g, ' ').replace(/\b(anda|andar|mova|mover|move|corre|correr|avanca|desloca|caminha|recua)\b/, 'ando').replace(/\s+/g, ' ');
+      const r = parse('ando ' + rest.replace(/^\s*ando\s*/, ''), ctx);
+      if (r.type === 'move') return out({ type: 'move', params: Object.assign({}, r.params, { tokenId: who.token.id, tokenName: who.token.name }) });
+      return out({ type: 'unclear', ask: r.ask || 'Diga a direção e a quantidade de quadrados.' });
+    }
+    // o resto: o mesmo interpretador dos jogadores (perguntas e conversa não viram ação)
+    return parse(raw, ctx);
+  }
+
   // Destino de um 'move' a partir de onde o token está (o mestre/jogador ainda confere o caminho).
   function destination(intent, from) {
     if (!intent || intent.type !== 'move') return null;
@@ -157,5 +219,5 @@
     return [from[0] + p.dx * p.steps, from[1] + p.dy * p.steps];
   }
 
-  T.Intent = { parse, destination, norm, MAX_STEPS };
+  T.Intent = { parse, parseMaster, destination, norm, MAX_STEPS };
 })();

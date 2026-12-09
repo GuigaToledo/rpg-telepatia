@@ -47,13 +47,30 @@
       if (r < 0.09) list.push([x, y, '#']);        // árvores e rochas
       else if (r < 0.2) list.push([x, y, ',']);    // mato fechado
     }
-    // uma clareira livre no meio, para a mesa começar
+    // clareira no meio com uma casa de 6×5 (paredes e uma porta ao sul) e uma trilha até a borda do mapa
     const cx = w >> 1, cy = h >> 1;
-    for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) if (x >= 0 && y >= 0 && x < w && y < h) list.push([x, y, '.']);
+    for (let y = cy - 4; y <= cy + 5; y++) for (let x = cx - 5; x <= cx + 5; x++) if (x >= 0 && y >= 0 && x < w && y < h) list.push([x, y, '.']);
+    const hx1 = cx - 3, hx2 = cx + 3, hy1 = cy - 2, hy2 = cy + 3, door = cx;
+    const house = [];
+    for (let x = hx1; x < hx2; x++) {
+      house.push({ k: 'wall', x1: x, y1: hy1, x2: x + 1, y2: hy1, v: 'parede' });
+      house.push({ k: 'wall', x1: x, y1: hy2, x2: x + 1, y2: hy2, v: x === door ? 'porta' : 'parede' });
+    }
+    for (let y = hy1; y < hy2; y++) {
+      house.push({ k: 'wall', x1: hx1, y1: y, x2: hx1, y2: y + 1, v: 'parede' });
+      house.push({ k: 'wall', x1: hx2, y1: y, x2: hx2, y2: y + 1, v: 'parede' });
+    }
+    // rio longe da casa (num dos lados), com vau na altura do meio
     const river = [];
-    const x0 = int(rand, 3, w - 4);
+    const left = rand() < 0.5;
+    const x0 = left ? int(rand, 2, Math.max(2, cx - 8)) : int(rand, Math.min(w - 3, cx + 8), w - 3);
     for (let y = 0; y < h; y++) river.push([Math.max(0, Math.min(w - 1, x0 + Math.round(Math.sin(y / 3) * 2))), y, '~']);
-    return { ops: [{ k: 'cells', list }, { k: 'cells', list: river }, { k: 'cells', list: river.filter((c) => c[1] === cy).map((c) => [c[0], c[1], '.']) }], spots: [[cx, cy]] }; // vau no meio
+    const trail = [];
+    for (let y = hy2; y < h; y++) trail.push([door, y, '.']); // por último: se cruzar o rio, vira ponte
+    return {
+      ops: [{ k: 'cells', list }, { k: 'cells', list: river }, { k: 'cells', list: river.filter((c) => c[1] === cy).map((c) => [c[0], c[1], '.']) }, { k: 'cells', list: trail }].concat(house),
+      spots: [[door, hy2 + 1], [door - 1, hy2 + 1], [door + 1, hy2 + 1], [door, hy2 + 2]], // na frente da porta
+    };
   }
 
   function taverna(w, h) {

@@ -66,6 +66,27 @@
     return { round: t.round, index: cur ? Math.max(0, order.findIndex((e) => e.id === cur.id)) : 0, order };
   }
 
+  // Muda a posição de alguém na fila (o mestre manda): 'first' | 'last' | 'before' | 'after' (esses dois com targetId).
+  // Mantém de quem é a vez e renumera a iniciativa em ordem decrescente, para a ordem não mudar sozinha depois.
+  function reorder(t, id, mode, targetId) {
+    const me = t.order.find((e) => e.id === id);
+    if (!me || (mode !== 'first' && mode !== 'last' && mode !== 'before' && mode !== 'after')) return t;
+    const rest = t.order.filter((e) => e !== me);
+    let at;
+    if (mode === 'first') at = 0;
+    else if (mode === 'last') at = rest.length;
+    else {
+      const ti = rest.findIndex((e) => e.id === targetId);
+      if (ti < 0 || targetId === id) return t;
+      at = mode === 'before' ? ti : ti + 1;
+    }
+    rest.splice(at, 0, me);
+    const cur = t.order[t.index];
+    const n = rest.length;
+    const order = rest.map((e, i) => Object.assign({}, e, { init: n - i }));
+    return { round: t.round, index: cur ? Math.max(0, rest.findIndex((e) => e.id === cur.id)) : 0, order };
+  }
+
   // Valida um estado vindo de fora (rede ou arquivo).
   function clean(raw) {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.order) || raw.order.length > MAX) return null;
@@ -77,5 +98,5 @@
     return round && index !== null ? { round, index, order } : null;
   }
 
-  T.Turns = { MAX, start, current, next, add, setOut, setInit, clean };
+  T.Turns = { MAX, start, current, next, add, setOut, setInit, reorder, clean };
 })();
