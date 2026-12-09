@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="2d5792793c8e">
+<meta name="versao" content="c3e19536b945">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=2d5792793c8e">
+<link rel="stylesheet" href="style.css?v=c3e19536b945">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -165,7 +165,8 @@
         <div class="map-bar">
           <select id="map-list" aria-label="Mapas guardados" title="Mapas guardados neste aparelho"></select>
           <input id="map-name" type="text" maxlength="60" aria-label="Nome do mapa" placeholder="Nome do mapa">
-          <span class="seg" role="group" aria-label="Modo">
+          <button type="button" id="map-master" class="map-master" hidden title="Você conduz a mesa: só o mestre muda o mapa e os outros recebem assinado">Sou o mestre</button>
+          <span class="seg" role="group" aria-label="Modo" id="map-modes">
             <button type="button" data-map-mode="play" class="active" title="Ver caminhos e distâncias">Testar</button>
             <button type="button" data-map-mode="edit" title="Montar o mapa">Editar</button>
           </span>
@@ -475,30 +476,32 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=2d5792793c8e"></script>
-<script src="js/logs.js?v=2d5792793c8e"></script>
-<script src="js/config.js?v=2d5792793c8e"></script>
-<script src="js/login.js?v=2d5792793c8e"></script>
-<script src="js/media.js?v=2d5792793c8e"></script>
-<script src="js/quality.js?v=2d5792793c8e"></script>
-<script src="js/net.js?v=2d5792793c8e"></script>
-<script src="js/dice.js?v=2d5792793c8e"></script>
-<script src="js/chat.js?v=2d5792793c8e"></script>
-<script src="js/chat-ui.js?v=2d5792793c8e"></script>
-<script src="js/music.js?v=2d5792793c8e"></script>
-<script src="js/recovery.js?v=2d5792793c8e"></script>
-<script src="js/appaudio.js?v=2d5792793c8e"></script>
-<script src="js/update.js?v=2d5792793c8e"></script>
-<script src="js/fallback.js?v=2d5792793c8e"></script>
-<script src="js/dice-net.js?v=2d5792793c8e"></script>
-<script src="js/dice-anim.js?v=2d5792793c8e"></script>
-<script src="js/map-model.js?v=2d5792793c8e"></script>
-<script src="js/map-move.js?v=2d5792793c8e"></script>
-<script src="js/map-editor.js?v=2d5792793c8e"></script>
-<script src="js/map-store.js?v=2d5792793c8e"></script>
-<script src="js/map-view.js?v=2d5792793c8e"></script>
-<script src="js/map-ui.js?v=2d5792793c8e"></script>
-<script src="js/dice-ui.js?v=2d5792793c8e"></script>
-<script src="js/app.js?v=2d5792793c8e"></script>
+<script src="vendor/mqtt.min.js?v=c3e19536b945"></script>
+<script src="js/logs.js?v=c3e19536b945"></script>
+<script src="js/config.js?v=c3e19536b945"></script>
+<script src="js/login.js?v=c3e19536b945"></script>
+<script src="js/media.js?v=c3e19536b945"></script>
+<script src="js/quality.js?v=c3e19536b945"></script>
+<script src="js/net.js?v=c3e19536b945"></script>
+<script src="js/dice.js?v=c3e19536b945"></script>
+<script src="js/chat.js?v=c3e19536b945"></script>
+<script src="js/chat-ui.js?v=c3e19536b945"></script>
+<script src="js/music.js?v=c3e19536b945"></script>
+<script src="js/recovery.js?v=c3e19536b945"></script>
+<script src="js/appaudio.js?v=c3e19536b945"></script>
+<script src="js/update.js?v=c3e19536b945"></script>
+<script src="js/fallback.js?v=c3e19536b945"></script>
+<script src="js/dice-net.js?v=c3e19536b945"></script>
+<script src="js/dice-anim.js?v=c3e19536b945"></script>
+<script src="js/map-model.js?v=c3e19536b945"></script>
+<script src="js/session.js?v=c3e19536b945"></script>
+<script src="js/map-net.js?v=c3e19536b945"></script>
+<script src="js/map-move.js?v=c3e19536b945"></script>
+<script src="js/map-editor.js?v=c3e19536b945"></script>
+<script src="js/map-store.js?v=c3e19536b945"></script>
+<script src="js/map-view.js?v=c3e19536b945"></script>
+<script src="js/map-ui.js?v=c3e19536b945"></script>
+<script src="js/dice-ui.js?v=c3e19536b945"></script>
+<script src="js/app.js?v=c3e19536b945"></script>
 </body>
 </html>

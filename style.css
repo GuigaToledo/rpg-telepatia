@@ -459,3 +459,6 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 #map-panel .map-token .check, #map-panel .map-file .btn { margin: 0; flex-direction: row; display: inline-flex; align-items: center; gap: 4px; }
 #map-panel .map-file select { height: 32px; width: auto; padding: 0 6px; }
 @media (max-width: 760px) { #map-panel .map-bar #map-name { flex-basis: 100%; order: 5; } #map-panel { margin: 0 4px 6px; } }
+
+.map-master { font: inherit; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--accent, #c9a227); background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
+.map-master:hover { background: rgba(201, 162, 39, 0.18); }

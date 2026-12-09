@@ -123,7 +123,7 @@ Ferramentas de pintar terreno, pôr e tirar parede e porta, criar, mover e apaga
 Salvar o mapa no IndexedDB do aparelho do mestre e manter uma lista de mapas da mesa.
 **Pronto quando:** o mapa sobrevive a recarregar a página; desfazer volta 50 passos.
 
-### 1.5 Mestre e sincronização
+### 1.5 Mestre e sincronização (feita; `js/session.js`, `js/map-net.js`, `tools/sync.test.js`)
 Chaves e impressão digital (D2), assinatura do estado e das operações, `map-want`, `map-state` em pedaços e `map-op`.
 Ligar o prefixo `map-` em `js/app.js` ao lado de `dice-`. Um jogador recusa estado sem assinatura válida ou com
 versão menor que a que já tem.

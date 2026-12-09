@@ -3,7 +3,8 @@
 //
 // Fica escondido atrás de "Mapa (experimental)" nas configurações (decisão D6 de docs/FASE1_MAPA.md): o site
 // publicado chega na hora ao Windows e ao Android, então nada do mapa aparece para quem não ligou a opção.
-// Por enquanto o mapa é só deste aparelho; a rede e o mestre entram nas etapas 1.5 e 1.6.
+// Etapa 1.5: quem clica em "Sou o mestre" passa a espalhar o mapa (assinado) pela mesa; os outros só veem o mapa do
+// mestre (Testar caminhos funciona, editar não). As propostas de movimento entram na etapa 1.6.
 (function () {
   const T = window.Telepatia;
   const M = T.MapModel;
@@ -22,6 +23,11 @@
   let hover = null;
   let saveTimer = 0;
   let stroke = null;       // traço de pincel em andamento: { last: 'x,y', walls: Set }
+  let remote = false;      // o editor está mostrando o mapa recebido do mestre (não guardar neste aparelho)
+  const net = () => T.mapNet;
+  const role = () => (net() ? net().role : 'none');
+  const inRoom = () => !!(T.chatUi && T.chatUi.chat);
+  const WAITING = M.create({ id: 'aguardando', name: 'Aguardando o mapa do mestre…', w: 12, h: 8 });
 
   // Mapa de demonstração, montado só com operações do modelo (mesmo caminho que o editor usa).
   function demo() {
@@ -63,6 +69,7 @@
 
   // ---------- guardar ----------
   function scheduleSave() {
+    if (remote) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       try {
@@ -91,14 +98,47 @@
     sel.value = current.id;
   }
 
+  // ---------- mestre e jogadores ----------
+  function paintRole() {
+    const r = role();
+    $('map-master').hidden = !(inRoom() && r === 'none');
+    $('map-modes').hidden = r === 'player';
+    $('map-list').hidden = r === 'player';
+    $('map-name').readOnly = r === 'player';
+    if (r === 'player' && mode === 'edit') { mode = 'play'; $('map-edit').hidden = true; }
+  }
+
+  async function declareMaster() {
+    if (!editor) await boot();
+    if (remote) { status('Você já recebeu o mapa de outro mestre.'); return; }
+    try {
+      const fp = await net().becomeMaster(editor.state);
+      paintRole();
+      status('Você é o mestre. Chave ' + fp + '. O link de convite copiado agora leva essa chave; quem entra por ele só aceita você.');
+      if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Você agora é o mestre do mapa desta mesa (chave ' + fp + ').');
+    } catch (err) { status('Não deu para virar mestre: ' + (err.message || err)); }
+  }
+
+  // Chegou um mapa conferido do mestre (ou o papel mudou).
+  async function onNet(state, info) {
+    if (!state) { if (view && !$('map-panel').hidden) refresh(); return; }
+    if (role() !== 'player') return;
+    if (!editor) await boot();
+    remote = true;
+    clearTimeout(saveTimer);
+    editor.load(state); // dispara refresh pelo onChange do editor
+    if (info && info.gone && view) status('O mestre saiu: o mapa fica só para ver até ele voltar.');
+  }
+
   // ---------- redesenho ----------
   function refresh() {
-    const state = editor.state;
+    paintRole();
+    const state = (role() === 'player' && !remote) ? WAITING : editor.state;
     if (selected && !M.tokenById(state, selected)) selected = null;
     view.setState(state);
     view.setOverlay({ selected });
     if (document.activeElement !== $('map-name')) $('map-name').value = state.name;
-    $('map-undo').disabled = !editor.canUndo;
+    $('map-undo').disabled = !editor.canUndo || role() === 'player';
     $('map-redo').disabled = !editor.canRedo;
     paintTokenForm();
   }
@@ -122,7 +162,7 @@
   }
 
   function onTap(cell) {
-    if (!cell) return;
+    if (!cell || (role() === 'player' && !remote)) return;
     const state = editor.state;
     const there = tokenAt(state, cell);
     if (tool === 'token' && mode === 'edit' && !there) {
@@ -150,7 +190,7 @@
   }
 
   function onHover(cell) {
-    if (mode !== 'play' || !selected || !cell) return;
+    if (mode !== 'play' || !selected || !cell || (role() === 'player' && !remote)) return;
     if (hover && hover[0] === cell[0] && hover[1] === cell[1]) return;
     hover = cell;
     preview(cell);
@@ -198,6 +238,7 @@
   }
 
   function setMode(name) {
+    if (role() === 'player') name = 'play';
     mode = name;
     document.querySelectorAll('[data-map-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mapMode === name));
     $('map-edit').hidden = name !== 'edit';
@@ -276,7 +317,11 @@
     let state = null;
     try { const id = localStorage.getItem(LAST); if (id) state = await store.load(id); } catch (_) { /* sem armazenamento */ }
     editor = T.MapEditor.create(state || demo());
-    editor.onChange(() => { refresh(); scheduleSave(); });
+    editor.onChange((state, op) => {
+      if (role() === 'master') net().publish(state, op);
+      if (view) refresh();
+      scheduleSave();
+    });
     await refreshList();
   }
 
@@ -289,6 +334,8 @@
       if (!e.target.checked) close();
     });
     $('open-map').addEventListener('click', () => ($('map-panel').hidden ? open() : close()));
+    $('map-master').addEventListener('click', declareMaster);
+    net().onChange((state, info) => { onNet(state, info).catch((err) => console.warn('mapa', err)); });
     $('map-close').addEventListener('click', close);
     $('map-zoom-in').addEventListener('click', () => view && view.zoomBy(1.3));
     $('map-zoom-out').addEventListener('click', () => view && view.zoomBy(1 / 1.3));
@@ -321,6 +368,8 @@
   function reset() {
     close();
     selected = null; hover = null;
+    if (remote) { editor = null; remote = false; } // da próxima vez, volta aos mapas deste aparelho
+    if (view) paintRole();
   }
 
   T.mapUi = { init, reset, open, close };
