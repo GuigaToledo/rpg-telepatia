@@ -33,4 +33,11 @@ test('fromToken: a ficha T20 sai com PV, PM, defesa, atributos, itens e notas do
   assert.strictEqual(T.T20.fromToken('', null).nome, 'Token');
 });
 
+test('ataques do token: só com nome, bônus e tamanhos limitados, no máximo 8', () => {
+  const a = T.tokenEdit.cleanAtaques([{ nome: 'Mordida', bonus: 8, dados: '1d6+4', critico: '19' }, { nome: '' }, null, { nome: 'x'.repeat(90), bonus: 999, dados: 'y'.repeat(99), critico: 'z'.repeat(40) }]);
+  assert.deepStrictEqual(a.map((x) => [x.nome.length, x.bonus, x.dados.length, x.critico.length]), [[7, 8, 5, 2], [60, 99, 40, 12]]);
+  assert.strictEqual(T.tokenEdit.cleanAtaques(Array.from({ length: 20 }, () => ({ nome: 'a' }))).length, 8);
+  assert.strictEqual(T.tokenEdit.normalize({ ataques: [{ nome: 'Garra', bonus: 3, dados: '1d4' }] }).ataques[0].nome, 'Garra');
+});
+
 console.log(passed + ' testes ok');

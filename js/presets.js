@@ -30,7 +30,8 @@
     const items = (Array.isArray(p.items) ? p.items : []).slice(0, 40).map((i) => (i && typeof i === 'object' ? { nome: String(i.nome || '').slice(0, 80), qtd: num(i.qtd, 0, 999, 1) } : null)).filter((i) => i && i.nome);
     const saves = {};
     ['fortitude', 'reflexos', 'vontade'].forEach((k) => { if (p.saves && Number.isFinite(p.saves[k])) saves[k] = num(p.saves[k], -30, 60, 0); });
-    return { saves, id: typeof p.id === 'string' && p.id ? p.id.slice(0, 30) : '', nome, origem: 'meu', hp: { cur: hpMax, max: hpMax }, pm: { cur: pmMax, max: pmMax }, defense: num(p.defense, 0, 99, 10), attrs, items, notes: typeof p.notes === 'string' ? p.notes.slice(0, 4000) : '', resumo: typeof p.resumo === 'string' ? p.resumo.slice(0, 300) : '' };
+    const ataques = (Array.isArray(p.ataques) ? p.ataques : []).slice(0, 8).map((a) => (a && typeof a === 'object' ? { nome: String(a.nome || '').slice(0, 60), bonus: num(a.bonus, -99, 99, 0), dados: String(a.dados || '').slice(0, 40), critico: String(a.critico || '').slice(0, 12) } : null)).filter((a) => a && a.nome);
+    return { ataques, saves, id: typeof p.id === 'string' && p.id ? p.id.slice(0, 30) : '', nome, origem: 'meu', hp: { cur: hpMax, max: hpMax }, pm: { cur: pmMax, max: pmMax }, defense: num(p.defense, 0, 99, 10), attrs, items, notes: typeof p.notes === 'string' ? p.notes.slice(0, 4000) : '', resumo: typeof p.resumo === 'string' ? p.resumo.slice(0, 300) : '' };
   }
   // Monstro lido do livro -> preset.
   function fromMonstro(m) {
@@ -40,6 +41,7 @@
     return {
       id: 'livro:' + m.nome, nome: m.nome, origem: 'livro', nd: m.nd, monstro: m,
       saves: { fortitude: m.fortitude, reflexos: m.reflexos, vontade: m.vontade },
+      ataques: (m.ataques || []).map((a) => ({ nome: a.nome, bonus: a.bonus, dados: a.dados || '', critico: a.critico || '' })),
       hp: { cur: m.pv, max: m.pv }, pm: m.pm ? { cur: m.pm, max: m.pm } : { cur: 0, max: 0 }, defense: m.defesa, attrs,
       items: m.equipamento ? [{ nome: m.equipamento.replace(/\.$/, '').slice(0, 80), qtd: 1 }] : [],
       notes: [m.habilidades && m.habilidades.join(' '), m.tesouro && 'Tesouro: ' + m.tesouro].filter(Boolean).join('\n').slice(0, 3000),
@@ -73,7 +75,7 @@
   }
 
   // ---------- pôr no mapa ----------
-  function pontos(p) { return { hp: { cur: p.hp.max, max: p.hp.max }, pm: { cur: p.pm.max, max: p.pm.max }, defense: p.defense, attrs: p.attrs, items: p.items, notes: p.notes, saves: p.saves }; }
+  function pontos(p) { return { hp: { cur: p.hp.max, max: p.hp.max }, pm: { cur: p.pm.max, max: p.pm.max }, defense: p.defense, attrs: p.attrs, items: p.items, notes: p.notes, saves: p.saves, ataques: p.ataques }; }
   function addToMap(p, qtd) {
     if (!T.mapUi || !T.mapUi.addToken) { say('Abra o mapa primeiro.'); return 0; }
     const s = T.mapUi.state();

@@ -19,6 +19,8 @@ test('monstro do livro vira preset com PV, PM, defesa, atributos (— vira 0), i
   assert.deepStrictEqual(p.items, [{ nome: 'Colar de osso', qtd: 1 }]);
   assert.ok(/Tesouro: Padrão/.test(p.notes));
   assert.ok(/Mordida \+8/.test(p.resumo));
+  assert.deepStrictEqual(p.ataques, [{ nome: 'Mordida', bonus: 8, dados: '', critico: '' }]);
+  assert.strictEqual(T.presets.cleanPreset({ nome: 'X', ataques: [{ nome: 'Soco', bonus: 2, dados: '1d4' }, { nome: '' }] }).ataques.length, 1);
 });
 
 test('preset do mestre: limpa lixo, limita valores e exige nome', () => {
