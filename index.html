@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="b778e44b69c0">
+<meta name="versao" content="c112a9974820">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=b778e44b69c0">
+<link rel="stylesheet" href="style.css?v=c112a9974820">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -208,6 +208,7 @@
                 <input id="map-bg-cell" type="number" min="8" max="400" step="1" title="Tamanho de uma célula na imagem, em pixels" aria-label="Pixels por célula">
                 <input id="map-bg-ox" type="number" step="1" title="Deslocamento horizontal da grade, em pixels da imagem" aria-label="Deslocamento X">
                 <input id="map-bg-oy" type="number" step="1" title="Deslocamento vertical da grade, em pixels da imagem" aria-label="Deslocamento Y">
+                <button type="button" class="btn small" id="map-bg-fit" title="Muda o tamanho da grade para casar com a proporção da imagem">Ajustar grade à imagem</button>
                 <button type="button" class="btn small primary" id="map-bg-apply">Enviar aos jogadores</button>
                 <button type="button" class="btn small" id="map-bg-del">Tirar fundo</button>
               </span>
@@ -598,49 +599,49 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=b778e44b69c0"></script>
-<script src="js/logs.js?v=b778e44b69c0"></script>
-<script src="js/config.js?v=b778e44b69c0"></script>
-<script src="js/login.js?v=b778e44b69c0"></script>
-<script src="js/media.js?v=b778e44b69c0"></script>
-<script src="js/quality.js?v=b778e44b69c0"></script>
-<script src="js/net.js?v=b778e44b69c0"></script>
-<script src="js/dice.js?v=b778e44b69c0"></script>
-<script src="js/chat.js?v=b778e44b69c0"></script>
-<script src="js/chat-ui.js?v=b778e44b69c0"></script>
-<script src="js/music.js?v=b778e44b69c0"></script>
-<script src="js/recovery.js?v=b778e44b69c0"></script>
-<script src="js/appaudio.js?v=b778e44b69c0"></script>
-<script src="js/update.js?v=b778e44b69c0"></script>
-<script src="js/fallback.js?v=b778e44b69c0"></script>
-<script src="js/dice-net.js?v=b778e44b69c0"></script>
-<script src="js/dice-anim.js?v=b778e44b69c0"></script>
-<script src="js/map-model.js?v=b778e44b69c0"></script>
-<script src="js/los.js?v=b778e44b69c0"></script>
-<script src="js/fog.js?v=b778e44b69c0"></script>
-<script src="js/session.js?v=b778e44b69c0"></script>
-<script src="js/map-net.js?v=b778e44b69c0"></script>
-<script src="js/mapgen.js?v=b778e44b69c0"></script>
-<script src="js/campaign.js?v=b778e44b69c0"></script>
-<script src="js/campaign-ui.js?v=b778e44b69c0"></script>
-<script src="js/fx.js?v=b778e44b69c0"></script>
-<script src="js/map-versions.js?v=b778e44b69c0"></script>
-<script src="js/turns.js?v=b778e44b69c0"></script>
-<script src="js/sheets.js?v=b778e44b69c0"></script>
-<script src="js/sheets-ui.js?v=b778e44b69c0"></script>
-<script src="js/rules.js?v=b778e44b69c0"></script>
-<script src="js/rules-t20.js?v=b778e44b69c0"></script>
-<script src="js/ai.js?v=b778e44b69c0"></script>
-<script src="js/combat-ui.js?v=b778e44b69c0"></script>
-<script src="js/proposals.js?v=b778e44b69c0"></script>
-<script src="js/intent.js?v=b778e44b69c0"></script>
-<script src="js/voice.js?v=b778e44b69c0"></script>
-<script src="js/map-move.js?v=b778e44b69c0"></script>
-<script src="js/map-editor.js?v=b778e44b69c0"></script>
-<script src="js/map-store.js?v=b778e44b69c0"></script>
-<script src="js/map-view.js?v=b778e44b69c0"></script>
-<script src="js/map-ui.js?v=b778e44b69c0"></script>
-<script src="js/dice-ui.js?v=b778e44b69c0"></script>
-<script src="js/app.js?v=b778e44b69c0"></script>
+<script src="vendor/mqtt.min.js?v=c112a9974820"></script>
+<script src="js/logs.js?v=c112a9974820"></script>
+<script src="js/config.js?v=c112a9974820"></script>
+<script src="js/login.js?v=c112a9974820"></script>
+<script src="js/media.js?v=c112a9974820"></script>
+<script src="js/quality.js?v=c112a9974820"></script>
+<script src="js/net.js?v=c112a9974820"></script>
+<script src="js/dice.js?v=c112a9974820"></script>
+<script src="js/chat.js?v=c112a9974820"></script>
+<script src="js/chat-ui.js?v=c112a9974820"></script>
+<script src="js/music.js?v=c112a9974820"></script>
+<script src="js/recovery.js?v=c112a9974820"></script>
+<script src="js/appaudio.js?v=c112a9974820"></script>
+<script src="js/update.js?v=c112a9974820"></script>
+<script src="js/fallback.js?v=c112a9974820"></script>
+<script src="js/dice-net.js?v=c112a9974820"></script>
+<script src="js/dice-anim.js?v=c112a9974820"></script>
+<script src="js/map-model.js?v=c112a9974820"></script>
+<script src="js/los.js?v=c112a9974820"></script>
+<script src="js/fog.js?v=c112a9974820"></script>
+<script src="js/session.js?v=c112a9974820"></script>
+<script src="js/map-net.js?v=c112a9974820"></script>
+<script src="js/mapgen.js?v=c112a9974820"></script>
+<script src="js/campaign.js?v=c112a9974820"></script>
+<script src="js/campaign-ui.js?v=c112a9974820"></script>
+<script src="js/fx.js?v=c112a9974820"></script>
+<script src="js/map-versions.js?v=c112a9974820"></script>
+<script src="js/turns.js?v=c112a9974820"></script>
+<script src="js/sheets.js?v=c112a9974820"></script>
+<script src="js/sheets-ui.js?v=c112a9974820"></script>
+<script src="js/rules.js?v=c112a9974820"></script>
+<script src="js/rules-t20.js?v=c112a9974820"></script>
+<script src="js/ai.js?v=c112a9974820"></script>
+<script src="js/combat-ui.js?v=c112a9974820"></script>
+<script src="js/proposals.js?v=c112a9974820"></script>
+<script src="js/intent.js?v=c112a9974820"></script>
+<script src="js/voice.js?v=c112a9974820"></script>
+<script src="js/map-move.js?v=c112a9974820"></script>
+<script src="js/map-editor.js?v=c112a9974820"></script>
+<script src="js/map-store.js?v=c112a9974820"></script>
+<script src="js/map-view.js?v=c112a9974820"></script>
+<script src="js/map-ui.js?v=c112a9974820"></script>
+<script src="js/dice-ui.js?v=c112a9974820"></script>
+<script src="js/app.js?v=c112a9974820"></script>
 </body>
 </html>

@@ -241,4 +241,36 @@ test('apagar e desfazer devolve o token à mesma posição da lista', () => {
   assert.deepStrictEqual(back.tokens.map((t) => t.id), ['heroi', 'ogro']);
 });
 
+test('redimensionar: corta ou acrescenta chão, puxa tokens e objetos para dentro, tira paredes de fora; desfazer devolve tudo', () => {
+  let s = M.create({ id: 'r', name: 'R', w: 30, h: 20 });
+  const run = (op) => { const r = M.apply(s, op); assert.ok(r.ok, JSON.stringify(op) + ' ' + r.error); s = r.state; return r; };
+  run({ k: 'cells', list: [[2, 2, '#'], [25, 15, '~']] });
+  run({ k: 'wall', x1: 3, y1: 3, x2: 4, y2: 3, v: 'parede' });
+  run({ k: 'wall', x1: 28, y1: 18, x2: 29, y2: 18, v: 'parede' });
+  run({ k: 'token-add', token: { id: 't1', name: 'A', x: 27, y: 17 } });
+  run({ k: 'token-add', token: { id: 't2', name: 'B', x: 4, y: 4, size: 2 } });
+  run({ k: 'struct-add', struct: { id: 'o1', x: 20, y: 10, w: 8, h: 4, height: 2 } });
+  run({ k: 'struct-add', struct: { id: 'o2', x: 12, y: 2, w: 2, h: 2, height: 1 } });
+  const before = s;
+  const done = run({ k: 'resize', w: 16, h: 12 });
+  assert.deepStrictEqual([s.grid.w, s.grid.h, s.terrain.length], [16, 12, 192]);
+  assert.strictEqual(M.cell(s, 2, 2), '#', 'o que ficou continua');
+  assert.ok(s.walls.length === 1 && s.walls[0][0] === 3, 'parede de fora saiu');
+  const t1 = M.tokenById(s, 't1');
+  assert.ok(t1.x <= 15 && t1.y <= 11, 'token puxado para dentro');
+  assert.ok(M.tokenById(s, 't2').x === 4, 'token que cabe não mexe');
+  assert.deepStrictEqual(s.structures.map((o) => o.id), ['o2'], 'objeto totalmente fora some');
+  assert.ok(M.clean(s), 'o resultado é um mapa válido');
+  const grown = M.apply(s, { k: 'resize', w: 40, h: 30 }).state;
+  assert.strictEqual(grown.terrain.length, 1200);
+  assert.strictEqual(M.cell(grown, 39, 29), '.');
+  assert.strictEqual(M.cell(grown, 2, 2), '#', 'cresceu sem perder o que havia');
+  assert.ok(!M.apply(s, { k: 'resize', w: 16, h: 12 }).ok, 'nada mudou');
+  assert.ok(!M.apply(s, { k: 'resize', w: 0, h: 5 }).ok && !M.apply(s, { k: 'resize', w: 500, h: 5 }).ok && !M.apply(s, { k: 'resize', w: 3.5, h: 5 }).ok);
+  const back = M.apply(s, done.undo).state;
+  assert.ok(M.sameContent(back, before), 'desfazer volta ao mapa de antes');
+  assert.ok(back.version > s.version);
+  assert.ok(!M.apply(s, { k: 'restore', state: Object.assign({}, before, { id: 'outro' }) }).ok, 'restaurar não troca de mapa');
+});
+
 console.log(`\n${passed} testes passaram${process.exitCode ? ', com falhas acima' : ''}.`);

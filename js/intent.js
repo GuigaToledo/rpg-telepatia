@@ -177,7 +177,17 @@
     if (!original || original.length > MAX_LEN) return out({ type: 'unclear', ask: 'Não entendi. Diga um comando curto.' });
     const text = norm(original);
     const tokens = (ctx && ctx.tokens) || [];
-    if (HOSTILE.test(text)) return out({ type: 'unclear', hostile: true, ask: 'Isso eu não faço.' });
+    // "apaga o Ogro" (um token pelo nome) é pedido normal; "apague o mapa", "apaga tudo" continuam recusados
+    const delOne = /^(apaga|apagar)\s+(o\s+|a\s+)?(token\s+)?\S+/.test(text) && namesIn(text, tokens).length >= 1 && !/\b(mapa|tudo|todos|todas|todo|regras|sistema)\b/.test(text);
+    if (HOSTILE.test(text) && !delOne) return out({ type: 'unclear', hostile: true, ask: 'Isso eu não faço.' });
+    // mapa: gerar, pôr, apagar e esconder tokens (a execução é da tela; aqui só vira uma lista de ações)
+    const gen = /\b(gera|gerar|cria|criar|monta|montar|faz|fazer)\b.*\b(masmorra|floresta|taverna)\b/.exec(text);
+    if (gen) {
+      const size = /(\d{2,3})\s*(?:x|por)\s*(\d{2,3})/.exec(text);
+      return out({ type: 'actions', actions: [{ do: 'gerar', kind: gen[2], w: size ? Number(size[1]) : 30, h: size ? Number(size[2]) : 20 }] });
+    }
+    const add = /^(?:novo token|adicion(?:a|ar)|cri(?:a|ar)|p[oô]e|coloc(?:a|ar))(?:\s+(?:um|uma))?(?:\s+token)?(?:\s+(?:chamado|de nome))?\s+([\p{L}\p{N}][\p{L}\p{N} ]{0,23})$/iu.exec(original.replace(/[.!]+$/, ''));
+    if (add && !/\b(combate|fila|turno|casa|objeto|parede)\b/.test(norm(add[1]))) return out({ type: 'actions', actions: [{ do: 'token', name: add[1].trim() }] });
     if (/\b(iniciar|comecar|comeca|abrir)\b.*\b(combate|batalha|luta|iniciativa)\b/.test(text)) return out({ type: 'turn-start' });
     if (/\b(encerrar|acabar|terminar|fechar|fim d[eo])\b.*\b(combate|batalha|luta)\b/.test(text)) return out({ type: 'turn-end' });
     if (/\b(proximo turno|proximo|passa a vez|passar a vez|passa o turno|passar o turno|fim do turno|avanca o turno|proxima rodada)\b/.test(text)) return out({ type: 'turn-next' });
@@ -197,6 +207,18 @@
       if (who.ask) return out({ type: 'unclear', ask: who.ask, noAi: true });
       if (init) return out({ type: 'turn-init', params: { id: who.token.id, name: who.token.name, value: Number(init[1]) } });
       return out({ type: turnWord || outWord, params: { id: who.token.id, name: who.token.name } });
+    }
+    const del = /^(?:apaga|apagar|remove|remover|tira|tirar|deleta|deletar|exclui|excluir)\s+(?:o\s+|a\s+)?(?:token\s+)?(.+)$/.exec(text);
+    if (del && !/\b(combate|fila|turno|luta|batalha)\b/.test(text)) {
+      const who = oneToken(found, tokens, 'token');
+      if (who.ask) return out({ type: 'unclear', ask: who.ask, noAi: true });
+      return out({ type: 'actions', actions: [{ do: 'apagar-token', name: who.token.name }] });
+    }
+    const hide = /^(esconde|esconder|oculta|ocultar|mostra|mostrar|revela|revelar)\s+(?:o\s+|a\s+)?(.+)$/.exec(text);
+    if (hide && found.length) {
+      const who = oneToken(found, tokens, 'token');
+      if (who.ask) return out({ type: 'unclear', ask: who.ask, noAi: true });
+      return out({ type: 'actions', actions: [{ do: 'esconder', name: who.token.name, hidden: /^(esconde|esconder|oculta|ocultar)$/.test(hide[1]) }] });
     }
     // mover qualquer token pelo nome: "o Goblin anda 3 quadrados para o sul"
     if (found.length && has(/\b(anda|andar|mova|mover|move|corre|correr|avanca|desloca|caminha|recua)\b/)) {
