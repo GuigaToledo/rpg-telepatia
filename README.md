@@ -12,6 +12,7 @@ Chamada de voz e vídeo para jogar RPG online com os amigos.
 
 ## Recursos
 - Canais de texto com fotos, vídeos, arquivos (até 100 MB) e mensagens de voz. Sem servidor: o histórico fica nos aparelhos de quem participa.
+- Dados de RPG (d4, d6, d8, d10, d12, d20, d100) com quantidade e modificador: a animação aparece sobre as câmeras para todos, e cada rolagem fica registrada no chat #geral e no histórico de rolagens. Rolagem oculta: só quem rolou vê, e pode revelar depois.
 - Música da mesa com fila e comandos no chat (`!ajuda`). YouTube e SoundCloud tocam sincronizados; Spotify e Deezer usam o player oficial e, sem login, podem tocar só um trecho.
 - Falas perdidas por falha na internet são recuperadas.
 - Anti-microfonia automática.
@@ -33,3 +34,14 @@ Chamada de voz e vídeo para jogar RPG online com os amigos.
 - Algumas redes bloqueiam ligação direta; nesse caso configure um retransmissor TURN em "Avançado".
 
 Inclui [MQTT.js](https://github.com/mqttjs/MQTT.js) (licença MIT).
+
+## Dados: como funciona por dentro
+Não há servidor, então ninguém sozinho sorteia o resultado:
+1. Quem rola sorteia um segredo e anuncia só o **compromisso** dele (SHA-256), junto com a rolagem pedida.
+2. Uma **testemunha** sorteada entre os participantes responde com outro segredo, e o repassa aos demais.
+3. Os números saem de HMAC-SHA256 dos dois segredos (sem viés). A rolagem vira uma mensagem do chat #geral com os segredos, e todo aparelho refaz a conta: o cartão mostra "Conferida", "Sem testemunha" ou "Não confere".
+
+Rolagem oculta: o segredo de quem rolou fica só no aparelho dele até ele revelar; os outros recebem apenas o compromisso.
+Limites: até 50 dados e modificador entre −999 e +999. Rolagens não podem ser apagadas.
+
+Arquivos: `js/dice.js` (regras, validação e conta), `js/dice-net.js` (combinado entre os aparelhos), `js/dice-anim.js` (animação), `js/dice-ui.js` (menu, cartão e histórico). Testes: `node tools/dados.test.js`.

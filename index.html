@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="d06491f4ea83">
+<meta name="versao" content="35e5b32e0810">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=d06491f4ea83">
+<link rel="stylesheet" href="style.css?v=35e5b32e0810">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -38,7 +38,8 @@
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
   <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
   <symbol id="i-cast" viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6L7 10zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
-  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/><path d="M12 7.5l4.6 8H7.4zM12 2v5.5M20.7 7l-4.1 8.5M3.3 7l4.1 8.5M12 22l-4.6-6.5M12 22l4.6-6.5"/></symbol>
+  <symbol id="i-expand"viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
 </svg>
 
 <div id="app">
@@ -149,6 +150,7 @@
         <input type="file" id="chat-file" multiple hidden>
         <button type="button" class="icon-btn" id="chat-attach" title="Enviar foto, vídeo ou arquivo"><svg class="ico"><use href="#i-clip"/></svg></button>
         <button type="button" class="icon-btn" id="chat-voice" title="Gravar mensagem de voz"><svg class="ico"><use href="#i-mic"/></svg></button>
+        <button type="button" class="icon-btn" id="chat-dice" title="Rolar dados"><svg class="ico"><use href="#i-dice"/></svg></button>
         <textarea id="chat-input" rows="1" maxlength="4000"></textarea>
         <button type="button" class="btn primary" id="chat-send">Enviar</button>
       </div>
@@ -165,6 +167,7 @@
         <button class="ctl" data-act="screen" title="Compartilhar tela"><svg class="ico"><use href="#i-screen"/></svg></button>
         <button class="ctl" data-act="appaudio" title="Transmitir o som de outro programa"><svg class="ico"><use href="#i-cast"/></svg></button>
         <button class="ctl" id="open-music" type="button" title="Música"><svg class="ico"><use href="#i-music"/></svg></button>
+        <button class="ctl dice-ctl" id="open-dice" type="button" title="Rolar dados" aria-controls="dice-panel"><svg class="ico"><use href="#i-dice"/></svg></button>
         <button class="ctl" id="open-chat" type="button" title="Chat"><svg class="ico"><use href="#i-chat"/></svg><b class="badge" id="chat-badge" hidden></b></button>
         <button class="ctl" id="open-theater" type="button" title="Tela cheia"><svg class="ico"><use href="#i-expand"/></svg></button>
         <button class="ctl" data-act="settings" title="Voz e vídeo"><svg class="ico"><use href="#i-gear"/></svg></button>
@@ -173,6 +176,44 @@
       </div>
     </section>
   </main>
+</div>
+
+<div id="dice-panel" role="dialog" aria-label="Rolar dados" hidden>
+  <header>
+    <div class="dice-tabs">
+      <button type="button" data-tab="roll" class="active">Rolar</button>
+      <button type="button" data-tab="history">Histórico de rolagens</button>
+    </div>
+    <button type="button" class="icon-btn" id="dice-close" title="Fechar" aria-label="Fechar">✕</button>
+  </header>
+  <div id="dice-roll-tab">
+    <div id="dice-types" role="radiogroup" aria-label="Tipo de dado"></div>
+    <div class="dice-row">
+      <span>Quantidade</span>
+      <div class="stepper">
+        <button type="button" data-step="qty" data-d="-1" aria-label="Menos um dado">−</button>
+        <input id="dice-qty" type="number" inputmode="numeric" min="1" max="50" value="1" aria-label="Quantidade de dados">
+        <button type="button" data-step="qty" data-d="1" aria-label="Mais um dado">+</button>
+      </div>
+    </div>
+    <div class="dice-row">
+      <span>Modificador</span>
+      <div class="stepper">
+        <button type="button" data-step="mod" data-d="-1" aria-label="Diminuir modificador">−</button>
+        <input id="dice-mod" type="number" min="-999" max="999" value="0" aria-label="Modificador">
+        <button type="button" data-step="mod" data-d="1" aria-label="Aumentar modificador">+</button>
+      </div>
+    </div>
+    <label class="dice-secret"><input type="checkbox" id="dice-secret"> Rolagem oculta <small class="muted-text">só você vê o resultado; dá para revelar depois</small></label>
+    <div id="dice-preview" aria-live="polite">1d20</div>
+    <button type="button" class="btn primary big" id="dice-roll">ROLAR DADOS</button>
+    <p id="dice-error" class="muted-text" role="alert"></p>
+  </div>
+  <div id="dice-history-tab" hidden>
+    <p id="dice-history-empty" class="muted-text">Nenhuma rolagem nesta mesa ainda.</p>
+    <div id="dice-history"></div>
+    <button type="button" class="btn small" id="dice-more" hidden>Carregar mais</button>
+  </div>
 </div>
 
 <div id="settings" role="dialog" aria-modal="true" aria-label="Voz e vídeo" hidden>
@@ -348,20 +389,24 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=d06491f4ea83"></script>
-<script src="js/logs.js?v=d06491f4ea83"></script>
-<script src="js/config.js?v=d06491f4ea83"></script>
-<script src="js/login.js?v=d06491f4ea83"></script>
-<script src="js/media.js?v=d06491f4ea83"></script>
-<script src="js/quality.js?v=d06491f4ea83"></script>
-<script src="js/net.js?v=d06491f4ea83"></script>
-<script src="js/chat.js?v=d06491f4ea83"></script>
-<script src="js/chat-ui.js?v=d06491f4ea83"></script>
-<script src="js/music.js?v=d06491f4ea83"></script>
-<script src="js/recovery.js?v=d06491f4ea83"></script>
-<script src="js/appaudio.js?v=d06491f4ea83"></script>
-<script src="js/update.js?v=d06491f4ea83"></script>
-<script src="js/fallback.js?v=d06491f4ea83"></script>
-<script src="js/app.js?v=d06491f4ea83"></script>
+<script src="vendor/mqtt.min.js?v=35e5b32e0810"></script>
+<script src="js/logs.js?v=35e5b32e0810"></script>
+<script src="js/config.js?v=35e5b32e0810"></script>
+<script src="js/login.js?v=35e5b32e0810"></script>
+<script src="js/media.js?v=35e5b32e0810"></script>
+<script src="js/quality.js?v=35e5b32e0810"></script>
+<script src="js/net.js?v=35e5b32e0810"></script>
+<script src="js/dice.js?v=35e5b32e0810"></script>
+<script src="js/chat.js?v=35e5b32e0810"></script>
+<script src="js/chat-ui.js?v=35e5b32e0810"></script>
+<script src="js/music.js?v=35e5b32e0810"></script>
+<script src="js/recovery.js?v=35e5b32e0810"></script>
+<script src="js/appaudio.js?v=35e5b32e0810"></script>
+<script src="js/update.js?v=35e5b32e0810"></script>
+<script src="js/fallback.js?v=35e5b32e0810"></script>
+<script src="js/dice-net.js?v=35e5b32e0810"></script>
+<script src="js/dice-anim.js?v=35e5b32e0810"></script>
+<script src="js/dice-ui.js?v=35e5b32e0810"></script>
+<script src="js/app.js?v=35e5b32e0810"></script>
 </body>
 </html>

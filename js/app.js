@@ -619,6 +619,7 @@
       const chat = T.chatUi.start(code, { onPeer: (id) => T.music.hello(id), onOther: (id, data) => {
         if (data.t === 'music') T.music.receive(data);
         else if (String(data.t).startsWith('replay')) T.recovery.receive(id, data);
+        else if (String(data.t).startsWith('dice-')) T.diceNet.receive(id, data);
       } });
       room = new T.Room(code, {
         name,
@@ -663,6 +664,7 @@
     exitTheater();
     stopScreen();
     stopAppAudio();
+    T.diceUi.reset();
     T.chatUi.stop();
     T.music.reset();
     T.recovery.reset();
@@ -1423,6 +1425,15 @@
       afterVoiceToggle();
       return { stream: source.stream, stop: () => { source.stop(); muted = was; afterVoiceToggle(); } };
     },
+  });
+  T.diceUi.init({
+    toast,
+    paintAvatar,
+    identity: () => ({ name: cfg.name || 'Aventureiro', photo: myPhoto() }),
+    chat: () => T.chatUi.chat,
+    selfId: () => (room ? room.id : ''),
+    peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
+    notice: (text) => T.chatUi.notice(text),
   });
   T.music.init({
     toast,

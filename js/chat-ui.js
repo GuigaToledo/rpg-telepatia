@@ -108,6 +108,9 @@
     box.append(line);
   }
 
+  // Muda quando a mensagem é trocada (rolagem oculta revelada): o elemento é refeito.
+  const versionOf = (msg) => (msg.roll ? (msg.roll.s1 ? 'r1' : 'r0') : '');
+
   function messageNode(msg) {
     const node = el('div', 'msg');
     const avatar = el('div', 'avatar');
@@ -119,7 +122,7 @@
     head.append(el('strong', null, msg.name), el('time', null, when.toLocaleString('pt-BR', today
       ? { hour: '2-digit', minute: '2-digit' }
       : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })));
-    if (msg.author === chat.me) {
+    if (msg.author === chat.me && !msg.roll) {
       const del = el('button', 'link msg-del', 'apagar');
       del.type = 'button';
       let armed = 0;
@@ -132,7 +135,11 @@
       head.append(del);
     }
     body.append(head);
-    if (msg.text) body.append(rich(msg.text));
+    node.dataset.v = versionOf(msg);
+    if (msg.roll && T.diceUi) {
+      node.classList.add('roll');
+      body.append(T.diceUi.rollCard(msg, false));
+    } else if (msg.text) body.append(rich(msg.text));
     if (msg.file) {
       const box = el('div', 'attachment');
       box.dataset.file = msg.file.id;
@@ -158,6 +165,7 @@
     let previous = null;
     messages.forEach((m) => {
       let node = nodes.get(m.id);
+      if (node && node.dataset.v !== versionOf(m)) { node.remove(); node = null; }
       if (!node) nodes.set(m.id, (node = messageNode(m)));
       const expected = previous ? previous.nextSibling : list.firstChild;
       if (node !== expected) list.insertBefore(node, expected);
@@ -328,8 +336,9 @@
 
   function start(roomCode, extra = {}) {
     chat = new T.Chat(roomCode, {
-      onChange: () => { renderChannels(); renderMessages(); },
+      onChange: () => { renderChannels(); renderMessages(); if (T.diceUi) T.diceUi.refresh(); },
       onMessage: (msg, live) => {
+        if (live && msg.roll && T.diceUi) T.diceUi.live(msg);
         if (live && msg.author !== chat.me && (current !== msg.channel || document.hidden)) {
           unread.set(msg.channel, (unread.get(msg.channel) || 0) + 1);
           renderChannels();
