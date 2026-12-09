@@ -66,7 +66,7 @@
     const lines = text.split('\n').map((l) => l.trim()).filter((l) => l !== '');
     const n = norm(text);
     const raw = { attrs: {} };
-    const nameLine = lines.map((l) => /^(?:nome|personagem|name)\s*[:=\-]\s*(.+)$/i.exec(l)).find(Boolean);
+    const nameLine = lines.map((l) => /^(?:nome(?:\s+d[oa]\s+(?:personagem|npc|monstro|criatura))?|personagem|name|character name)\s*[:=\-]\s*(.+)$/i.exec(l)).find(Boolean);
     if (nameLine) raw.name = nameLine[1];
     else if (lines[0] && lines[0].length <= 40 && !/[:=]/.test(lines[0]) && !/^\d/.test(lines[0])) raw.name = lines[0];
     const pair = (re) => { const m = re.exec(n); return m ? m : null; };

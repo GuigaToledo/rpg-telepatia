@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="c6d40c348716">
+<meta name="versao" content="1e7882a23d5d">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=c6d40c348716">
+<link rel="stylesheet" href="style.css?v=1e7882a23d5d">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -311,10 +311,10 @@
           <div class="sheet-head"><strong id="sheet-title">Minha ficha</strong><button type="button" class="icon-btn" id="sheet-close" aria-label="Fechar a ficha">✕</button></div>
           <div id="sheet-body"></div>
           <details id="imp-box">
-            <summary>Importar ficha (arquivo, texto colado ou foto)</summary>
-            <p class="muted-text">Lê nome, PV, PM, defesa, atributos, inventário e anotações. Funciona sem IA para fichas em texto/JSON; para texto bagunçado ou foto, ligue a IA nas Regras (o mestre).</p>
+            <summary>Importar ficha (PDF, arquivo, texto colado ou foto)</summary>
+            <p class="muted-text">Lê nome, PV, PM, defesa, atributos, inventário e anotações. PDF é lido neste aparelho (inclusive os campos de PDF editável); PDF escaneado precisa da IA. Funciona sem IA para fichas em texto/JSON; para texto bagunçado ou foto, ligue a IA nas Regras (o mestre).</p>
             <div class="sheet-row">
-              <input type="file" id="imp-file" accept=".json,.txt,.md,.csv,text/plain,application/json,image/png,image/jpeg,image/webp" aria-label="Arquivo da ficha">
+              <input type="file" id="imp-file" accept=".json,.txt,.md,.csv,.pdf,text/plain,application/json,application/pdf,image/png,image/jpeg,image/webp" aria-label="Arquivo da ficha">
               <label class="check"><input type="checkbox" id="imp-ai"> Usar a IA para ler</label>
               <button type="button" class="btn small primary" id="imp-read">Ler a ficha</button>
             </div>
@@ -610,50 +610,51 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=c6d40c348716"></script>
-<script src="js/logs.js?v=c6d40c348716"></script>
-<script src="js/config.js?v=c6d40c348716"></script>
-<script src="js/login.js?v=c6d40c348716"></script>
-<script src="js/media.js?v=c6d40c348716"></script>
-<script src="js/quality.js?v=c6d40c348716"></script>
-<script src="js/net.js?v=c6d40c348716"></script>
-<script src="js/dice.js?v=c6d40c348716"></script>
-<script src="js/chat.js?v=c6d40c348716"></script>
-<script src="js/chat-ui.js?v=c6d40c348716"></script>
-<script src="js/music.js?v=c6d40c348716"></script>
-<script src="js/recovery.js?v=c6d40c348716"></script>
-<script src="js/appaudio.js?v=c6d40c348716"></script>
-<script src="js/update.js?v=c6d40c348716"></script>
-<script src="js/fallback.js?v=c6d40c348716"></script>
-<script src="js/dice-net.js?v=c6d40c348716"></script>
-<script src="js/dice-anim.js?v=c6d40c348716"></script>
-<script src="js/map-model.js?v=c6d40c348716"></script>
-<script src="js/los.js?v=c6d40c348716"></script>
-<script src="js/fog.js?v=c6d40c348716"></script>
-<script src="js/session.js?v=c6d40c348716"></script>
-<script src="js/map-net.js?v=c6d40c348716"></script>
-<script src="js/mapgen.js?v=c6d40c348716"></script>
-<script src="js/campaign.js?v=c6d40c348716"></script>
-<script src="js/campaign-ui.js?v=c6d40c348716"></script>
-<script src="js/fx.js?v=c6d40c348716"></script>
-<script src="js/map-versions.js?v=c6d40c348716"></script>
-<script src="js/turns.js?v=c6d40c348716"></script>
-<script src="js/sheets.js?v=c6d40c348716"></script>
-<script src="js/sheet-import.js?v=c6d40c348716"></script>
-<script src="js/sheets-ui.js?v=c6d40c348716"></script>
-<script src="js/rules.js?v=c6d40c348716"></script>
-<script src="js/rules-t20.js?v=c6d40c348716"></script>
-<script src="js/ai.js?v=c6d40c348716"></script>
-<script src="js/combat-ui.js?v=c6d40c348716"></script>
-<script src="js/proposals.js?v=c6d40c348716"></script>
-<script src="js/intent.js?v=c6d40c348716"></script>
-<script src="js/voice.js?v=c6d40c348716"></script>
-<script src="js/map-move.js?v=c6d40c348716"></script>
-<script src="js/map-editor.js?v=c6d40c348716"></script>
-<script src="js/map-store.js?v=c6d40c348716"></script>
-<script src="js/map-view.js?v=c6d40c348716"></script>
-<script src="js/map-ui.js?v=c6d40c348716"></script>
-<script src="js/dice-ui.js?v=c6d40c348716"></script>
-<script src="js/app.js?v=c6d40c348716"></script>
+<script src="vendor/mqtt.min.js?v=1e7882a23d5d"></script>
+<script src="js/logs.js?v=1e7882a23d5d"></script>
+<script src="js/config.js?v=1e7882a23d5d"></script>
+<script src="js/login.js?v=1e7882a23d5d"></script>
+<script src="js/media.js?v=1e7882a23d5d"></script>
+<script src="js/quality.js?v=1e7882a23d5d"></script>
+<script src="js/net.js?v=1e7882a23d5d"></script>
+<script src="js/dice.js?v=1e7882a23d5d"></script>
+<script src="js/chat.js?v=1e7882a23d5d"></script>
+<script src="js/chat-ui.js?v=1e7882a23d5d"></script>
+<script src="js/music.js?v=1e7882a23d5d"></script>
+<script src="js/recovery.js?v=1e7882a23d5d"></script>
+<script src="js/appaudio.js?v=1e7882a23d5d"></script>
+<script src="js/update.js?v=1e7882a23d5d"></script>
+<script src="js/fallback.js?v=1e7882a23d5d"></script>
+<script src="js/dice-net.js?v=1e7882a23d5d"></script>
+<script src="js/dice-anim.js?v=1e7882a23d5d"></script>
+<script src="js/map-model.js?v=1e7882a23d5d"></script>
+<script src="js/los.js?v=1e7882a23d5d"></script>
+<script src="js/fog.js?v=1e7882a23d5d"></script>
+<script src="js/session.js?v=1e7882a23d5d"></script>
+<script src="js/map-net.js?v=1e7882a23d5d"></script>
+<script src="js/mapgen.js?v=1e7882a23d5d"></script>
+<script src="js/campaign.js?v=1e7882a23d5d"></script>
+<script src="js/campaign-ui.js?v=1e7882a23d5d"></script>
+<script src="js/fx.js?v=1e7882a23d5d"></script>
+<script src="js/map-versions.js?v=1e7882a23d5d"></script>
+<script src="js/turns.js?v=1e7882a23d5d"></script>
+<script src="js/sheets.js?v=1e7882a23d5d"></script>
+<script src="js/sheet-import.js?v=1e7882a23d5d"></script>
+<script src="js/pdf-read.js?v=1e7882a23d5d"></script>
+<script src="js/sheets-ui.js?v=1e7882a23d5d"></script>
+<script src="js/rules.js?v=1e7882a23d5d"></script>
+<script src="js/rules-t20.js?v=1e7882a23d5d"></script>
+<script src="js/ai.js?v=1e7882a23d5d"></script>
+<script src="js/combat-ui.js?v=1e7882a23d5d"></script>
+<script src="js/proposals.js?v=1e7882a23d5d"></script>
+<script src="js/intent.js?v=1e7882a23d5d"></script>
+<script src="js/voice.js?v=1e7882a23d5d"></script>
+<script src="js/map-move.js?v=1e7882a23d5d"></script>
+<script src="js/map-editor.js?v=1e7882a23d5d"></script>
+<script src="js/map-store.js?v=1e7882a23d5d"></script>
+<script src="js/map-view.js?v=1e7882a23d5d"></script>
+<script src="js/map-ui.js?v=1e7882a23d5d"></script>
+<script src="js/dice-ui.js?v=1e7882a23d5d"></script>
+<script src="js/app.js?v=1e7882a23d5d"></script>
 </body>
 </html>
