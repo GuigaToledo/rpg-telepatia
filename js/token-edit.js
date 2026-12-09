@@ -117,6 +117,7 @@
     const btn = (txt, fn, cls) => { const b = el('button', 'btn small ' + (cls || ''), txt); b.type = 'button'; b.addEventListener('click', fn); acts.append(b); };
     const tem = cur.fichaId && T.t20Ui && T.t20Ui.hasSheet(cur.fichaId);
     if (tem) btn('Abrir ficha T20', () => { const fid = cur.fichaId; close(); if (!T.t20Ui.openSheet(fid)) say('A ficha não está mais guardada.'); }, 'primary');
+    btn('Salvar como preset', () => { const k = tokenOf(); say(k && T.presets.saveMine({ nome: k.name, hp: cur.hp, pm: cur.pm, defense: cur.defense, attrs: cur.attrs, items: cur.items, notes: cur.notes }) ? 'Salvo nos presets: "' + k.name + '" aparece em + Monstro.' : 'Não deu para salvar o preset.'); });
     btn(tem ? 'Refazer ficha com estes números' : 'Criar ficha T20 com estes números', () => criarFicha(tem), tem ? '' : 'primary');
     fi.append(acts);
     row.append(nt, fi);
