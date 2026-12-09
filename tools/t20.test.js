@@ -146,4 +146,51 @@ test('sobrecarga: carga acima do máximo é avisada', () => {
   t.equipamento.push({ item: 'pedra enorme', peso: 100 });
   assert.ok(X.sobrecarregado(t));
 });
+test('modificador de magia: soma dados e PM só nas magias que combinam e só se estiver ligado', () => {
+  const t = X.clean(X.blank());
+  t.bonusMagia = [{ nome: 'Anel de fogo', ativo: true, dados: '1d8', pm: 1, filtro: 'fogo' }];
+  t.bonusMagia = X.clean(t).bonusMagia;
+  const bola = { nome: 'Bola de Fogo', pm: 3, tipo: 'dano', dados: '6d6', porPm: '', tags: '', descricao: '' };
+  const raio = { nome: 'Raio de Gelo', pm: 1, tipo: 'dano', dados: '2d6', porPm: '', tags: '', descricao: '' };
+  const comTag = { nome: 'Flecha Ácida', pm: 1, tipo: 'dano', dados: '2d4', porPm: '', tags: 'fogo', descricao: '' };
+  assert.strictEqual(X.modsDaMagia(t, bola).length, 1);
+  assert.strictEqual(X.modsDaMagia(t, raio).length, 0);
+  assert.strictEqual(X.modsDaMagia(t, comTag).length, 1);
+  const mods = X.modsDaMagia(t, bola);
+  assert.strictEqual(X.custoMagia(bola, 0, mods), 4);
+  assert.strictEqual(X.custoMagia(bola, 2, mods), 6);
+  assert.strictEqual(X.custoMagia(raio, 0, []), 1);
+  const spec = X.magiaSpec(bola, 0, mods);
+  assert.deepStrictEqual(spec.dice.map((d) => [d.sides, d.count]).sort(), [[6, 6], [8, 1]]);
+  t.bonusMagia[0].ativo = false;
+  assert.strictEqual(X.modsDaMagia(t, bola).length, 0);
+  t.bonusMagia[0].ativo = true; t.bonusMagia[0].filtro = '';
+  assert.strictEqual(X.modsDaMagia(t, raio).length, 1); // vazio vale para toda magia
+});
+
+test('bônus de defesa com usos por dia: usar liga e soma, acabar os usos bloqueia, novo dia restaura', () => {
+  const t = X.clean(X.blank());
+  t.bonusDefesa = X.clean(Object.assign({}, t, { bonusDefesa: [{ nome: 'Anel', bonus: '1d4', usosMax: 1, usos: 1, ativo: false, rolado: 0 }, { nome: 'Fixo', bonus: '2', usosMax: 0 }] })).bonusDefesa;
+  const base = X.defesa(t);
+  assert.strictEqual(X.usaBonusDefesa(t, 0, 3), true);
+  assert.strictEqual(X.defesa(t), base + 3);
+  assert.strictEqual(t.bonusDefesa[0].usos, 0);
+  assert.strictEqual(X.usaBonusDefesa(t, 0, 4), false); // sem usos
+  assert.strictEqual(X.defesa(t), base + 3);
+  assert.strictEqual(X.usaBonusDefesa(t, 1, 2), true); // sem limite
+  assert.strictEqual(X.usaBonusDefesa(t, 1, 2), true);
+  assert.strictEqual(X.defesa(t), base + 5);
+  X.novoDia(t);
+  assert.strictEqual(X.defesa(t), base);
+  assert.strictEqual(t.bonusDefesa[0].usos, 1);
+});
+
+test('limpeza dos modificadores: lixo vira lista válida e limites são respeitados', () => {
+  const c = X.clean({ bonusMagia: [null, { nome: 5, pm: 999, dados: 'x'.repeat(99) }], bonusDefesa: ['a', { usosMax: 500, usos: 700, rolado: 9999 }] });
+  assert.strictEqual(c.bonusMagia.length, 1);
+  assert.deepStrictEqual([c.bonusMagia[0].pm, c.bonusMagia[0].dados.length, c.bonusMagia[0].ativo], [20, 40, true]);
+  assert.deepStrictEqual([c.bonusDefesa[0].usosMax, c.bonusDefesa[0].usos, c.bonusDefesa[0].rolado], [99, 99, 99]);
+  assert.deepStrictEqual(X.clean({}).bonusMagia, []);
+});
+
 console.log('\n' + passed + ' testes passaram.');

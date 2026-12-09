@@ -10,7 +10,7 @@
 (function () {
   const T = (window.Telepatia = window.Telepatia || {});
   const ATTRS = ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'];
-  const LIM = { ataques: 12, equip: 30, magias: 40, texto: 6000, curto: 80, itens: 80 };
+  const LIM = { ataques: 12, equip: 30, magias: 40, mods: 12, texto: 6000, curto: 80, itens: 80 };
 
   // id, nome, atributo padrão, penalidade de armadura, só treinado
   const SKILLS = [
@@ -41,7 +41,7 @@
       attrs, pv: { max: 10, cur: 10 }, pm: { max: 0, cur: 0 },
       defesa: { atr: 'DES', usaAtr: true, armadura: 0, escudo: 0, outros: 0, penalidade: 0 },
       tamanho: { nome: 'Médio', furtividade: 0, manobra: 0 }, deslocamento: 9, xp: 0, proficiencias: '',
-      ataques: [], pericias, equipamento: [], magia: { atr: 'INT', mod: 0 }, magias: [],
+      ataques: [], pericias, equipamento: [], magia: { atr: 'INT', mod: 0 }, magias: [], bonusMagia: [], bonusDefesa: [],
       textos: { descricao: '', racaOrigem: '', classePoderes: '', anotacoes: '' },
     };
   }
@@ -58,7 +58,7 @@
     if (!m || typeof m !== 'object') return null;
     return {
       nome: txt(m.nome, LIM.curto), pm: int(m.pm, 0, 99, 0), tipo: ['dano', 'cura', 'outro'].includes(m.tipo) ? m.tipo : 'outro',
-      dados: txt(m.dados, 60), porPm: txt(m.porPm, 20), alcance: txt(m.alcance, 40), descricao: txt(m.descricao, 1200),
+      dados: txt(m.dados, 60), porPm: txt(m.porPm, 20), tags: txt(m.tags, 60), alcance: txt(m.alcance, 40), descricao: txt(m.descricao, 1200),
     };
   }
   function clean(raw) {
@@ -92,6 +92,14 @@
     const m = raw.magia || {};
     out.magia = { atr: ATTRS.includes(m.atr) ? m.atr : 'INT', mod: int(m.mod, -20, 30, 0) };
     out.magias = (Array.isArray(raw.magias) ? raw.magias : []).slice(0, LIM.magias).map(cleanSpell).filter(Boolean);
+    // modificadores de magia (anel que soma dano em magias de fogo...) e bônus de defesa temporários (usos por dia)
+    out.bonusMagia = (Array.isArray(raw.bonusMagia) ? raw.bonusMagia : []).slice(0, LIM.mods).map((b) => (b && typeof b === 'object'
+      ? { nome: txt(b.nome, LIM.curto), ativo: b.ativo !== false, dados: txt(b.dados, 40), pm: int(b.pm, 0, 20, 0), filtro: txt(b.filtro, 40) } : null)).filter(Boolean);
+    out.bonusDefesa = (Array.isArray(raw.bonusDefesa) ? raw.bonusDefesa : []).slice(0, LIM.mods).map((b) => {
+      if (!b || typeof b !== 'object') return null;
+      const max = int(b.usosMax, 0, 99, 0);
+      return { nome: txt(b.nome, LIM.curto), bonus: txt(b.bonus, 20), usosMax: max, usos: max ? int(b.usos, 0, max, max) : 0, ativo: !!b.ativo, rolado: int(b.rolado, -99, 99, 0) };
+    }).filter(Boolean);
     const x = raw.textos || {};
     for (const k of ['descricao', 'racaOrigem', 'classePoderes', 'anotacoes']) out.textos[k] = txt(x[k], LIM.texto);
     return out;
@@ -101,7 +109,25 @@
   const mod = (t, a) => t.attrs[a].mod;
   const meioNivel = (t) => Math.floor(t.nivel / 2);
   const bonusTreino = (t) => (t.nivel >= 15 ? 6 : t.nivel >= 7 ? 4 : 2);
-  const defesa = (t) => 10 + (t.defesa.usaAtr ? mod(t, t.defesa.atr) : 0) + t.defesa.armadura + t.defesa.escudo + t.defesa.outros;
+  // Bônus temporários de defesa que estão ligados (o valor já rolado/fixo fica em .rolado).
+  const bonusDefesaAtivo = (t) => (t.bonusDefesa || []).reduce((n, b) => n + (b.ativo ? b.rolado : 0), 0);
+  const defesa = (t) => 10 + (t.defesa.usaAtr ? mod(t, t.defesa.atr) : 0) + t.defesa.armadura + t.defesa.escudo + t.defesa.outros + bonusDefesaAtivo(t);
+  // Usa um bônus de defesa (gasta 1 uso, se tiver limite). valor = o que saiu nos dados (ou o número fixo). Devolve false se acabaram os usos.
+  function usaBonusDefesa(t, i, valor) {
+    const b = t.bonusDefesa[i];
+    if (!b || (b.usosMax && b.usos <= 0)) return false;
+    if (b.usosMax) b.usos -= 1;
+    b.ativo = true; b.rolado = Math.max(-99, Math.min(99, Math.round(valor)));
+    return true;
+  }
+  const novoDia = (t) => { (t.bonusDefesa || []).forEach((b) => { b.usos = b.usosMax; b.ativo = false; b.rolado = 0; }); };
+  const normTxt = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // Modificadores de magia ligados que valem para esta magia (filtro vazio = todas; senão procura no nome, nas tags e na descrição).
+  function modsDaMagia(t, m) {
+    const alvo = normTxt([m.nome, m.tags, m.descricao].join(' '));
+    return (t.bonusMagia || []).filter((b) => b.ativo && (!b.filtro.trim() || b.filtro.split(/[,;]/).some((f) => f.trim() && alvo.includes(normTxt(f.trim())))));
+  }
+  const custoMagia = (m, pmExtra, mods) => m.pm + (pmExtra | 0) + (mods || []).reduce((n, b) => n + b.pm, 0);
   // Perícia: ½ nível + atributo + treino + outros − penalidade de armadura (nas marcadas) + modificador de tamanho (Furtividade).
   function totalPericia(t, id) {
     const s = SKILL_BY_ID.get(id);
@@ -150,8 +176,8 @@
     return D().normalize({ dice: [{ sides: 20, count: 1 }], mod: Math.max(-999, Math.min(999, totalPericia(t, id))) });
   }
   // Dados de uma magia, com PM extras (cada PM extra soma os dados de `porPm`, ex.: "1d6").
-  function magiaSpec(m, pmExtra) {
-    let f = String(m.dados || '');
+  function magiaSpec(m, pmExtra, mods) {
+    let f = String(m.dados || ''); (mods || []).forEach((b) => { if (b.dados) f += (f ? '+' : '') + b.dados; });
     const extra = String(m.porPm || '');
     if (extra) for (let i = 0; i < (pmExtra | 0) && i < 20; i++) f += '+' + extra;
     return parseDados(f);
@@ -244,5 +270,5 @@
     });
   }
 
-  T.T20 = { ATTRS, SKILLS, LIM, blank, clean, modOf, meioNivel, bonusTreino, defesa, totalPericia, cargaMax, levantar, cargaTotal, cdMagia, sobrecarregado, ataqueBonus, parseCritico, parseDados, ataqueSpec, danoSpec, periciaSpec, magiaSpec, mudaPv, mudaPm, gastaPm, toSimple, fromPdfFields, parseMagias };
+  T.T20 = { ATTRS, SKILLS, LIM, blank, clean, modOf, meioNivel, bonusTreino, defesa, totalPericia, cargaMax, levantar, cargaTotal, cdMagia, sobrecarregado, ataqueBonus, parseCritico, parseDados, ataqueSpec, danoSpec, periciaSpec, magiaSpec, modsDaMagia, custoMagia, usaBonusDefesa, novoDia, bonusDefesaAtivo, mudaPv, mudaPm, gastaPm, toSimple, fromPdfFields, parseMagias };
 })();
