@@ -489,6 +489,15 @@
     $('map-undo').addEventListener('click', () => { editor.undo(); });
     $('map-redo').addEventListener('click', () => { editor.redo(); });
     $('map-new').addEventListener('click', () => editor && newMap());
+    $('map-gen').addEventListener('click', () => {
+      if (!editor) return;
+      const [w, h] = $('map-size').value.split('x').map(Number);
+      const g = T.MapGen.generate({ kind: $('map-gen-kind').value, w, h, seed: Math.floor(Math.random() * 1e9) });
+      selected = null;
+      editor.load(g.state);
+      scheduleSave();
+      status('Mapa gerado. Ajuste com as ferramentas, ponha os tokens e salve.');
+    });
     $('map-export').addEventListener('click', () => editor && exportMap());
     $('map-import').addEventListener('change', (e) => { importMap(e.target.files[0]); e.target.value = ''; });
     $('map-list').addEventListener('change', (e) => { openMap(e.target.value).then((ok) => { if (!ok) refreshList(); }); });

@@ -74,3 +74,16 @@ documentação para jogadores. **Pronto quando:** checklist de `SEGURANCA_E_TEST
 
 ## Prioridades
 1. F1 inteira. 2. F4 (é o que o dono quer ver funcionando). 3. F2 e F6 conforme o grupo precisar. 4. F3, F7, F5, F8, F9.
+
+## Estado em 2026-12-09 (branch `docs/plano-mapa`, nada enviado à `main`)
+| Fase | Estado |
+|---|---|
+| F1 mapa (1.1 a 1.7) | feita e testada no Node e no Chrome; falta o teste com 3 abas/aparelhos reais |
+| F2 | núcleos prontos e testados: fichas (`sheets.js`), turnos (`turns.js`), linha de visão e alcance (`los.js`); **faltam as telas** de ficha e turnos, camadas/altura (2.1), imagem de fundo (2.2) e versões do mapa (2.3) |
+| F3 | núcleo da neblina (`fog.js`) com teste de vazamento; **falta ligar ao envio por jogador e à tela** |
+| F4 | `intent.js` (≥ 60 frases), `voice.js` (voz do navegador ou digitar) e ligação à proposta; falta o spike em Windows/APK |
+| F5 | só a parte sem custo: `mapgen.js` (masmorra, floresta, taverna) ligado ao editor. **IA externa não foi feita**: exige conta e chave do dono em plano gratuito |
+| F6 | `rules.js` + `rules-t20.js` (estrutura vazia para o mestre cadastrar) com `regras.test.js`; falta tela de cadastro e ligar ao combate no mapa |
+| F7 | não feita |
+| F8 | `campaign.js` (diário, NPCs, busca, orçamento de contexto, o que os jogadores veem); falta a tela e a IA opcional |
+| F9 | não feita |
