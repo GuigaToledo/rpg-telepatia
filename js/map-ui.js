@@ -192,11 +192,25 @@
     const token = cur && selected && M.tokenById(cur, selected);
     const me = T.mapNet.selfId();
     const mineToken = role() === 'player' && token && me && token.owner === me;
-    $('map-ask').hidden = !(mineToken && askPath && askPath.tokenId === selected);
+    const direct = role() !== 'player' && !!token; // mestre (ou quem joga sozinho) move direto, sem pedir
+    $('map-ask').hidden = !((mineToken || direct) && askPath && askPath.tokenId === selected);
+    $('map-propose').textContent = direct ? 'Mover o token para cá' : 'Pedir ao mestre para mover';
   }
 
   function sendProposal() {
     if (!askPath) return;
+    if (role() !== 'player') { // mestre/solo: confere de novo e move
+      const s = state();
+      const t = s && M.tokenById(s, askPath.tokenId);
+      const p = t && T.MapMove.path(s, t.id, askPath.cell);
+      if (!p || !p.ok) { status('Não dá para ir até lá: ' + (p ? p.why : 'token não encontrado') + '.'); return; }
+      const moved = editor.run({ k: 'token-move', id: t.id, x: askPath.cell[0], y: askPath.cell[1] });
+      if (!moved.ok) { status('Não deu: ' + moved.error + '.'); return; }
+      if (T.chatUi && T.chatUi.notice && role() === 'master') T.chatUi.notice(t.name + ' andou ' + p.cost + ' quadrado' + (p.cost > 1 ? 's' : '') + ' (movido pelo mestre).');
+      askPath = null; view.setOverlay({ selected, struct: structSel }); paintAsk(); refresh();
+      status(t.name + ' andou ' + p.cost + ' quadrado' + (p.cost > 1 ? 's' : '') + '.');
+      return;
+    }
     const r = T.proposals.propose(askPath.tokenId, askPath.cell, askPath.say);
     status(r.ok ? 'Pedido enviado ao mestre. Aguarde a resposta.' : 'Não dá para pedir: ' + r.why + '.');
     if (r.ok) { askPath = null; paintAsk(); }
@@ -208,12 +222,21 @@
     const s = state(), me = T.mapNet.selfId();
     return s && me ? s.tokens.filter((t) => t.owner === me) : [];
   }
-  function understand(text) {
+  async function understand(text) {
     const s = state();
-    const mine = myTokens();
-    if (!s || !mine.length) { status('Você ainda não tem um token neste mapa (peça ao mestre).'); return; }
-    const intent = T.Intent.parse(text, { tokens: s.tokens.map((t) => ({ id: t.id, name: t.name })), cell: s.grid.cell });
+    const direct = role() !== 'player';
+    const mine = direct ? (s ? s.tokens : []) : myTokens(); // mestre ou solo: qualquer token (o escolhido)
+    if (!s || !mine.length) { status(direct ? 'Não há tokens neste mapa.' : 'Você ainda não tem um token neste mapa (peça ao mestre).'); return; }
+    let intent = T.Intent.parse(text, { tokens: s.tokens.map((t) => ({ id: t.id, name: t.name })), cell: s.grid.cell });
+    // mestre/solo com IA ligada: frase que as regras não entenderam vai para a IA (a resposta é conferida; o movimento só acontece ao confirmar)
+    if (direct && intent.type === 'unclear' && !intent.hostile && T.aiInstance && T.aiInstance.config().enabled && T.aiInstance.hasKey()) {
+      status('Perguntando à IA…');
+      const ai = await T.aiInstance.interpret(text);
+      if (ai.ok && ai.data.type === 'move') intent = { type: 'move', params: { dx: ai.data.dx, dy: ai.data.dy, steps: ai.data.steps, dir: 'o lado indicado pela IA' } };
+      else if (!ai.ok) { status('IA: ' + ai.why + '. ' + (intent.ask || '')); return; }
+    }
     const t = (selected && mine.find((x) => x.id === selected)) || (mine.length === 1 ? mine[0] : null);
+    const confirmText = direct ? 'Confira e clique em "Mover o token para cá".' : 'Confira e peça ao mestre.';
     if (intent.type === 'rule-question') { status('Isso parece uma pergunta: nada foi feito.'); return; }
     if (intent.type === 'talk') { status('Isso não parece uma ação: nada foi feito.'); return; }
     if (intent.type === 'unclear') {
@@ -226,17 +249,17 @@
       return;
     }
     if (intent.type !== 'move') { status('Entendi "' + intent.type + '", mas ataques, magias e interações entram numa fase futura. Fale com o mestre.'); return; }
-    if (!t) { status('Escolha qual token seu vai andar (toque nele) e diga de novo.'); return; }
+    if (!t) { status('Escolha qual token vai andar (toque nele) e diga de novo.'); return; }
     const to = T.Intent.destination(intent, [t.x, t.y]);
     const r = T.MapMove.path(s, t.id, to);
     selected = t.id;
     view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
     askPath = r.ok ? { tokenId: t.id, cell: to, say: text.slice(0, 120) } : null;
     paintAsk();
-    status(r.ok ? 'Entendi: ' + t.name + ' anda ' + intent.params.steps + ' para ' + intent.params.dir + '. ' + describe(r) + '. Confira e peça ao mestre.' : 'Entendi, mas ' + describe(r).toLowerCase());
+    status(r.ok ? 'Entendi: ' + t.name + ' anda ' + intent.params.steps + ' para ' + intent.params.dir + '. ' + describe(r) + '. ' + confirmText : 'Entendi, mas ' + describe(r).toLowerCase());
   }
   function paintSay() {
-    const show = role() === 'player' && remote && myTokens().length > 0;
+    const show = role() === 'player' ? (remote && myTokens().length > 0) : !!editor;
     $('map-say').hidden = !show;
     $('map-say-mic').hidden = !(show && T.Voice && T.Voice.supported());
   }
@@ -369,7 +392,7 @@
     view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
     askPath = r.ok ? { tokenId: selected, cell } : null;
     paintAsk();
-    status(describe(r));
+    status(r.ok && role() !== 'player' ? describe(r) + ' — clique em "Mover o token para cá" para andar.' : describe(r));
   }
 
   function onTap(cell) {
