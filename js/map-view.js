@@ -219,7 +219,7 @@
       ctx.fillRect(0, 0, width, height);
       if (!state) return;
       const g = state.grid;
-      if (mode === 'iso') { drawIso(); return; }
+      if (mode === 'iso') { drawIso(); drawGhost(); return; }
       const s = camera.scale;
       const p = top(camera);
       const v = visible(camera, g, width, height);
@@ -328,7 +328,7 @@
         const [px, py] = p.toPixel(t.x, t.y);
         const d = t.size * s;
         const r = d / 2 - Math.max(1, s * 0.06);
-        ctx.globalAlpha = t.hidden ? 0.4 : 1;
+        ctx.globalAlpha = dragging && dragging.active && dragging.id === t.id ? 0.25 : (t.hidden ? 0.4 : 1);
         ctx.fillStyle = t.color;
         ctx.beginPath(); ctx.arc(px + d / 2, py + d / 2, r, 0, Math.PI * 2); ctx.fill();
         ctx.lineWidth = Math.max(1.5, s * 0.07);
@@ -349,7 +349,36 @@
           ctx.fillStyle = '#fff'; ctx.fillText(t.name, px + d / 2, py + d + 1);
         }
       }
+      drawGhost();
     }
+
+    // Token arrastado: um "fantasma" translúcido na célula onde ele será solto (e o original fica apagado).
+    function drawGhost() {
+      if (!dragging || !dragging.active || !dragging.cell || !state) return;
+      const t = state.tokens.find((x) => x.id === dragging.id);
+      if (!t) return;
+      const [cx, cy] = dragging.cell;
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      if (mode === 'iso') {
+        const b = tokenBody({ x: cx, y: cy, size: t.size });
+        ctx.fillStyle = t.color;
+        ctx.beginPath(); ctx.arc(b.cx, b.cy, b.r, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = COLORS.select; ctx.stroke();
+      } else {
+        const s = camera.scale;
+        const [px, py] = top(camera).toPixel(cx, cy);
+        const d = t.size * s;
+        ctx.fillStyle = t.color;
+        ctx.beginPath(); ctx.arc(px + d / 2, py + d / 2, d / 2 - Math.max(1, s * 0.06), 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = Math.max(2, s * 0.08); ctx.strokeStyle = COLORS.select; ctx.stroke();
+        ctx.setLineDash([s * 0.2, s * 0.15]);
+        ctx.strokeRect(px + 1, py + 1, d - 2, d - 2);
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
 
     // ---------- desenho isométrico ----------
     const shade = (hex, k) => {
@@ -510,12 +539,31 @@
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
     const frac = (px, py) => proj().toCellF(px, py);
+    // Célula do chão sob o ponteiro (sem "grudar" nos tokens), para soltar um token arrastado; null fora do mapa.
+    const groundCell = (px, py) => {
+      if (!state) return null;
+      const c = proj().toCell(px, py);
+      return c[0] >= 0 && c[1] >= 0 && c[0] < state.grid.w && c[1] < state.grid.h ? c : null;
+    };
+    let dragging = null;     // { id, from, cell, active }: token sendo arrastado
+    function cancelDrag() {
+      if (dragging && dragging.active && h.onDrag) h.onDrag(dragging.id, null, 'cancel');
+      dragging = null;
+      invalidate();
+    }
     function endPaint() { if (painting) { painting = false; if (h.onPaint) h.onPaint(null, 'end'); } }
 
     function onDown(e) {
       try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ponteiro já não está ativo */ }
       const [x, y] = pos(e);
       pointers.set(e.pointerId, { x, y, sx: x, sy: y, moved: false });
+      // arrastar um token: começar em cima dele (se quem usa o mapa pode mexer nele)
+      if (!paintMode && pointers.size === 1 && h.canDrag) {
+        const c = cellAt(x, y);
+        const id = c && h.canDrag(c);
+        if (id) { dragging = { id, from: c, cell: c, active: false }; return; }
+      }
+      if (dragging && pointers.size === 2) { cancelDrag(); } // um segundo dedo cancela o arrasto
       if (paintMode && pointers.size === 1 && h.onPaint) {
         painting = true;
         h.onPaint(frac(x, y), 'start');
@@ -538,6 +586,15 @@
       const dy = y - p.y;
       p.x = x; p.y = y;
       if (Math.hypot(x - p.sx, y - p.sy) > TAP_MOVE) p.moved = true;
+      if (dragging && pointers.size === 1) {
+        if (p.moved) { // passou do limite de um toque: é um arrasto
+          dragging.active = true;
+          dragging.cell = groundCell(x, y);
+          if (h.onDrag) h.onDrag(dragging.id, dragging.cell, 'move');
+          invalidate();
+        }
+        return;
+      }
       if (painting && pointers.size === 1) { h.onPaint(frac(x, y), 'move'); return; }
       if (pointers.size === 2 && pinch) {
         const [a, b] = Array.from(pointers.values());
@@ -553,6 +610,15 @@
       const p = pointers.get(e.pointerId);
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = null;
+      if (dragging) {
+        const d = dragging;
+        dragging = null;
+        invalidate();
+        if (d.active && e.type === 'pointerup') { if (h.onDrag) h.onDrag(d.id, d.cell, 'end'); }
+        else if (d.active) { if (h.onDrag) h.onDrag(d.id, null, 'cancel'); }
+        else if (e.type === 'pointerup' && h.onTap) h.onTap(d.from); // não chegou a arrastar: foi um toque no token
+        return;
+      }
       if (painting) { endPaint(); return; }
       if (paintMode) return;
       if (p && !p.moved && e.type === 'pointerup' && h.onTap) h.onTap(cellAt(p.x, p.y));
@@ -574,6 +640,7 @@
 
     function destroy() {
       dead = true;
+      dragging = null;
       if (observer) observer.disconnect();
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
