@@ -1,0 +1,61 @@
+// Testes da parte pura da vista (js/map-view.js): câmera, zoom e conversão célula <-> pixel.
+const assert = require('assert');
+const path = require('path');
+globalThis.window = globalThis;
+require(path.join(__dirname, '..', 'js', 'map-view.js'));
+const V = globalThis.Telepatia.MapView;
+let passed = 0;
+function test(name, fn) { try { fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FALHOU', name, '\n     ', e.message); process.exitCode = 1; } }
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' != ' + b);
+
+test('célula -> pixel -> célula devolve a mesma célula', () => {
+  const p = V.top({ scale: 24, ox: 13, oy: -7 });
+  for (const [x, y] of [[0, 0], [5, 3], [29, 19]]) {
+    const [px, py] = p.toPixel(x, y);
+    assert.deepStrictEqual(p.toCell(px + 1, py + 1), [x, y]);
+    assert.deepStrictEqual(p.toCell(px + 23.9, py + 23.9), [x, y]);
+  }
+});
+test('pixel fora do mapa cai em célula negativa ou além do tamanho', () => {
+  const p = V.top({ scale: 10, ox: 0, oy: 0 });
+  assert.deepStrictEqual(p.toCell(-1, -1), [-1, -1]);
+});
+test('fitCamera centraliza e cabe na área', () => {
+  const c = V.fitCamera({ w: 30, h: 20 }, 600, 400, 0);
+  near(c.scale, 20);
+  near(c.ox, 0); near(c.oy, 0);
+  const d = V.fitCamera({ w: 30, h: 20 }, 900, 400, 0);
+  near(d.scale, 20); near(d.ox, 150);
+});
+test('fitCamera respeita o zoom mínimo e o máximo', () => {
+  assert.strictEqual(V.fitCamera({ w: 200, h: 200 }, 100, 100, 0).scale, V.MIN_SCALE);
+  assert.strictEqual(V.fitCamera({ w: 2, h: 2 }, 5000, 5000, 0).scale, V.MAX_SCALE);
+});
+test('zoomAt mantém o ponto sob o dedo no mesmo lugar', () => {
+  const cam = { scale: 20, ox: 30, oy: 40 };
+  const before = V.top(cam).toCell(250, 180);
+  const z = V.zoomAt(cam, 1.5, 250, 180);
+  const px = z.ox + (250 - cam.ox) / cam.scale * z.scale;
+  near(px, 250);
+  assert.deepStrictEqual(V.top(z).toCell(250, 180), before);
+});
+test('zoomAt não passa dos limites', () => {
+  let c = { scale: 20, ox: 0, oy: 0 };
+  for (let i = 0; i < 50; i++) c = V.zoomAt(c, 2, 0, 0);
+  assert.strictEqual(c.scale, V.MAX_SCALE);
+  for (let i = 0; i < 50; i++) c = V.zoomAt(c, 0.5, 0, 0);
+  assert.strictEqual(c.scale, V.MIN_SCALE);
+});
+test('limit impede o mapa de sumir da tela', () => {
+  const g = { w: 30, h: 20 };
+  const c = V.limit({ scale: 20, ox: 99999, oy: -99999 }, g, 600, 400, 48);
+  assert.strictEqual(c.ox, 600 - 48);
+  assert.strictEqual(c.oy, 48 - 20 * 20);
+});
+test('visible só devolve as células que aparecem', () => {
+  const v = V.visible({ scale: 10, ox: -50, oy: 0 }, { w: 30, h: 20 }, 100, 100);
+  assert.deepStrictEqual(v, { x0: 5, y0: 0, x1: 15, y1: 10 });
+  const all = V.visible({ scale: 1, ox: 0, oy: 0 }, { w: 30, h: 20 }, 1000, 1000);
+  assert.deepStrictEqual(all, { x0: 0, y0: 0, x1: 30, y1: 20 });
+});
+console.log('\n' + passed + ' testes passaram.');

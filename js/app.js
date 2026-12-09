@@ -665,6 +665,7 @@
     stopScreen();
     stopAppAudio();
     T.diceUi.reset();
+    T.mapUi.reset();
     T.chatUi.stop();
     T.music.reset();
     T.recovery.reset();
@@ -1435,6 +1436,7 @@
     peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
     notice: (text) => T.chatUi.notice(text),
   });
+  T.mapUi.init();
   T.music.init({
     toast,
     notice: (text) => T.chatUi.notice(text),

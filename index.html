@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="1d7a57a793a1">
+<meta name="versao" content="4e6ffc28614d">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=1d7a57a793a1">
+<link rel="stylesheet" href="style.css?v=4e6ffc28614d">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -38,6 +38,7 @@
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
   <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
   <symbol id="i-cast" viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6L7 10zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></symbol>
   <symbol id="i-dice" viewBox="0 0 24 24"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/><path d="M12 7.5l4.6 8H7.4zM12 2v5.5M20.7 7l-4.1 8.5M3.3 7l4.1 8.5M12 22l-4.6-6.5M12 22l4.6-6.5"/></symbol>
   <symbol id="i-expand"viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
 </svg>
@@ -160,6 +161,19 @@
       <div class="call-clock" title="Tempo de chamada">⏱ <span data-call-time></span></div>
       <div id="grid"></div>
       <p id="alone" class="muted-text">Você está só na mesa. <button type="button" class="link" id="copy-link-2">Copie o link de convite</button> e mande para os amigos.</p>
+      <div id="map-panel" hidden>
+        <div class="map-bar">
+          <strong>Mapa de teste</strong><small class="muted-text">só neste aparelho · experimental</small>
+          <span class="map-tools">
+            <button type="button" class="icon-btn" id="map-zoom-out" title="Afastar" aria-label="Afastar">−</button>
+            <button type="button" class="icon-btn" id="map-zoom-in" title="Aproximar" aria-label="Aproximar">+</button>
+            <button type="button" class="icon-btn" id="map-fit" title="Ver o mapa inteiro" aria-label="Ver o mapa inteiro">⤢</button>
+            <button type="button" class="icon-btn" id="map-close" title="Fechar o mapa" aria-label="Fechar o mapa">✕</button>
+          </span>
+        </div>
+        <canvas id="map-canvas" aria-label="Mapa"></canvas>
+        <p id="map-status" role="status"></p>
+      </div>
       <div id="controls">
         <button class="ctl" data-act="mute" title="Microfone"><svg class="ico"><use href="#i-mic"/></svg></button>
         <button class="ctl" data-act="deaf" title="Áudio dos outros"><svg class="ico"><use href="#i-head"/></svg></button>
@@ -167,6 +181,7 @@
         <button class="ctl" data-act="screen" title="Compartilhar tela"><svg class="ico"><use href="#i-screen"/></svg></button>
         <button class="ctl" data-act="appaudio" title="Transmitir o som de outro programa"><svg class="ico"><use href="#i-cast"/></svg></button>
         <button class="ctl" id="open-music" type="button" title="Música"><svg class="ico"><use href="#i-music"/></svg></button>
+        <button class="ctl" id="open-map" type="button" title="Mapa (experimental)" aria-controls="map-panel" hidden><svg class="ico"><use href="#i-map"/></svg></button>
         <button class="ctl dice-ctl" id="open-dice" type="button" title="Rolar dados" aria-controls="dice-panel"><svg class="ico"><use href="#i-dice"/></svg></button>
         <button class="ctl" id="open-chat" type="button" title="Chat"><svg class="ico"><use href="#i-chat"/></svg><b class="badge" id="chat-badge" hidden></b></button>
         <button class="ctl" id="open-theater" type="button" title="Tela cheia"><svg class="ico"><use href="#i-expand"/></svg></button>
@@ -319,6 +334,10 @@
       <button type="button" class="btn small" id="notch-release" hidden>Liberar agora</button>
     </div>
 
+    <h3>Recursos experimentais</h3>
+    <label class="check"><input type="checkbox" id="chk-map"> Mapa (experimental)</label>
+    <small class="muted-text">Mostra o botão do mapa na chamada. Ainda é um mapa de teste, só neste aparelho.</small>
+
     <h3>Falhas na internet</h3>
     <label>Folga do som recebido
       <select id="sel-buffer">
@@ -422,24 +441,28 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=1d7a57a793a1"></script>
-<script src="js/logs.js?v=1d7a57a793a1"></script>
-<script src="js/config.js?v=1d7a57a793a1"></script>
-<script src="js/login.js?v=1d7a57a793a1"></script>
-<script src="js/media.js?v=1d7a57a793a1"></script>
-<script src="js/quality.js?v=1d7a57a793a1"></script>
-<script src="js/net.js?v=1d7a57a793a1"></script>
-<script src="js/dice.js?v=1d7a57a793a1"></script>
-<script src="js/chat.js?v=1d7a57a793a1"></script>
-<script src="js/chat-ui.js?v=1d7a57a793a1"></script>
-<script src="js/music.js?v=1d7a57a793a1"></script>
-<script src="js/recovery.js?v=1d7a57a793a1"></script>
-<script src="js/appaudio.js?v=1d7a57a793a1"></script>
-<script src="js/update.js?v=1d7a57a793a1"></script>
-<script src="js/fallback.js?v=1d7a57a793a1"></script>
-<script src="js/dice-net.js?v=1d7a57a793a1"></script>
-<script src="js/dice-anim.js?v=1d7a57a793a1"></script>
-<script src="js/dice-ui.js?v=1d7a57a793a1"></script>
-<script src="js/app.js?v=1d7a57a793a1"></script>
+<script src="vendor/mqtt.min.js?v=4e6ffc28614d"></script>
+<script src="js/logs.js?v=4e6ffc28614d"></script>
+<script src="js/config.js?v=4e6ffc28614d"></script>
+<script src="js/login.js?v=4e6ffc28614d"></script>
+<script src="js/media.js?v=4e6ffc28614d"></script>
+<script src="js/quality.js?v=4e6ffc28614d"></script>
+<script src="js/net.js?v=4e6ffc28614d"></script>
+<script src="js/dice.js?v=4e6ffc28614d"></script>
+<script src="js/chat.js?v=4e6ffc28614d"></script>
+<script src="js/chat-ui.js?v=4e6ffc28614d"></script>
+<script src="js/music.js?v=4e6ffc28614d"></script>
+<script src="js/recovery.js?v=4e6ffc28614d"></script>
+<script src="js/appaudio.js?v=4e6ffc28614d"></script>
+<script src="js/update.js?v=4e6ffc28614d"></script>
+<script src="js/fallback.js?v=4e6ffc28614d"></script>
+<script src="js/dice-net.js?v=4e6ffc28614d"></script>
+<script src="js/dice-anim.js?v=4e6ffc28614d"></script>
+<script src="js/map-model.js?v=4e6ffc28614d"></script>
+<script src="js/map-move.js?v=4e6ffc28614d"></script>
+<script src="js/map-view.js?v=4e6ffc28614d"></script>
+<script src="js/map-ui.js?v=4e6ffc28614d"></script>
+<script src="js/dice-ui.js?v=4e6ffc28614d"></script>
+<script src="js/app.js?v=4e6ffc28614d"></script>
 </body>
 </html>

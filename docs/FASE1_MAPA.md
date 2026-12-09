@@ -98,7 +98,12 @@ e outros tokens, e a conferência de um caminho proposto.
 de uma parede; a distância bate com a regra escolhida.
 **Pronto quando:** todos esses casos estão nos testes e passam.
 
-### 1.3 Vista de cima: `js/map-view.js` e um painel novo
+### 1.3 Vista de cima: `js/map-view.js`, `js/map-ui.js` (feito, falta medir em celular real)
+Feito: Canvas 2D com zoom (roda, botões, pinça) e arrasto; câmeras viram faixa no alto; botão e painel só aparecem com
+"Mapa (experimental)" ligado em Voz e vídeo; mapa de teste local (30×20, 10 tokens); tocar num token e depois numa
+célula mostra o caminho de `MapMove`. Testado no Chrome (desktop) e 8 testes da parte pura em `tools/mapview.test.js`.
+**Não testado:** celular real, programa de Windows, APK, e o fps num aparelho modesto.
+
 Desenhar a grade, o terreno, as paredes e os tokens em Canvas 2D, com zoom e arrasto, que funcionem também com o
 dedo. Redesenhar só quando algo mudar. Botão "Mapa" na barra de controles da chamada (`#controls` em `index.html`),
 escondido atrás da opção experimental (D6). As câmeras continuam visíveis numa faixa.
