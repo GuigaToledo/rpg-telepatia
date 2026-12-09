@@ -222,20 +222,50 @@
     const s = state(), me = T.mapNet.selfId();
     return s && me ? s.tokens.filter((t) => t.owner === me) : [];
   }
+  // Comandos de turno ditados pelo mestre. Cada um vale na hora e pode ser desfeito ou refeito com outro comando.
+  function masterTurnCommand(c) {
+    const p = c.params || {};
+    const msg = (t) => status(t + ' (diga outro comando ou clique em "Desfazer turno" para mudar).');
+    if (c.type === 'turn-start') { startCombat(); return; }
+    if (!turns) { status('Não há combate em andamento. Diga "iniciar combate".'); return; }
+    if (c.type === 'turn-end') { setTurns(null); status('Combate encerrado.'); return; }
+    if (c.type === 'turn-next') { nextTurn(); return; }
+    const inOrder = (id) => turns.order.some((e) => e.id === id);
+    if (c.type === 'turn-in') {
+      const s = state(); const tok = s && M.tokenById(s, p.id);
+      if (!tok) { status('Token não encontrado.'); return; }
+      if (inOrder(p.id)) { setTurns(T.Turns.setOut(turns, p.id, false)); msg(p.name + ' voltou ao combate'); return; }
+      const low = Math.min(0, ...turns.order.map((e) => e.init)) - 1;
+      setTurns(T.Turns.add(turns, { id: tok.id, name: tok.name, init: low })); msg(p.name + ' entrou no fim da fila'); return;
+    }
+    if (!inOrder(p.id)) { status(p.name + ' não está na fila. Diga "coloca ' + p.name + ' no combate".'); return; }
+    if (c.type === 'turn-out') { setTurns(T.Turns.setOut(turns, p.id, true)); msg(p.name + ' saiu do combate'); return; }
+    if (c.type === 'turn-init') { setTurns(T.Turns.setInit(turns, p.id, p.value)); msg('Iniciativa de ' + p.name + ' agora é ' + p.value); return; }
+    if (['turn-first', 'turn-last', 'turn-before', 'turn-after'].includes(c.type)) {
+      if ((c.type === 'turn-before' || c.type === 'turn-after') && !inOrder(p.targetId)) { status(p.targetName + ' não está na fila.'); return; }
+      const mode = c.type.slice(5);
+      const next = T.Turns.reorder(turns, p.id, mode, p.targetId);
+      setTurns(next);
+      msg(mode === 'first' ? p.name + ' vai primeiro' : mode === 'last' ? p.name + ' vai por último' : p.name + (mode === 'after' ? ' depois de ' : ' antes de ') + p.targetName);
+    }
+  }
+
   async function understand(text) {
     const s = state();
     const direct = role() !== 'player';
     const mine = direct ? (s ? s.tokens : []) : myTokens(); // mestre ou solo: qualquer token (o escolhido)
     if (!s || !mine.length) { status(direct ? 'Não há tokens neste mapa.' : 'Você ainda não tem um token neste mapa (peça ao mestre).'); return; }
-    let intent = T.Intent.parse(text, { tokens: s.tokens.map((t) => ({ id: t.id, name: t.name })), cell: s.grid.cell });
+    const ictx = { tokens: s.tokens.map((t) => ({ id: t.id, name: t.name })), cell: s.grid.cell };
+    let intent = direct ? T.Intent.parseMaster(text, ictx) : T.Intent.parse(text, ictx);
+    if (direct && /^turn-/.test(intent.type)) { masterTurnCommand(intent); return; }
     // mestre/solo com IA ligada: frase que as regras não entenderam vai para a IA (a resposta é conferida; o movimento só acontece ao confirmar)
-    if (direct && intent.type === 'unclear' && !intent.hostile && T.aiInstance && T.aiInstance.config().enabled && T.aiInstance.hasKey()) {
+    if (direct && intent.type === 'unclear' && !intent.hostile && !intent.noAi && T.aiInstance && T.aiInstance.config().enabled && T.aiInstance.hasKey()) {
       status('Perguntando à IA…');
       const ai = await T.aiInstance.interpret(text);
       if (ai.ok && ai.data.type === 'move') intent = { type: 'move', params: { dx: ai.data.dx, dy: ai.data.dy, steps: ai.data.steps, dir: 'o lado indicado pela IA' } };
       else if (!ai.ok) { status('IA: ' + ai.why + '. ' + (intent.ask || '')); return; }
     }
-    const t = (selected && mine.find((x) => x.id === selected)) || (mine.length === 1 ? mine[0] : null);
+    const t = (direct && intent.params && intent.params.tokenId && mine.find((x) => x.id === intent.params.tokenId)) || (selected && mine.find((x) => x.id === selected)) || (mine.length === 1 ? mine[0] : null);
     const confirmText = direct ? 'Confira e clique em "Mover o token para cá".' : 'Confira e peça ao mestre.';
     if (intent.type === 'rule-question') { status('Isso parece uma pergunta: nada foi feito.'); return; }
     if (intent.type === 'talk') { status('Isso não parece uma ação: nada foi feito.'); return; }
@@ -307,10 +337,13 @@
     $('map-turn-start').hidden = !(master && !turns);
     $('map-turn-next').hidden = !(master && turns);
     $('map-turn-end').hidden = !(master && turns);
+    $('map-turn-undo').hidden = !(master && turnHistory.length > 0);
     const cur = turns && T.Turns.current(turns);
     $('map-turn-label').textContent = turns ? 'Rodada ' + turns.round + ' · vez de ' + (cur ? cur.name : '—') + (turns.order.length ? ' (' + turns.order.map((e) => e.name + (e.out ? '✕' : '')).join(' › ') + ')' : '') : (master ? 'Sem combate em andamento.' : '');
   }
-  function setTurns(next) {
+  const turnHistory = [];   // estados anteriores (para o mestre desfazer qualquer comando de turno)
+  function setTurns(next, noHistory) {
+    if (!noHistory && role() === 'master') { turnHistory.push(turns ? JSON.parse(JSON.stringify(turns)) : null); if (turnHistory.length > 30) turnHistory.shift(); }
     turns = next;
     paintTurns();
     if (role() === 'master') net().sendAux('turns', turns || { round: 0, index: 0, order: [] });
@@ -692,6 +725,7 @@
     $('map-fog').addEventListener('change', async (e) => { await net().setFog(e.target.checked, 8); status(e.target.checked ? 'Neblina ligada: cada jogador vê só o que os tokens dele enxergam (raio 8). Você continua vendo tudo.' : 'Neblina desligada.'); });
     T.Fx.NAMES.forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = FX_LABEL[n] || n; $('map-fx-kind').appendChild(o); });
     $('map-fx-go').addEventListener('click', () => { fxPending = $('map-fx-kind').value; $('map-fx-go').classList.add('active'); status('Toque no mapa onde o efeito deve aparecer.' + (fxPending === 'projetil' ? ' (Escolha antes o token de onde ele sai.)' : '')); });
+    $('map-turn-undo').addEventListener('click', () => { if (turnHistory.length) { setTurns(turnHistory.pop(), true); status('Turno desfeito.'); } });
     $('map-turn-start').addEventListener('click', startCombat);
     $('map-turn-next').addEventListener('click', nextTurn);
     $('map-turn-end').addEventListener('click', () => { setTurns(null); status('Combate encerrado.'); });
@@ -771,6 +805,7 @@
     close();
     selected = null; hover = null;
     turns = null;
+    turnHistory.length = 0;
     showBg(null);
     fxPending = null;
     if (fx) fx.clear();

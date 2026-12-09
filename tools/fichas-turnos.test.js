@@ -102,4 +102,21 @@ test('ficha sobrevive a recarregar (guardada no aparelho) e exporta/importa', ()
   assert.ok(again.remove('f5'));
   assert.strictEqual(again.get('f5'), null);
 });
+test('o mestre muda a ordem: primeiro, por último, antes e depois; a vez não muda de dono', () => {
+  let t = U.start([e('a', 10), e('b', 8), e('c', 6), e('d', 4)]);
+  t = U.next(t); // vez do b
+  const ids = (x) => x.order.map((o) => o.id).join('');
+  const t1 = U.reorder(t, 'd', 'first');
+  assert.strictEqual(ids(t1), 'dabc'); assert.strictEqual(U.current(t1).id, 'b', 'a vez continua do b');
+  const t2 = U.reorder(t1, 'd', 'last'); assert.strictEqual(ids(t2), 'abcd');
+  assert.strictEqual(ids(U.reorder(t, 'a', 'after', 'c')), 'bcad');
+  assert.strictEqual(ids(U.reorder(t, 'd', 'before', 'b')), 'adbc');
+  assert.strictEqual(U.current(U.reorder(t, 'b', 'last')).id, 'b', 'mover quem está na vez mantém a vez dele');
+  assert.strictEqual(U.reorder(t, 'x', 'first'), t, 'desconhecido');
+  assert.strictEqual(U.reorder(t, 'a', 'after', 'a'), t, 'depois de si mesmo');
+  assert.strictEqual(U.reorder(t, 'a', 'sei-la'), t);
+  const stable = U.setOut(U.setOut(t1, 'a', true), 'a', false); // a ordem não muda sozinha depois (iniciativa renumerada)
+  assert.strictEqual(ids(stable), 'dabc');
+  assert.ok(U.clean(JSON.parse(JSON.stringify(t1))), 'continua válido para enviar');
+});
 console.log('\n' + passed + ' testes passaram.');

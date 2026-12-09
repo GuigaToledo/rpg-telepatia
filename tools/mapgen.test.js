@@ -35,6 +35,18 @@ test('floresta tem clareira livre e taverna tem porta', () => {
   assert.ok(t.walls.some((w) => w[4] === 'porta'));
   assert.ok(t.walls.length > 40);
 });
+test('floresta: casa no centro com porta, e dá para andar da frente da casa até dentro', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { state, spots } = G.generate({ kind: 'floresta', seed, w: 30, h: 20 });
+    assert.ok(state.walls.some((w) => w[4] === 'porta'), 'sem porta, seed ' + seed);
+    const withToken = M.apply(state, { k: 'token-add', token: { id: 'a', name: 'A', x: spots[0][0], y: spots[0][1] } }).state;
+    // [15,10] fica dentro da casa; a porta nasce fechada (a casa é lacrada) e passa a servir depois de aberta
+    assert.ok(!T.MapMove.path(withToken, 'a', [15, 10]).ok, 'porta fechada deveria bloquear, seed ' + seed);
+    const open = M.apply(withToken, { k: 'wall', x1: 15, y1: 13, x2: 16, y2: 13, v: 'porta-aberta' });
+    assert.ok(open.ok, 'a porta não está onde o teste espera');
+    assert.ok(T.MapMove.path(open.state, 'a', [15, 10]).ok, 'não entra na casa com a porta aberta, seed ' + seed);
+  }
+});
 test('tamanho é limitado e tipo desconhecido vira masmorra', () => {
   const s = G.generate({ kind: 'xyz', w: 9999, h: 1, seed: 1 }).state;
   assert.strictEqual(s.grid.w, 200);
