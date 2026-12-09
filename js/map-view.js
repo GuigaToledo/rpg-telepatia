@@ -225,6 +225,11 @@
       invalidate();
     }
 
+    // Área de magia/ataque mostrada a todos por alguns segundos: quadrados atingidos e o dano em cada alvo.
+    // b = { cells: [[x, y]...], labels: [{ x, y, t, c }] } ou null para limpar.
+    let blast = null;
+    function setBlast(b) { blast = b && Array.isArray(b.cells) ? b : null; invalidate(); }
+
     function setOverlay(o) {
       overlay = Object.assign({ selected: null, path: null, ok: true, hover: null, struct: null }, o);
       invalidate();
@@ -346,6 +351,26 @@
         ctx.globalAlpha = 0.35;
         ctx.fillRect(lx, ly, s * size, s * size);
         ctx.globalAlpha = 1;
+      }
+
+      // área atingida (magia/ataque) e números de dano
+      if (blast) {
+        ctx.fillStyle = blast.fill || 'rgba(255,110,40,0.34)';
+        ctx.strokeStyle = blast.stroke || 'rgba(255,190,70,0.95)';
+        ctx.lineWidth = 1.5;
+        for (const c of blast.cells) {
+          if (c[0] + 1 < v.x0 || c[0] > v.x1 || c[1] + 1 < v.y0 || c[1] > v.y1) continue;
+          const a = p.toPixel(c[0], c[1]), b2 = p.toPixel(c[0] + 1, c[1]), d = p.toPixel(c[0] + 1, c[1] + 1), e = p.toPixel(c[0], c[1] + 1);
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.lineTo(d[0], d[1]); ctx.lineTo(e[0], e[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = 'bold ' + Math.max(12, Math.round(s * 0.5)) + 'px sans-serif';
+        for (const l of blast.labels || []) {
+          const [px, py] = p.toPixel(l.x + 0.5, l.y + 0.5);
+          ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(l.t, px, py - s * 0.55);
+          ctx.fillStyle = l.c || '#fff'; ctx.fillText(l.t, px, py - s * 0.55);
+        }
+        ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
       }
 
       // neblina: o que está fora de vista escurece
@@ -739,7 +764,7 @@
     // centro de uma célula na tela (para efeitos desenhados por cima)
     const cellCenter = (x, y) => proj().toPixel(x + 0.5, y + 0.5);
     const skipAnimation = (id) => skipAnim.add(id);
-    return { redraw: invalidate, drawPos(id) { const t = state && state.tokens.find((x) => x.id === id); return t ? animPos(t) : null; }, get animating() { return anims.size; }, skipAnimation, setBackground, cellCenter, setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
+    return { redraw: invalidate, drawPos(id) { const t = state && state.tokens.find((x) => x.id === id); return t ? animPos(t) : null; }, get animating() { return anims.size; }, skipAnimation, setBackground, cellCenter, setState, setOverlay, setBlast, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
   }
 
   T.MapView = { MIN_SCALE, MAX_SCALE, ISO_WALL, top, iso, fitIso, limitIso, nearestEdge, fitCamera, zoomAt, limit, visible, create };

@@ -26,6 +26,7 @@
     return {
       hp: { cur: num(s.hp && s.hp.cur, -99, hpMax, hpMax), max: hpMax }, pm: { cur: num(s.pm && s.pm.cur, 0, pmMax, pmMax), max: pmMax },
       defense: num(s.defense, 0, 99, 10), attrs, conditions: Array.isArray(s.conditions) ? s.conditions.filter((c) => c && typeof c.id === 'string').slice(0, 30) : [],
+      saves: ['fortitude', 'reflexos', 'vontade'].reduce((o, k) => { if (s.saves && Number.isFinite(s.saves[k])) o[k] = num(s.saves[k], -30, 60, 0); return o; }, {}),
       items: cleanItems(s.items), notes: typeof s.notes === 'string' ? s.notes.slice(0, 4000) : '', fichaId: typeof s.fichaId === 'string' ? s.fichaId : '',
     };
   }
@@ -36,7 +37,7 @@
   function save() {
     if (!tokenId || !cur) return;
     cur.hp.cur = Math.min(cur.hp.cur, cur.hp.max); cur.pm.cur = Math.min(cur.pm.cur, cur.pm.max);
-    T.combatUi.setStats(tokenId, { hp: cur.hp, pm: cur.pm, defense: cur.defense, attrs: cur.attrs, conditions: cur.conditions, items: cur.items, notes: cur.notes, fichaId: cur.fichaId });
+    T.combatUi.setStats(tokenId, { hp: cur.hp, pm: cur.pm, defense: cur.defense, attrs: cur.attrs, conditions: cur.conditions, saves: cur.saves, items: cur.items, notes: cur.notes, fichaId: cur.fichaId });
   }
   function numField(label, get, set, min, max) {
     const w = el('label', 't20-lab');
@@ -68,7 +69,11 @@
     const ga = el('div', 'tok-grid');
     ATTRS.forEach((a) => ga.append(numField(a, () => cur.attrs[a], (v) => { cur.attrs[a] = Math.max(-20, Math.min(30, v)); }, -20, 30)));
     at.append(ga);
-    row.append(nums, at);
+    const rs = box('Resistências (bônus nos testes)');
+    const gr = el('div', 'tok-grid');
+    [['fortitude', 'Fortitude'], ['reflexos', 'Reflexos'], ['vontade', 'Vontade']].forEach(([k, nm]) => gr.append(numField(nm, () => (Number.isFinite(cur.saves[k]) ? cur.saves[k] : 0), (v) => { cur.saves[k] = Math.max(-30, Math.min(60, v)); }, -30, 60)));
+    rs.append(el('p', 't20-hint', 'Usados quando uma magia pede teste de resistência. Sem número, vale o modificador do atributo.'), gr);
+    row.append(nums, at, rs);
 
     const cond = box('Condições');
     const lista = T.combatUi.conditionList();

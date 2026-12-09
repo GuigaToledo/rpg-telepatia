@@ -151,7 +151,8 @@
       const what = document.createElement('span');
       what.className = 'what';
       const alerts = card.path.alerts.length ? ' · ' + card.path.alerts.join(', ') : '';
-      if (card.kind === 'effect') what.textContent = card.who + ': ' + (card.tipo === 'cura' ? 'cura de ' : 'dano de ') + card.total + ' em ' + card.name + (card.titulo ? ' (' + card.titulo + ')' : '') + (card.roller ? ' · rolagem de ' + card.roller : '');
+      if (card.kind === 'acao') what.textContent = card.who + ' usa ' + card.titulo + ': ' + card.resumo;
+      else if (card.kind === 'effect') what.textContent = card.who + ': ' + (card.tipo === 'cura' ? 'cura de ' : 'dano de ') + card.total + ' em ' + card.name + (card.titulo ? ' (' + card.titulo + ')' : '') + (card.roller ? ' · rolagem de ' + card.roller : '');
       else if (card.kind === 'level') what.textContent = card.name + ' (' + card.who + ') quer ' + (card.z ? 'subir a escada para o 2º andar' : 'descer a escada para o térreo');
       else what.textContent = card.name + ' (' + card.who + '): (' + card.from + ') → (' + card.to + ') · ' + card.path.cost + ' quadrado' + (card.path.cost > 1 ? 's' : '') + ', ' + meters(card.path.meters) + ' m' + alerts;
       what.title = 'Ver o caminho no mapa';
@@ -487,8 +488,25 @@
     const cur = T.Turns.current(turns);
     if (cur && T.chatUi && T.chatUi.notice) T.chatUi.notice('Rodada ' + turns.round + ': vez de ' + cur.name + '.');
   }
+  // Resultado de um ataque ou magia, mostrado a todos: área atingida, dano em cada alvo, efeito visual e o texto no chat.
+  let blastTimer = null;
+  const okPt = (c) => Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && Number.isInteger(c[1]) && c[0] >= 0 && c[1] >= 0 && c[0] < 1000 && c[1] < 1000;
+  function showBlast(b, local) {
+    if (!b || typeof b !== 'object' || !view) return;
+    const s = state();
+    const cells = b.area && okPt(b.centro) && T.Acao ? T.Acao.areaCells({ forma: String(b.area.forma), metros: Number(b.area.metros) || 0 }, okPt(b.origem) ? b.origem : null, b.centro, Number(b.cellM) || 1.5, s ? s.grid : null) : [];
+    const labels = (Array.isArray(b.labels) ? b.labels : []).slice(0, 30).filter((l) => l && okPt([l.x, l.y]) && typeof l.t === 'string').map((l) => ({ x: l.x, y: l.y, t: l.t.slice(0, 14), c: typeof l.c === 'string' && /^#[0-9a-f]{6}$/i.test(l.c) ? l.c : '#fff' }));
+    // alvos de um ataque sem área também recebem o quadrado destacado
+    const extra = labels.map((l) => [l.x, l.y]);
+    view.setBlast({ cells: cells.concat(cells.length ? [] : extra), labels });
+    clearTimeout(blastTimer);
+    blastTimer = setTimeout(() => { if (view) view.setBlast(null); }, 6000);
+    if (typeof b.fx === 'string' && T.Fx.NAMES.includes(b.fx) && okPt(b.centro)) playFx(b.fx, b.centro, okPt(b.from) ? b.from : null);
+    if (!local && Array.isArray(b.lines) && T.chatUi && T.chatUi.notice) b.lines.slice(0, 14).forEach((l) => { if (typeof l === 'string') T.chatUi.notice(l.slice(0, 200)); });
+  }
   function onAuxData(kind, data) {
     if (kind === 'fx') { onFxData(data); return; }
+    if (kind === 'blast') { showBlast(data, false); return; }
     if (kind === 'campaign') { T.campaignUi.receive(data); return; }
     if (kind !== 'turns') return;
     turns = data && data.round >= 1 ? T.Turns.clean(data) : null; // round 0 = combate encerrado
@@ -1103,5 +1121,5 @@
   function renameToken(id, name) { if (editor && role() !== 'player' && name) { const r = editor.run({ k: 'token-set', id, set: { name } }); if (r.ok) refresh(); } }
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
-  T.mapUi = { redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();

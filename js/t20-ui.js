@@ -261,7 +261,9 @@
           field(() => m.dados, (v) => { m.dados = v; }, { max: 60, ph: 'Dados (2d6+1d8)', cls: 't20-m-dados', label: 'Dados da magia' }),
           field(() => m.porPm, (v) => { m.porPm = v; }, { max: 20, ph: '+ por PM (1d6)', cls: 't20-m-por', title: 'Dados somados por cada PM extra', label: 'Dados por PM extra' }),
           field(() => m.alcance, (v) => { m.alcance = v; }, { max: 40, ph: 'Alcance', cls: 't20-a-alc', label: 'Alcance' }),
-          field(() => m.tags || '', (v) => { m.tags = v; }, { max: 60, ph: 'Tags (fogo, gelo)', cls: 't20-m-tags', title: 'Palavras para os modificadores de magia reconhecerem (ex.: fogo)', label: 'Tags da magia' }));
+          field(() => m.tags || '', (v) => { m.tags = v; }, { max: 60, ph: 'Tags (fogo, gelo)', cls: 't20-m-tags', title: 'Palavras para os modificadores de magia reconhecerem (ex.: fogo)', label: 'Tags da magia' }),
+          field(() => m.area || '', (v) => { m.area = v; }, { max: 80, ph: 'Área (esfera com 6m de raio)', cls: 't20-m-dados', title: 'Forma e tamanho da área: esfera com 6m de raio, cone de 6m, linha de 9m, quadrado com 3m de lado', label: 'Área da magia' }),
+          field(() => m.resistencia || '', (v) => { m.resistencia = v; }, { max: 80, ph: 'Resistência (Reflexos reduz à metade)', cls: 't20-m-dados', title: 'Teste que os alvos fazem: Reflexos reduz à metade, Vontade anula...', label: 'Resistência da magia' }));
         const extra = el('input', 't20-n'); extra.type = 'number'; extra.min = '0'; extra.max = '20'; extra.value = '0'; extra.title = 'PM extras gastos (cada um soma os dados "+ por PM")'; extra.setAttribute('aria-label', 'PM extras');
         const go = el('button', 'btn small primary', 'Conjurar'); go.type = 'button'; go.addEventListener('click', () => conjurar(m, Math.max(0, Math.min(20, Number(extra.value) || 0))));
         const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Apagar esta magia'; del.addEventListener('click', () => { t.magias.splice(i, 1); render(); changed(); });
@@ -272,7 +274,7 @@
       refresh();
     };
     const add = el('button', 'btn small', '+ Magia'); add.type = 'button';
-    add.addEventListener('click', () => { if (t.magias.length < X.LIM.magias) { t.magias.push({ nome: '', pm: 1, tipo: 'dano', dados: '', porPm: '', tags: '', alcance: '', descricao: '' }); render(); changed(); } });
+    add.addEventListener('click', () => { if (t.magias.length < X.LIM.magias) { t.magias.push({ nome: '', pm: 1, tipo: 'dano', dados: '', porPm: '', tags: '', area: '', resistencia: '', alcance: '', descricao: '' }); render(); changed(); } });
     render();
     wrap.append(top, list, add, modsMagia());
     return wrap;
@@ -385,13 +387,69 @@
     if (kind === 'ataque') {
       acts.append(mk('Rolar dano', 'primary', () => dano(extra.ataque, false)));
       if (r.info && (r.info.threat || r.info.nat20)) acts.append(mk('Rolar dano crítico', '', () => dano(extra.ataque, true)));
+      acts.append(mk('Atacar alvo no mapa', '', () => { linhaAcao(box, (alvoId) => resolverAtaque(extra.ataque, r, alvoId)); }));
     } else if (kind === 'dano' || kind === 'cura') {
+      if (extra && extra.magia && T.acaoUi) acts.append(mk('Lançar no mapa', 'primary', () => { linhaAcao(box, (alvoId, origemId) => resolverMagia(extra.magia, r, kind, alvoId, origemId)); }));
       const alvos = targets();
       const sel = select(alvos, kind === 'cura' ? 'eu' : (alvos[1] ? alvos[1][0] : 'eu'), () => {}, 'Alvo');
       acts.append(el('span', '', 'em '), sel, mk(kind === 'cura' ? 'Curar' : 'Aplicar dano', 'primary', () => aplicar(kind, r, sel.value, extra.titulo || r.titulo)));
     }
     box.append(acts);
     msg('');
+  }
+
+  // ---------- ataque e magia resolvidos no mapa (acerto, área, resistência e PV calculados pelo mestre) ----------
+  const tokensDoMapa = () => { const s = T.mapUi && T.mapUi.state(); return s ? s.tokens : []; };
+  const meuToken = () => tokensDoMapa().find((k) => k.owner && k.owner === api.selfId());
+  const souMestre = () => api.role() === 'master' || api.role() === 'none';
+  // Linha com "alvo" (e "quem lança", para cone e linha) e o botão de confirmar.
+  function linhaAcao(box, ir) {
+    const velha = box.querySelector('.t20-acao'); if (velha) velha.remove();
+    const toks = tokensDoMapa();
+    if (!toks.length) { msg('Não há tokens no mapa: abra o mapa e ponha os alvos.'); return; }
+    const row = el('div', 't20-roll-acts t20-acao');
+    const alvo = select(toks.map((k) => [k.id, k.name]), toks[0].id, () => {}, 'Alvo ou centro da área');
+    const mine = meuToken();
+    const origem = select([['', '(sem origem)']].concat(toks.map((k) => [k.id, k.name])), mine ? mine.id : '', () => {}, 'Quem lança');
+    const go = el('button', 'btn small primary', 'Confirmar'); go.type = 'button';
+    go.addEventListener('click', async () => { go.disabled = true; try { await ir(alvo.value, origem.value); } finally { go.disabled = false; } });
+    row.append(el('span', '', 'Alvo / centro '), alvo, el('span', '', ' partindo de '), origem, go);
+    box.append(row);
+  }
+  // Manda a ação: o mestre executa na hora; o jogador pede ao mestre (ele confere as rolagens públicas do chat).
+  function enviarAcao(par, rolls) {
+    if (souMestre()) {
+      const plano = Object.assign({}, par, { dano: rolls.dano ? rolls.dano.total : 0 });
+      if (rolls.ataque) plano.ataque = { total: rolls.ataque.total, natural: rolls.ataque.info ? rolls.ataque.info.natural : 0, margem: rolls.ataque.info ? rolls.ataque.info.margin : 20 };
+      if (rolls.danoCrit) plano.danoCrit = rolls.danoCrit.total;
+      const res = T.acaoUi.executar(plano, t.nome || 'Personagem');
+      msg(res.ok ? 'Resolvido no mapa: todos veem a área e o resultado.' : 'Não deu: ' + res.why + '.');
+      return;
+    }
+    for (const k of Object.keys(rolls)) if (!rolls[k].id) { msg('Para pedir ao mestre é preciso estar na mesa (as rolagens precisam estar no chat).'); return; }
+    const p = Object.assign({}, par);
+    Object.keys(rolls).forEach((k) => { p[k] = rolls[k].id; });
+    const sent = T.proposals.proposeAction(p);
+    msg(sent.ok ? 'Pedido enviado ao mestre: ele confere as rolagens, calcula o acerto e a área e aplica.' : 'Não deu: ' + sent.why + '.');
+  }
+  async function resolverAtaque(a, r, alvoId) {
+    if (!a) return;
+    const dnormal = await rolar(X.danoSpec(a, false), (a.nome || 'Ataque') + ' (dano)');
+    if (!dnormal) return;
+    let dcrit = null;
+    if (r.info && r.info.threat) { dcrit = await rolar(X.danoSpec(a, true), (a.nome || 'Ataque') + ' (dano crítico)'); }
+    const origem = meuToken();
+    const rolls = { ataque: r, dano: dnormal };
+    if (dcrit) rolls.danoCrit = dcrit;
+    enviarAcao({ titulo: a.nome || 'Ataque', efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origem ? origem.id : '', resist: null, cd: null, fxTexto: (a.tipo || '') + ' ' + (a.nome || '') }, rolls);
+  }
+  function resolverMagia(m, r, kind, alvoId, origemId) {
+    const tk = tokensDoMapa().find((k) => k.id === alvoId);
+    if (!tk) { msg('Alvo não encontrado.'); return; }
+    const area = T.Acao.parseArea(m.area || '') || T.Acao.parseArea(String(m.descricao || '').slice(0, 400));
+    const resist = T.Acao.parseResistencia(m.resistencia || '');
+    if (area && (area.forma === 'cone' || area.forma === 'linha') && !origemId) { msg('Cone e linha partem de quem lança: escolha "partindo de".'); return; }
+    enviarAcao({ titulo: m.nome || 'Magia', efeito: kind === 'cura' ? 'cura' : 'dano', alvos: [alvoId], area, centro: area ? [tk.x, tk.y] : null, origem: origemId || '', resist, cd: resist ? X.cdMagia(t) : null, fxTexto: [m.nome, m.tags, String(m.descricao || '').slice(0, 200)].join(' ') }, { dano: r });
   }
 
   async function atacar(a) {
@@ -420,7 +478,7 @@
     const r = await rolar(spec, m.nome + (extra ? ' (+' + extra + ' PM)' : '') + (mods.length ? ' [' + mods.map((x) => x.nome || 'mod.').join(', ') + ']' : ''));
     if (!r) { t.pm.cur += gasto; changed(); return; } // a rolagem não saiu: devolve o PM
     api.say(aviso);
-    showResult(m.tipo === 'cura' ? 'cura' : 'dano', r, { titulo: m.nome });
+    showResult(m.tipo === 'cura' ? 'cura' : 'dano', r, { titulo: m.nome, magia: m });
   }
 
   // Aplica dano ou cura: em mim na hora; em um token, direto se eu sou o mestre, senão por pedido ao mestre.
@@ -600,7 +658,17 @@
     persist(); data.cur = id; t = X.clean(data.sheets[id]); data.sheets[id] = t;
     open(); return true;
   }
+  // Põe uma magia (da Biblioteca T20) na ficha "minha". Devolve false se a lista está cheia.
+  function addSpell(m) {
+    if (!data) load();
+    const mine = data.sheets.minha || (data.sheets.minha = X.blank());
+    if (mine.magias.length >= X.LIM.magias) return false;
+    mine.magias.push(X.clean({ magias: [m] }).magias[0]);
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) { mine.magias.pop(); return false; }
+    if (data.cur === 'minha') { t.magias = mine.magias; if (!$('t20-modal').hidden) build(); }
+    return true;
+  }
   const hasSheet = (id) => { if (!data) load(); return !!(data && data.sheets[id]); };
 
-  T.t20Ui = { openSheet, hasSheet, addSheet, init, open, close, reset, barsFor, applyEffect, current: () => t };
+  T.t20Ui = { addSpell, openSheet, hasSheet, addSheet, init, open, close, reset, barsFor, applyEffect, current: () => t };
 })();

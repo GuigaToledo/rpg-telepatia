@@ -58,7 +58,7 @@
     if (!m || typeof m !== 'object') return null;
     return {
       nome: txt(m.nome, LIM.curto), pm: int(m.pm, 0, 99, 0), tipo: ['dano', 'cura', 'outro'].includes(m.tipo) ? m.tipo : 'outro',
-      dados: txt(m.dados, 60), porPm: txt(m.porPm, 20), tags: txt(m.tags, 60), alcance: txt(m.alcance, 40), descricao: txt(m.descricao, 1200),
+      dados: txt(m.dados, 60), porPm: txt(m.porPm, 20), tags: txt(m.tags, 60), area: txt(m.area, 80), resistencia: txt(m.resistencia, 80), alcance: txt(m.alcance, 40), descricao: txt(m.descricao, 1200),
     };
   }
   function clean(raw) {
