@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="35e5b32e0810">
+<meta name="versao" content="452621db5a9b">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=35e5b32e0810">
+<link rel="stylesheet" href="style.css?v=452621db5a9b">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -187,9 +187,19 @@
     <button type="button" class="icon-btn" id="dice-close" title="Fechar" aria-label="Fechar">✕</button>
   </header>
   <div id="dice-roll-tab">
+    <div id="dice-shortcuts" aria-label="Atalhos salvos" hidden></div>
+    <div id="dice-basic">
     <div id="dice-types" role="radiogroup" aria-label="Tipo de dado"></div>
+    <div class="dice-row" id="dice-mode-row">
+      <span>Rolagem</span>
+      <div class="seg" role="group" aria-label="Modo do d20">
+        <button type="button" data-mode="normal">Normal</button>
+        <button type="button" data-mode="high" title="Rola dois (ou mais) d20 e fica com o melhor">Melhor</button>
+        <button type="button" data-mode="low" title="Rola dois (ou mais) d20 e fica com o pior">Pior</button>
+      </div>
+    </div>
     <div class="dice-row">
-      <span>Quantidade</span>
+      <span id="dice-qty-label">Quantidade</span>
       <div class="stepper">
         <button type="button" data-step="qty" data-d="-1" aria-label="Menos um dado">−</button>
         <input id="dice-qty" type="number" inputmode="numeric" min="1" max="50" value="1" aria-label="Quantidade de dados">
@@ -204,8 +214,31 @@
         <button type="button" data-step="mod" data-d="1" aria-label="Aumentar modificador">+</button>
       </div>
     </div>
+    </div>
+    <div class="dice-row" id="dice-margin-row">
+      <span title="O d20 que ficar igual ou acima da margem é ameaça de crítico (ataques)">Margem de ameaça</span>
+      <select id="dice-margin" aria-label="Margem de ameaça"></select>
+    </div>
+    <div class="dice-row" id="dice-mult-row">
+      <span title="Multiplica os dados de dano, não o modificador">Dano crítico</span>
+      <div class="seg" role="group" aria-label="Multiplicador de crítico">
+        <button type="button" data-mult="1">Normal</button>
+        <button type="button" data-mult="2">×2</button>
+        <button type="button" data-mult="3">×3</button>
+        <button type="button" data-mult="4">×4</button>
+      </div>
+    </div>
+    <details id="dice-free">
+      <summary>Fórmula livre (vários dados)</summary>
+      <input id="dice-formula" maxlength="80" autocomplete="off" spellcheck="false" placeholder="1d8+2d6+3 · 2d20kh+5 · 2d20kl">
+      <small class="muted-text">Tem prioridade sobre a escolha acima. <b>kh</b> fica com o melhor, <b>kl</b> com o pior.</small>
+    </details>
     <label class="dice-secret"><input type="checkbox" id="dice-secret"> Rolagem oculta <small class="muted-text">só você vê o resultado; dá para revelar depois</small></label>
     <div id="dice-preview" aria-live="polite">1d20</div>
+    <div class="dice-name-row">
+      <input id="dice-title" maxlength="40" autocomplete="off" placeholder="Nome (opcional): Ataque com espada" aria-label="Nome da rolagem">
+      <button type="button" class="btn small" id="dice-save" title="Guarda esta rolagem como atalho neste aparelho">☆ Salvar atalho</button>
+    </div>
     <button type="button" class="btn primary big" id="dice-roll">ROLAR DADOS</button>
     <p id="dice-error" class="muted-text" role="alert"></p>
   </div>
@@ -389,24 +422,24 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=35e5b32e0810"></script>
-<script src="js/logs.js?v=35e5b32e0810"></script>
-<script src="js/config.js?v=35e5b32e0810"></script>
-<script src="js/login.js?v=35e5b32e0810"></script>
-<script src="js/media.js?v=35e5b32e0810"></script>
-<script src="js/quality.js?v=35e5b32e0810"></script>
-<script src="js/net.js?v=35e5b32e0810"></script>
-<script src="js/dice.js?v=35e5b32e0810"></script>
-<script src="js/chat.js?v=35e5b32e0810"></script>
-<script src="js/chat-ui.js?v=35e5b32e0810"></script>
-<script src="js/music.js?v=35e5b32e0810"></script>
-<script src="js/recovery.js?v=35e5b32e0810"></script>
-<script src="js/appaudio.js?v=35e5b32e0810"></script>
-<script src="js/update.js?v=35e5b32e0810"></script>
-<script src="js/fallback.js?v=35e5b32e0810"></script>
-<script src="js/dice-net.js?v=35e5b32e0810"></script>
-<script src="js/dice-anim.js?v=35e5b32e0810"></script>
-<script src="js/dice-ui.js?v=35e5b32e0810"></script>
-<script src="js/app.js?v=35e5b32e0810"></script>
+<script src="vendor/mqtt.min.js?v=452621db5a9b"></script>
+<script src="js/logs.js?v=452621db5a9b"></script>
+<script src="js/config.js?v=452621db5a9b"></script>
+<script src="js/login.js?v=452621db5a9b"></script>
+<script src="js/media.js?v=452621db5a9b"></script>
+<script src="js/quality.js?v=452621db5a9b"></script>
+<script src="js/net.js?v=452621db5a9b"></script>
+<script src="js/dice.js?v=452621db5a9b"></script>
+<script src="js/chat.js?v=452621db5a9b"></script>
+<script src="js/chat-ui.js?v=452621db5a9b"></script>
+<script src="js/music.js?v=452621db5a9b"></script>
+<script src="js/recovery.js?v=452621db5a9b"></script>
+<script src="js/appaudio.js?v=452621db5a9b"></script>
+<script src="js/update.js?v=452621db5a9b"></script>
+<script src="js/fallback.js?v=452621db5a9b"></script>
+<script src="js/dice-net.js?v=452621db5a9b"></script>
+<script src="js/dice-anim.js?v=452621db5a9b"></script>
+<script src="js/dice-ui.js?v=452621db5a9b"></script>
+<script src="js/app.js?v=452621db5a9b"></script>
 </body>
 </html>

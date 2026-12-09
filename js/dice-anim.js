@@ -78,13 +78,29 @@
     const avatar = el('div', 'avatar');
     if (T.diceUi && T.diceUi.paintAvatar) T.diceUi.paintAvatar(avatar, view.name, view.photo);
     who.append(avatar, el('span', null, view.name));
+    node.append(who);
+    if (view.title) node.append(el('div', 'dice-title', view.title));
     const what = el('div', 'dice-what', `${view.revealed ? 'Revelou' : 'Rolagem'}: ${T.Dice.label(view.spec).toUpperCase()}`);
+    const keep = view.spec.dice.find((g) => g.keep);
+    if (keep) what.append(el('span', `dice-tag ${keep.keep}`, keep.keep === 'high' ? 'melhor resultado' : 'pior resultado'));
+    if (view.spec.mult) what.append(el('span', 'dice-tag crit', `crítico ×${view.spec.mult}`));
+    if (view.spec.crit) what.append(el('span', 'dice-tag', `margem ${view.spec.crit}`));
     if (view.hidden) what.append(el('span', 'dice-tag', view.results ? (view.mine && !view.revealed ? 'oculta · só você vê' : 'era oculta') : 'oculta'));
     const tray = el('div', 'dice-tray');
     const lines = el('div', 'dice-lines');
     const final = el('div', 'dice-final');
-    node.append(who, what, tray, lines, final);
+    node.append(what, tray, lines, final);
     return { node, tray, lines, final };
+  }
+
+  // Faixa de destaque do d20 que ficou: 20 natural, ameaça de crítico, 1 natural.
+  function banner(view) {
+    const info = view.results && T.Dice.d20Info(view.spec, view.results);
+    if (!info) return null;
+    if (info.nat20) return el('div', 'dice-banner crit', '20 NATURAL!');
+    if (info.threat) return el('div', 'dice-banner crit', 'AMEAÇA DE CRÍTICO!');
+    if (info.nat1) return el('div', 'dice-banner fumble', '1 NATURAL');
+    return null;
   }
 
   // Lista "D20: 14 · 17" e o resultado final.
@@ -95,20 +111,30 @@
     }
     view.spec.dice.forEach((g, i) => {
       const line = el('div', 'dice-line');
-      line.append(el('b', null, `D${g.sides}:`), document.createTextNode(` ${view.results[i].join(' · ')}`));
+      line.append(el('b', null, `D${g.sides}:`), document.createTextNode(' '));
+      const kept = T.Dice.keptIndex(g, view.results[i]);
+      view.results[i].forEach((v, k) => {
+        if (k) line.append(document.createTextNode(' · '));
+        line.append(el('span', kept >= 0 && k !== kept ? 'dropped' : kept === k ? 'kept' : null, String(v)));
+      });
       parts.lines.append(line);
     });
     if (view.spec.mod) {
-      parts.lines.append(el('div', 'dice-line muted', `Soma ${T.Dice.sumOf(view.results)} · modificador ${signed(view.spec.mod)}`));
+      parts.lines.append(el('div', 'dice-line muted', `${view.spec.dice.some((g) => g.keep) ? 'Dado' : 'Soma'} ${T.Dice.sumOf(view.spec, view.results)} · modificador ${signed(view.spec.mod)}`));
     }
+    const flag = banner(view);
+    if (flag) parts.node.insertBefore(flag, parts.final);
     parts.final.append(el('span', null, 'Resultado final'), el('strong', null, String(view.total)));
   }
 
-  // Os números que cada dado animado mostra no fim (na ordem da receita).
+  // Os números que cada dado animado mostra no fim (na ordem da receita), e se o dado fica.
   function faces(view) {
     const list = [];
     view.spec.dice.forEach((g, i) => {
-      for (let k = 0; k < g.count; k++) list.push({ sides: g.sides, value: view.results ? view.results[i][k] : null });
+      const n = g.count * (view.spec.mult || 1);
+      const values = view.results ? view.results[i] : null;
+      const kept = values ? T.Dice.keptIndex(g, values) : -1;
+      for (let k = 0; k < n; k++) list.push({ sides: g.sides, value: values ? values[k] : null, dropped: kept >= 0 && k !== kept, margin: view.spec.crit });
     });
     return list;
   }
@@ -148,8 +174,9 @@
     return anim.finished.catch(() => {}).then(() => {
       num.textContent = face.value == null ? '?' : String(face.value);
       die.classList.add('landed');
-      if (face.sides === 20 && face.value === 20) die.classList.add('crit');
-      if (face.sides === 20 && face.value === 1) die.classList.add('fumble');
+      if (face.dropped) die.classList.add('dropped');
+      else if (face.sides === 20 && face.value >= (face.margin || 20)) die.classList.add('crit');
+      else if (face.sides === 20 && face.value === 1) die.classList.add('fumble');
     });
   }
 

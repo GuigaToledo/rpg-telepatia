@@ -394,3 +394,42 @@ body.mini #dice-overlay, body.mini #dice-panel { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   #dice-roll.rolling, .dice-show.done .dice-final { animation: none; }
 }
+
+/* dados: melhor/pior, crítico, fórmula livre e atalhos */
+#dice-basic { display: grid; gap: 12px; }
+#dice-basic.off { opacity: .4; }
+.seg { display: flex; gap: 2px; padding: 2px; background: var(--input); border-radius: 8px; }
+.seg button { border: 0; background: none; padding: 7px 10px; border-radius: 6px; font-weight: 600; font-size: 13px; color: var(--muted); }
+.seg button.active { background: var(--accent); color: var(--accent-ink); }
+#dice-panel #dice-margin { width: auto; padding: 7px 8px; }
+#dice-free summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--muted); }
+#dice-free[open] summary { margin-bottom: 6px; }
+#dice-free small { display: block; margin-top: 4px; }
+#dice-panel input.invalid { border-color: var(--danger); }
+#dice-preview.invalid { color: #ff9a9e; font-size: 18px; text-shadow: none; }
+.dice-name-row { display: flex; gap: 6px; align-items: center; }
+#dice-panel .dice-name-row input { flex: 1; padding: 8px 10px; font-size: 14px; }
+#dice-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
+.dice-shortcut { display: flex; align-items: stretch; background: #3b2e1f; border: 1px solid #e8a33d55; border-radius: 8px; overflow: hidden; }
+.dice-shortcut button { border: 0; background: none; padding: 5px 9px; text-align: left; }
+.dice-shortcut button:hover { background: #ffffff10; }
+.dice-shortcut b { display: block; font-size: 13px; color: var(--text); }
+.dice-shortcut small { color: var(--muted); font-size: 11px; }
+.dice-shortcut-del { color: var(--muted); padding: 0 9px !important; border-left: 1px solid #0005 !important; font-size: 16px; }
+.die.landed.dropped { opacity: .35; filter: grayscale(.7); }
+.dice-line .dropped { text-decoration: line-through; opacity: .5; }
+.dice-line .kept { color: #ffd98a; font-weight: 700; }
+.dice-title { font-size: 17px; font-weight: 700; margin-top: 2px; }
+.dice-banner { margin-top: 6px; font-weight: 800; letter-spacing: .14em; font-size: 15px; }
+.dice-banner.crit { color: #ffd36b; text-shadow: 0 0 14px #e8a33daa; animation: dice-pop .35s ease-out; }
+.dice-banner.fumble { color: #ff8a8f; }
+.dice-tag.high, .roll-tag.high { background: #43b58133; color: #7fd3a6; }
+.dice-tag.low, .roll-tag.low { background: #e0484e33; color: #ff9a9e; }
+.dice-tag.crit, .roll-tag.crit { background: #ffd36b33; color: #ffd36b; }
+.roll-name { font-weight: 700; color: var(--accent); font-size: 13px; }
+.roll-chip.drop { opacity: .45; }
+.roll-chip.drop b { text-decoration: line-through; }
+.roll-flag { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.roll-flag:empty { display: none; }
+.roll-flag.crit { color: #ffd36b; }
+.roll-flag.fumble { color: #ff8a8f; }

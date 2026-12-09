@@ -58,7 +58,7 @@
 
   // ---------- rolar ----------
   // Devolve o id da rolagem, ou null se outra ainda está em andamento.
-  async function roll(spec, { hidden = false } = {}) {
+  async function roll(spec, { hidden = false, title = '' } = {}) {
     const chat = api.chat();
     if (!chat) throw new Error('Entre numa mesa para rolar os dados.');
     spec = D.normalize(spec);
@@ -84,13 +84,13 @@
       const solo = !s2;
       if (solo) s2 = D.randomHex(32);
       const results = await D.derive(id, spec, s1, s2);
-      const record = {
-        v: 1, spec, commit, s2, hidden,
+      const record = D.record({
+        spec, title: String(title || '').trim().slice(0, 40), commit, s2, hidden,
         witness: solo ? null : { id: witnessId, name: api.peerName(witnessId) },
         s1: hidden ? null : s1,
         results: hidden ? null : results,
         total: hidden ? null : D.totalOf(spec, results),
-      };
+      });
       if (hidden) keepSecret(id, s1);
       if (T.log) T.log('dados', `${D.label(spec)}${hidden ? ' (oculta)' : ''}: ${solo ? 'sem testemunha' : 'com testemunha'}`);
       await chat.send('geral', { id, roll: record, body: D.describe(record), ...api.identity() });
