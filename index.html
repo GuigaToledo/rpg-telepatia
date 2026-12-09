@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="c7f1025233d0">
+<meta name="versao" content="5dd56d4b374d">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=c7f1025233d0">
+<link rel="stylesheet" href="style.css?v=5dd56d4b374d">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -171,6 +171,7 @@
             <button type="button" data-map-mode="edit" title="Montar o mapa">Editar</button>
           </span>
           <span class="map-tools">
+            <button type="button" class="btn small" id="sheet-open" title="Ficha do personagem">Ficha</button>
             <button type="button" class="btn small" id="map-proj" title="Trocar entre a vista de cima e a isométrica (só muda o desenho)" aria-pressed="false">Isométrico</button>
             <button type="button" class="icon-btn" id="map-zoom-out" title="Afastar" aria-label="Afastar">−</button>
             <button type="button" class="icon-btn" id="map-zoom-in" title="Aproximar" aria-label="Aproximar">+</button>
@@ -211,6 +212,10 @@
           </span>
         </div>
         <canvas id="map-canvas" aria-label="Mapa"></canvas>
+        <div class="sheet-panel" id="sheet-panel" hidden>
+          <div class="sheet-head"><strong id="sheet-title">Minha ficha</strong><button type="button" class="icon-btn" id="sheet-close" aria-label="Fechar a ficha">✕</button></div>
+          <div id="sheet-body"></div>
+        </div>
         <div class="map-turns" id="map-turns" hidden>
           <span id="map-turn-label" role="status"></span>
           <button type="button" class="btn small" id="map-turn-start" hidden>Iniciar combate</button>
@@ -496,39 +501,41 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=c7f1025233d0"></script>
-<script src="js/logs.js?v=c7f1025233d0"></script>
-<script src="js/config.js?v=c7f1025233d0"></script>
-<script src="js/login.js?v=c7f1025233d0"></script>
-<script src="js/media.js?v=c7f1025233d0"></script>
-<script src="js/quality.js?v=c7f1025233d0"></script>
-<script src="js/net.js?v=c7f1025233d0"></script>
-<script src="js/dice.js?v=c7f1025233d0"></script>
-<script src="js/chat.js?v=c7f1025233d0"></script>
-<script src="js/chat-ui.js?v=c7f1025233d0"></script>
-<script src="js/music.js?v=c7f1025233d0"></script>
-<script src="js/recovery.js?v=c7f1025233d0"></script>
-<script src="js/appaudio.js?v=c7f1025233d0"></script>
-<script src="js/update.js?v=c7f1025233d0"></script>
-<script src="js/fallback.js?v=c7f1025233d0"></script>
-<script src="js/dice-net.js?v=c7f1025233d0"></script>
-<script src="js/dice-anim.js?v=c7f1025233d0"></script>
-<script src="js/map-model.js?v=c7f1025233d0"></script>
-<script src="js/los.js?v=c7f1025233d0"></script>
-<script src="js/fog.js?v=c7f1025233d0"></script>
-<script src="js/session.js?v=c7f1025233d0"></script>
-<script src="js/map-net.js?v=c7f1025233d0"></script>
-<script src="js/mapgen.js?v=c7f1025233d0"></script>
-<script src="js/turns.js?v=c7f1025233d0"></script>
-<script src="js/proposals.js?v=c7f1025233d0"></script>
-<script src="js/intent.js?v=c7f1025233d0"></script>
-<script src="js/voice.js?v=c7f1025233d0"></script>
-<script src="js/map-move.js?v=c7f1025233d0"></script>
-<script src="js/map-editor.js?v=c7f1025233d0"></script>
-<script src="js/map-store.js?v=c7f1025233d0"></script>
-<script src="js/map-view.js?v=c7f1025233d0"></script>
-<script src="js/map-ui.js?v=c7f1025233d0"></script>
-<script src="js/dice-ui.js?v=c7f1025233d0"></script>
-<script src="js/app.js?v=c7f1025233d0"></script>
+<script src="vendor/mqtt.min.js?v=5dd56d4b374d"></script>
+<script src="js/logs.js?v=5dd56d4b374d"></script>
+<script src="js/config.js?v=5dd56d4b374d"></script>
+<script src="js/login.js?v=5dd56d4b374d"></script>
+<script src="js/media.js?v=5dd56d4b374d"></script>
+<script src="js/quality.js?v=5dd56d4b374d"></script>
+<script src="js/net.js?v=5dd56d4b374d"></script>
+<script src="js/dice.js?v=5dd56d4b374d"></script>
+<script src="js/chat.js?v=5dd56d4b374d"></script>
+<script src="js/chat-ui.js?v=5dd56d4b374d"></script>
+<script src="js/music.js?v=5dd56d4b374d"></script>
+<script src="js/recovery.js?v=5dd56d4b374d"></script>
+<script src="js/appaudio.js?v=5dd56d4b374d"></script>
+<script src="js/update.js?v=5dd56d4b374d"></script>
+<script src="js/fallback.js?v=5dd56d4b374d"></script>
+<script src="js/dice-net.js?v=5dd56d4b374d"></script>
+<script src="js/dice-anim.js?v=5dd56d4b374d"></script>
+<script src="js/map-model.js?v=5dd56d4b374d"></script>
+<script src="js/los.js?v=5dd56d4b374d"></script>
+<script src="js/fog.js?v=5dd56d4b374d"></script>
+<script src="js/session.js?v=5dd56d4b374d"></script>
+<script src="js/map-net.js?v=5dd56d4b374d"></script>
+<script src="js/mapgen.js?v=5dd56d4b374d"></script>
+<script src="js/turns.js?v=5dd56d4b374d"></script>
+<script src="js/sheets.js?v=5dd56d4b374d"></script>
+<script src="js/sheets-ui.js?v=5dd56d4b374d"></script>
+<script src="js/proposals.js?v=5dd56d4b374d"></script>
+<script src="js/intent.js?v=5dd56d4b374d"></script>
+<script src="js/voice.js?v=5dd56d4b374d"></script>
+<script src="js/map-move.js?v=5dd56d4b374d"></script>
+<script src="js/map-editor.js?v=5dd56d4b374d"></script>
+<script src="js/map-store.js?v=5dd56d4b374d"></script>
+<script src="js/map-view.js?v=5dd56d4b374d"></script>
+<script src="js/map-ui.js?v=5dd56d4b374d"></script>
+<script src="js/dice-ui.js?v=5dd56d4b374d"></script>
+<script src="js/app.js?v=5dd56d4b374d"></script>
 </body>
 </html>

@@ -631,6 +631,7 @@
         else if (String(data.t).startsWith('dice-')) T.diceNet.receive(id, data);
         else if (/^(map-|master-)/.test(String(data.t))) T.mapNet.receive(id, data);
         else if (/^prop-/.test(String(data.t))) T.proposals.receive(id, data);
+        else if (/^sheet-/.test(String(data.t))) T.sheetsUi.receive(id, data);
       } });
       room = new T.Room(code, {
         name,
@@ -678,6 +679,7 @@
     T.diceUi.reset();
     T.mapNet.reset();
     T.proposals.reset();
+    T.sheetsUi.reset();
     T.mapUi.reset();
     T.chatUi.stop();
     T.music.reset();
@@ -1476,6 +1478,11 @@
     onChange: () => T.mapUi.paintCards(),
     onAnswer: (a) => T.mapUi.answered(a),
     onAsk: (a) => T.mapUi.asked(a),
+  });
+  T.sheetsUi.init({
+    myName: () => cfg.name || 'Aventureiro',
+    peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
+    send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
   });
   T.mapUi.init();
   T.music.init({

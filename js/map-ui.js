@@ -122,6 +122,7 @@
 
   // Chegou um mapa conferido do mestre (ou o papel mudou).
   async function onNet(state, info) {
+    if (info && info.role === 'player' && T.sheetsUi) T.sheetsUi.send(); // o mestre acabou de aparecer: manda a minha ficha
     if (!state) { if (view && !$('map-panel').hidden) refresh(); return; }
     if (role() !== 'player') return;
     if (!editor) await boot();

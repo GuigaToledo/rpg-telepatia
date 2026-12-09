@@ -475,3 +475,12 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 #map-turns { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: #2a2230; font-size: 13px; }
 #map-turns[hidden], #map-turns [hidden] { display: none; }
 #map-turn-label { flex: 1; }
+.sheet-panel { background: #231c2a; padding: 8px 12px; max-height: 40vh; overflow: auto; border-top: 1px solid #0006; }
+.sheet-panel[hidden] { display: none; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.sheet-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.sheet-label { min-width: 70px; }
+.sheet-panel input[type=number] { width: 64px; height: 30px; padding: 0 6px; }
+.sheet-panel input[type=text] { height: 30px; padding: 0 8px; width: 220px; max-width: 100%; }
+.sheet-panel textarea { width: 100%; margin-top: 6px; }
+.sheet-card { padding: 6px 8px; margin: 4px 0; border: 1px solid #ffffff22; border-radius: 8px; font-size: 13px; }
