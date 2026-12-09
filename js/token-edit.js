@@ -1,0 +1,155 @@
+// Editor de status de um token (tela do MESTRE): vida, PM, defesa, atributos, condições, itens, anotações e ficha T20.
+// Tudo fica guardado no aparelho do mestre junto dos números de combate (T.combatUi.setStats / getStats).
+(function () {
+  const T = (window.Telepatia = window.Telepatia || {});
+  const $ = (id) => document.getElementById(id);
+  const ATTRS = ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'];
+  const MAX_ITEMS = 40;
+  let tokenId = '';
+
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d; };
+  const say = (t) => { const m = $('tok-msg'); if (m) m.textContent = t || ''; };
+
+  // Limpa a lista de itens vinda da tela ou de um arquivo: { nome, qtd }.
+  function cleanItems(arr) {
+    return (Array.isArray(arr) ? arr : []).slice(0, MAX_ITEMS).map((i) => (i && typeof i === 'object'
+      ? { nome: String(i.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 80), qtd: num(i.qtd, 0, 999, 1) } : null)).filter(Boolean);
+  }
+  // Números de um token, com padrões e limites (o que a tela mostra e guarda).
+  function normalize(st) {
+    const s = st || {};
+    const hpMax = num(s.hp && s.hp.max, 1, 9999, 10);
+    const pmMax = num(s.pm && s.pm.max, 0, 9999, 0);
+    const attrs = {};
+    ATTRS.forEach((a) => { attrs[a] = num(s.attrs && s.attrs[a], -20, 30, 0); });
+    return {
+      hp: { cur: num(s.hp && s.hp.cur, -99, hpMax, hpMax), max: hpMax }, pm: { cur: num(s.pm && s.pm.cur, 0, pmMax, pmMax), max: pmMax },
+      defense: num(s.defense, 0, 99, 10), attrs, conditions: Array.isArray(s.conditions) ? s.conditions.filter((c) => c && typeof c.id === 'string').slice(0, 30) : [],
+      items: cleanItems(s.items), notes: typeof s.notes === 'string' ? s.notes.slice(0, 4000) : '', fichaId: typeof s.fichaId === 'string' ? s.fichaId : '',
+    };
+  }
+
+  const tokenOf = () => { const s = T.mapUi && T.mapUi.state(); return s ? s.tokens.find((k) => k.id === tokenId) : null; };
+  let cur = null; // números sendo editados
+
+  function save() {
+    if (!tokenId || !cur) return;
+    cur.hp.cur = Math.min(cur.hp.cur, cur.hp.max); cur.pm.cur = Math.min(cur.pm.cur, cur.pm.max);
+    T.combatUi.setStats(tokenId, { hp: cur.hp, pm: cur.pm, defense: cur.defense, attrs: cur.attrs, conditions: cur.conditions, items: cur.items, notes: cur.notes, fichaId: cur.fichaId });
+  }
+  function numField(label, get, set, min, max) {
+    const w = el('label', 't20-lab');
+    const i = el('input', 't20-n'); i.type = 'number'; i.min = min; i.max = max; i.step = '1'; i.value = get();
+    i.setAttribute('aria-label', label);
+    i.addEventListener('input', () => { set(i.value === '' || i.value === '-' ? 0 : Number(i.value)); save(); });
+    w.append(el('span', '', label), i);
+    return w;
+  }
+  const box = (title) => { const b = el('section', 't20-box'); b.append(el('h3', '', title)); return b; };
+
+  function paint() {
+    const body = $('tok-body');
+    body.textContent = '';
+    const tk = tokenOf();
+    $('tok-title').textContent = 'Editar token: ' + (tk ? tk.name : '?');
+    const row = el('div', 'tok-row');
+
+    const nums = box('Vida, mana e defesa');
+    const g = el('div', 'tok-grid');
+    g.append(numField('PV atuais', () => cur.hp.cur, (v) => { cur.hp.cur = Math.max(-99, v); }, -99, 9999),
+      numField('PV máx.', () => cur.hp.max, (v) => { cur.hp.max = Math.max(1, v); }, 1, 9999),
+      numField('PM atuais', () => cur.pm.cur, (v) => { cur.pm.cur = Math.max(0, v); }, 0, 9999),
+      numField('PM máx.', () => cur.pm.max, (v) => { cur.pm.max = Math.max(0, v); }, 0, 9999),
+      numField('Defesa', () => cur.defense, (v) => { cur.defense = Math.max(0, Math.min(99, v)); }, 0, 99));
+    nums.append(g);
+
+    const at = box('Atributos (modificadores)');
+    const ga = el('div', 'tok-grid');
+    ATTRS.forEach((a) => ga.append(numField(a, () => cur.attrs[a], (v) => { cur.attrs[a] = Math.max(-20, Math.min(30, v)); }, -20, 30)));
+    at.append(ga);
+    row.append(nums, at);
+
+    const cond = box('Condições');
+    const lista = T.combatUi.conditionList();
+    if (!lista.length) cond.append(el('p', 't20-hint', 'Nenhuma condição cadastrada. Cadastre ou importe o pacote de regras no painel de Regras para marcar aqui.'));
+    const cg = el('div', 'tok-conds');
+    lista.forEach((c) => {
+      const l = el('label', 'check');
+      const i = el('input'); i.type = 'checkbox'; i.checked = cur.conditions.some((x) => x.id === c.id);
+      i.addEventListener('change', () => { cur.conditions = cur.conditions.filter((x) => x.id !== c.id); if (i.checked) cur.conditions.push({ id: c.id }); save(); });
+      l.append(i, document.createTextNode(' ' + c.name));
+      cg.append(l);
+    });
+    cond.append(cg);
+
+    const it = box('Itens');
+    const dl = el('datalist'); dl.id = 'tok-itens-lista';
+    (T.livroUi && T.livroUi.nomes ? T.livroUi.nomes() : []).forEach((n) => { const o = el('option'); o.value = n; dl.append(o); });
+    const list = el('div', 'tok-items');
+    const render = () => {
+      list.textContent = '';
+      cur.items.forEach((x, i) => {
+        const r = el('div', 'tok-item');
+        const nome = el('input'); nome.type = 'text'; nome.maxLength = 80; nome.value = x.nome; nome.placeholder = 'Item'; nome.setAttribute('list', 'tok-itens-lista'); nome.setAttribute('aria-label', 'Nome do item');
+        nome.addEventListener('input', () => { x.nome = nome.value; save(); });
+        const q = el('input', 't20-n'); q.type = 'number'; q.min = '0'; q.max = '999'; q.value = x.qtd; q.title = 'Quantidade'; q.setAttribute('aria-label', 'Quantidade');
+        q.addEventListener('input', () => { x.qtd = num(q.value, 0, 999, 1); save(); });
+        const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Tirar o item'; del.addEventListener('click', () => { cur.items.splice(i, 1); save(); render(); });
+        r.append(nome, q, del);
+        list.append(r);
+      });
+    };
+    const add = el('button', 'btn small', '+ Item'); add.type = 'button';
+    add.addEventListener('click', () => { if (cur.items.length < MAX_ITEMS) { cur.items.push({ nome: '', qtd: 1 }); save(); render(); } });
+    render();
+    it.append(dl, list, add);
+    row.append(cond, it);
+
+    const nt = box('Anotações do mestre sobre este token');
+    const ta = el('textarea', 't20-area'); ta.rows = 5; ta.maxLength = 4000; ta.value = cur.notes; ta.setAttribute('aria-label', 'Anotações do token');
+    ta.addEventListener('input', () => { cur.notes = ta.value; save(); });
+    nt.append(ta);
+
+    const fi = box('Ficha de Tormenta 20 deste token');
+    fi.append(el('p', 't20-hint', 'A ficha completa (perícias, ataques, magias) fica guardada na lista de fichas e abre na Ficha T20.'));
+    const acts = el('div', 'tok-acts');
+    const btn = (txt, fn, cls) => { const b = el('button', 'btn small ' + (cls || ''), txt); b.type = 'button'; b.addEventListener('click', fn); acts.append(b); };
+    const tem = cur.fichaId && T.t20Ui && T.t20Ui.hasSheet(cur.fichaId);
+    if (tem) btn('Abrir ficha T20', () => { const fid = cur.fichaId; close(); if (!T.t20Ui.openSheet(fid)) say('A ficha não está mais guardada.'); }, 'primary');
+    btn(tem ? 'Refazer ficha com estes números' : 'Criar ficha T20 com estes números', () => criarFicha(tem), tem ? '' : 'primary');
+    fi.append(acts);
+    row.append(nt, fi);
+    body.append(row);
+  }
+
+  function criarFicha(refaz) {
+    const tk = tokenOf();
+    if (!tk || !T.t20Ui || !T.T20) return;
+    if (refaz && !window.confirm('Isto troca a ficha deste token por uma nova com os números atuais (perícias e ataques da ficha antiga se perdem). Continuar?')) return;
+    const id = T.t20Ui.addSheet(T.T20.fromToken(tk.name, cur));
+    if (!id) { say('Limite de fichas guardadas atingido.'); return; }
+    cur.fichaId = id; save(); paint();
+    say('Ficha criada e ligada a este token.');
+  }
+
+  function open(id) {
+    if (!T.combatUi || !T.combatUi.getStats) return;
+    tokenId = id;
+    const tk = tokenOf();
+    if (!tk) return;
+    // sem números guardados: parte do que o jogador/ficha já mostra (ou dos padrões)
+    cur = normalize(T.combatUi.getStats(id) || (T.combatUi.barsOf(tk) ? { hp: T.combatUi.barsOf(tk).hp, pm: T.combatUi.barsOf(tk).pm } : null));
+    $('tok-modal').hidden = false;
+    say('');
+    paint();
+  }
+  function close() { $('tok-modal').hidden = true; tokenId = ''; cur = null; }
+  function reset() { if ($('tok-modal') && !$('tok-modal').hidden) close(); }
+  function init() {
+    $('tok-close').addEventListener('click', close);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('tok-modal').hidden) { e.stopPropagation(); close(); } }, true);
+  }
+
+  T.tokenEdit = { init, open, close, reset, normalize, cleanItems };
+})();

@@ -1062,6 +1062,7 @@
     $('map-token-name').addEventListener('change', (e) => { if (selected) { fail(editor.run({ k: 'token-set', id: selected, set: { name: e.target.value } })); refresh(); } });
     $('map-token-color').addEventListener('change', (e) => { if (selected) editor.run({ k: 'token-set', id: selected, set: { color: e.target.value } }); });
     $('map-token-hidden').addEventListener('change', (e) => { if (selected) editor.run({ k: 'token-set', id: selected, set: { hidden: e.target.checked } }); });
+    $('map-token-edit').addEventListener('click', () => { if (selected && T.tokenEdit) T.tokenEdit.open(selected); });
     $('map-token-del').addEventListener('click', () => { if (selected) { editor.run({ k: 'token-del', id: selected }); selected = null; refresh(); } });
     document.addEventListener('keydown', (e) => {
       if ($('map-panel').hidden || !editor) return;

@@ -593,5 +593,14 @@
     return id;
   }
 
-  T.t20Ui = { addSheet, init, open, close, reset, barsFor, applyEffect, current: () => t };
+  // Abre a ficha guardada com este id (se existir). Devolve false se não achou.
+  function openSheet(id) {
+    if (!data) load();
+    if (!data.sheets[id]) return false;
+    persist(); data.cur = id; t = X.clean(data.sheets[id]); data.sheets[id] = t;
+    open(); return true;
+  }
+  const hasSheet = (id) => { if (!data) load(); return !!(data && data.sheets[id]); };
+
+  T.t20Ui = { openSheet, hasSheet, addSheet, init, open, close, reset, barsFor, applyEffect, current: () => t };
 })();
