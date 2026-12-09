@@ -14,6 +14,7 @@
 //   { k: 'cells', list: [[x, y, código], ...] }                 pinta células
 //   { k: 'wall', x1, y1, x2, y2, v: 'parede' | 'porta' | 'porta-aberta' | null }   põe, troca ou tira (null)
 //   { k: 'token-add', token }   { k: 'token-del', id }
+//   { k: 'name', name }   renomeia o mapa
 //   { k: 'token-move', id, x, y }   { k: 'token-set', id, set: { name?, owner?, color?, hidden?, size? } }
 // Toda operação aplicada aumenta version em 1, inclusive a que desfaz: a versão nunca volta.
 (function () {
@@ -255,7 +256,15 @@
     };
   }
 
+  function applyName(state, op) {
+    const name = text(op.name, LIMITS.maxName);
+    if (!name) return fail('nome vazio');
+    if (name === state.name) return fail('nada mudou');
+    return { ok: true, state: withVersion(state, { name }), undo: { k: 'name', name: state.name } };
+  }
+
   const APPLY = {
+    name: applyName,
     cells: applyCells,
     wall: applyWall,
     'token-add': applyTokenAdd,

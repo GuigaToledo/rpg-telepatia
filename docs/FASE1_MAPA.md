@@ -110,7 +110,15 @@ escondido atrás da opção experimental (D6). As câmeras continuam visíveis n
 **Pronto quando:** abre no Chrome do computador, no programa de Windows e no APK; um mapa de 30×20 com 10 tokens se
 mexe sem travar num celular modesto.
 
-### 1.4 Editor do mestre
+### 1.4 Editor do mestre: `js/map-editor.js`, `js/map-store.js`, `js/map-ui.js` (feito)
+Feito: modo Editar com ferramentas Mover, Chão, Bloqueio, Água, Difícil, Parede, Porta (toque abre/fecha), Apagar parede e
++ Token; traço de pincel vale um passo; desfazer/refazer de 50 passos (Ctrl+Z/Y); token com nome, cor, escondido e apagar;
+mapa guardado sozinho no IndexedDB (`rpg-telepatia-mapa`, `schema:1`), lista de mapas, novo mapa (4 tamanhos), exportar e
+importar `.json` (validado). 20 testes em `tools/editor.test.js`. Operação nova `name` no modelo.
+**Não testado:** toque em celular real; exportar (download) no WebView do Android e no programa de Windows; recorte de
+lista com muitos mapas. Ainda não há redimensionar mapa existente nem apagar mapa da lista.
+
+Escopo original da etapa:
 Ferramentas de pintar terreno, pôr e tirar parede e porta, criar, mover e apagar token, além de desfazer e refazer.
 Salvar o mapa no IndexedDB do aparelho do mestre e manter uma lista de mapas da mesa.
 **Pronto quando:** o mapa sobrevive a recarregar a página; desfazer volta 50 passos.

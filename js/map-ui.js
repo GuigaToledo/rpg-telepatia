@@ -1,38 +1,44 @@
-// Mapa: painel na chamada (Fase 1, etapa 1.3). Liga T.MapView e T.MapMove ao index.html.
+// Mapa: painel na chamada, com testar e editar (Fase 1, etapas 1.3 e 1.4). Liga as peças ao index.html:
+// T.MapView (desenho), T.MapMove (caminhos), T.MapEditor (desfazer/refazer) e T.MapStore (guardar neste aparelho).
 //
-// Fica escondido atrás da opção "Mapa (experimental)" das configurações (decisão D6 de docs/FASE1_MAPA.md):
-// o site publicado chega na hora ao Windows e ao Android, então nada do mapa aparece para quem não ligou a opção.
-// Por enquanto o mapa é um mapa de teste só deste aparelho; a rede e o mestre entram nas etapas 1.5 e 1.6.
+// Fica escondido atrás de "Mapa (experimental)" nas configurações (decisão D6 de docs/FASE1_MAPA.md): o site
+// publicado chega na hora ao Windows e ao Android, então nada do mapa aparece para quem não ligou a opção.
+// Por enquanto o mapa é só deste aparelho; a rede e o mestre entram nas etapas 1.5 e 1.6.
 (function () {
   const T = window.Telepatia;
   const M = T.MapModel;
   const $ = (id) => document.getElementById(id);
   const FLAG = 'rpg-telepatia-mapa-exp';
+  const LAST = 'rpg-telepatia-mapa-ultimo';
+  const COLORS = ['#2e86de', '#10ac84', '#ee5253', '#ff9f43', '#a55eea', '#6b8e23', '#7f8c8d', '#b33939'];
+  const TERRAIN_TOOLS = { floor: '.', block: '#', water: '~', rough: ',' };
 
   let view = null;
-  let state = null;
+  let editor = null;
+  let store = null;
+  let mode = 'play';       // 'play' (testar caminhos) | 'edit'
+  let tool = 'select';
   let selected = null;     // id do token escolhido
-  let hover = null;        // célula sob o mouse
+  let hover = null;
+  let saveTimer = 0;
+  let stroke = null;       // traço de pincel em andamento: { last: 'x,y', walls: Set }
 
-  // Mapa de demonstração, montado só com operações do modelo (mesmo caminho que o editor usará).
+  // Mapa de demonstração, montado só com operações do modelo (mesmo caminho que o editor usa).
   function demo() {
     let s = M.create({ id: 'mapa-teste', name: 'Mapa de teste', w: 30, h: 20, diagonal: '1-2' });
     const ops = [];
     const cells = (list, v) => ops.push({ k: 'cells', list: list.map(([x, y]) => [x, y, v]) });
     const wall = (x1, y1, x2, y2, v) => ops.push({ k: 'wall', x1, y1, x2, y2, v: v || 'parede' });
-    // rio com ponte
     const river = [];
-    for (let y = 0; y < 20; y++) { river.push([16, y], [17, y]); }
+    for (let y = 0; y < 20; y++) river.push([16, y], [17, y]);
     cells(river, '~');
     cells([[16, 10], [17, 10], [16, 11], [17, 11]], '.');
-    // pedras e mato
     cells([[22, 4], [23, 4], [22, 5], [26, 14], [27, 14], [27, 15]], '#');
     cells([[20, 8], [21, 8], [21, 9], [22, 9], [7, 14], [8, 14], [8, 15], [9, 15]], ',');
-    // casa: x 3..11, y 3..9, porta embaixo em x=7 e janela aberta à esquerda
     for (let x = 3; x < 12; x++) { wall(x, 3, x + 1, 3); if (x !== 7) wall(x, 10, x + 1, 10); }
     wall(7, 10, 8, 10, 'porta');
     for (let y = 3; y < 10; y++) { wall(3, y, 3, y + 1); wall(12, y, 12, y + 1); }
-    wall(7, 3, 7, 4, 'parede'); wall(7, 4, 7, 5, 'parede'); wall(7, 5, 7, 6, 'porta-aberta');
+    wall(7, 3, 7, 4); wall(7, 4, 7, 5); wall(7, 5, 7, 6, 'porta-aberta');
     for (const op of ops) { const r = M.apply(s, op); if (r.ok) s = r.state; }
     const tok = (id, name, x, y, color, size) => ({ k: 'token-add', token: { id, name, x, y, color, size: size || 1, owner: '' } });
     const toks = [
@@ -46,8 +52,8 @@
   }
 
   const meters = (n) => (Math.round(n * 10) / 10).toString().replace('.', ',');
-
-  function status(text) { $('map-status').textContent = text; }
+  const status = (text) => { $('map-status').textContent = text; };
+  const tokenAt = (state, c) => state.tokens.find((t) => c[0] >= t.x && c[0] < t.x + t.size && c[1] >= t.y && c[1] < t.y + t.size) || null;
 
   function describe(r) {
     if (!r.ok) return `Não dá para ir até lá: ${r.why}.`;
@@ -55,40 +61,201 @@
     return `${r.cells.length} passo${r.cells.length > 1 ? 's' : ''} · custo ${r.cost} quadrado${r.cost > 1 ? 's' : ''} (${meters(r.meters)} m)${extra}`;
   }
 
+  // ---------- guardar ----------
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        const r = await store.save(editor.state);
+        if (r.ok) { try { localStorage.setItem(LAST, editor.state.id); } catch (_) { /* ok */ } refreshList(); }
+        else status('Não foi possível guardar: ' + r.error);
+      } catch (err) { status('Não foi possível guardar neste aparelho.'); }
+    }, 500);
+  }
+
+  async function refreshList() {
+    let list = [];
+    try { list = await store.list(); } catch (_) { /* sem armazenamento */ }
+    const current = editor.state;
+    const sel = $('map-list');
+    sel.textContent = '';
+    const ids = new Set(list.map((m) => m.id));
+    if (!ids.has(current.id)) list.unshift({ id: current.id, name: current.name + ' (não guardado)' });
+    for (const m of list) {
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = m.name + (m.newer ? ' (versão nova do app)' : '');
+      o.disabled = !!m.newer;
+      sel.appendChild(o);
+    }
+    sel.value = current.id;
+  }
+
+  // ---------- redesenho ----------
+  function refresh() {
+    const state = editor.state;
+    if (selected && !M.tokenById(state, selected)) selected = null;
+    view.setState(state);
+    view.setOverlay({ selected });
+    if (document.activeElement !== $('map-name')) $('map-name').value = state.name;
+    $('map-undo').disabled = !editor.canUndo;
+    $('map-redo').disabled = !editor.canRedo;
+    paintTokenForm();
+  }
+
+  function paintTokenForm() {
+    const t = selected && M.tokenById(editor.state, selected);
+    $('map-token').hidden = !(mode === 'edit' && t);
+    if (!t) return;
+    if (document.activeElement !== $('map-token-name')) $('map-token-name').value = t.name;
+    $('map-token-color').value = t.color;
+    $('map-token-hidden').checked = t.hidden;
+  }
+
+  function fail(r) { if (!r.ok) status('Não deu: ' + r.error + '.'); return r.ok; }
+
+  // ---------- testar (caminhos) ----------
+  function preview(cell) {
+    const r = T.MapMove.path(editor.state, selected, cell);
+    view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
+    status(describe(r));
+  }
+
   function onTap(cell) {
-    if (!cell || !state) return;
-    const there = state.tokens.find((t) => cell[0] >= t.x && cell[0] < t.x + t.size && cell[1] >= t.y && cell[1] < t.y + t.size);
+    if (!cell) return;
+    const state = editor.state;
+    const there = tokenAt(state, cell);
+    if (tool === 'token' && mode === 'edit' && !there) {
+      const n = state.tokens.length + 1;
+      const id = 't' + Date.now().toString(36) + n;
+      if (fail(editor.run({ k: 'token-add', token: { id, name: 'Token ' + n, x: cell[0], y: cell[1], color: COLORS[n % COLORS.length], owner: '' } }))) {
+        selected = id; setTool('select'); refresh();
+        status('Token posto. Dê um nome a ele aqui em cima.');
+      }
+      return;
+    }
     if (there) {
       selected = there.id === selected ? null : there.id;
-      view.setOverlay({ selected });
-      status(selected ? `${there.name} escolhido. Toque numa célula para ver o caminho.` : 'Toque num token para escolher.');
+      refresh();
+      status(selected ? `${there.name} escolhido.` : 'Toque num token para escolher.');
       return;
     }
     if (!selected) { status('Toque num token para escolher.'); return; }
-    const r = T.MapMove.path(state, selected, cell);
-    view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
-    status(describe(r));
+    if (mode === 'edit') { // o mestre move direto, sem proposta
+      const r = editor.run({ k: 'token-move', id: selected, x: cell[0], y: cell[1] });
+      if (fail(r)) refresh();
+      return;
+    }
+    preview(cell);
   }
 
   function onHover(cell) {
-    if (!state) return;
-    const same = hover && cell && hover[0] === cell[0] && hover[1] === cell[1];
-    if (same) return;
+    if (mode !== 'play' || !selected || !cell) return;
+    if (hover && hover[0] === cell[0] && hover[1] === cell[1]) return;
     hover = cell;
-    if (!selected || !cell) return;
-    const r = T.MapMove.path(state, selected, cell);
-    view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
-    status(describe(r));
+    preview(cell);
   }
 
-  function open() {
+  // ---------- pincel ----------
+  function onPaint(f, phase) {
+    if (phase === 'end') { editor.endGroup(); stroke = null; return; }
+    const state = editor.state;
+    if (phase === 'start') { editor.beginGroup(); stroke = { last: '', doors: new Set() }; }
+    if (!stroke) return;
+    if (tool in TERRAIN_TOOLS) {
+      const x = Math.floor(f[0]);
+      const y = Math.floor(f[1]);
+      const key = x + ',' + y;
+      if (key === stroke.last || x < 0 || y < 0 || x >= state.grid.w || y >= state.grid.h) return;
+      stroke.last = key;
+      const code = TERRAIN_TOOLS[tool];
+      if (M.cell(state, x, y) !== code) editor.run({ k: 'cells', list: [[x, y, code]] });
+      return;
+    }
+    const e = T.MapView.nearestEdge(f[0], f[1]);
+    const key = e.join(',');
+    if (key === stroke.last) return;
+    stroke.last = key;
+    const old = M.wallAt(state, e[0], e[1], e[2], e[3]);
+    let v;
+    if (tool === 'wall') v = 'parede';
+    else if (tool === 'unwall') v = null;
+    else if (tool === 'door') {
+      // um toque numa porta a abre/fecha; arrastar por cima de vazio só põe portas fechadas
+      if (phase === 'start' && old === 'porta') v = 'porta-aberta';
+      else if (phase === 'start' && old === 'porta-aberta') v = 'porta';
+      else v = old ? undefined : 'porta';
+    }
+    if (v === undefined || v === old) return;
+    editor.run({ k: 'wall', x1: e[0], y1: e[1], x2: e[2], y2: e[3], v });
+  }
+
+  // ---------- ferramentas e modos ----------
+  function setTool(name) {
+    tool = name;
+    document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === name));
+    view.setPaint(mode === 'edit' && (name in TERRAIN_TOOLS || name === 'wall' || name === 'door' || name === 'unwall'));
+  }
+
+  function setMode(name) {
+    mode = name;
+    document.querySelectorAll('[data-map-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mapMode === name));
+    $('map-edit').hidden = name !== 'edit';
+    hover = null;
+    setTool(name === 'edit' ? tool : 'select');
+    refresh();
+    status(name === 'edit' ? 'Escolha uma ferramenta e toque ou arraste no mapa.' : 'Toque num token para escolher.');
+    view.resize();
+  }
+
+  async function openMap(id) {
+    let state = null;
+    try { state = await store.load(id); } catch (_) { /* cai no demo */ }
+    if (!state) { status('Não consegui abrir esse mapa.'); return false; }
+    selected = null;
+    editor.load(state);
+    try { localStorage.setItem(LAST, id); } catch (_) { /* ok */ }
+    return true;
+  }
+
+  function newMap() {
+    const [w, h] = $('map-size').value.split('x').map(Number);
+    selected = null;
+    editor.load(M.create({ name: 'Mapa novo', w, h }));
+    scheduleSave();
+  }
+
+  function exportMap() {
+    const state = editor.state;
+    const url = URL.createObjectURL(new Blob([T.MapStore.exportText(state)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (state.name.replace(/[^\w\-]+/g, '_').slice(0, 40) || 'mapa') + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    status('Mapa exportado.');
+  }
+
+  async function importMap(file) {
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) { status('Arquivo grande demais.'); return; }
+    const r = T.MapStore.importText(await file.text());
+    if (r.error) { status('Não deu para importar: ' + r.error + '.'); return; }
+    selected = null;
+    editor.load(r.state);
+    scheduleSave();
+    status('Mapa importado.');
+  }
+
+  // ---------- abrir e fechar ----------
+  async function open() {
     $('map-panel').hidden = false;
     $('call').classList.add('map-on');
     $('open-map').classList.add('on');
-    if (!view) view = T.MapView.create($('map-canvas'), { onTap, onHover });
-    if (!state) state = demo();
+    if (!view) start();
+    if (!editor) await boot();
     view.resize();
-    view.setState(state);
+    refresh();
     status('Toque num token para escolher.');
   }
 
@@ -96,20 +263,28 @@
     $('map-panel').hidden = true;
     $('call').classList.remove('map-on');
     $('open-map').classList.remove('on');
+    if (view) view.setPaint(false);
+  }
+
+  function start() {
+    view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint });
+  }
+
+  // Abre o último mapa usado; se não houver nenhum guardado, o mapa de teste.
+  async function boot() {
+    store = T.MapStore.create();
+    let state = null;
+    try { const id = localStorage.getItem(LAST); if (id) state = await store.load(id); } catch (_) { /* sem armazenamento */ }
+    editor = T.MapEditor.create(state || demo());
+    editor.onChange(() => { refresh(); scheduleSave(); });
+    await refreshList();
   }
 
   const enabled = () => localStorage.getItem(FLAG) === '1';
 
-  function applyFlag() {
-    const on = enabled();
-    $('open-map').hidden = !on;
-    $('chk-map').checked = on;
-    if (!on) close();
-  }
-
   function init() {
     $('chk-map').addEventListener('change', (e) => {
-      try { localStorage.setItem(FLAG, e.target.checked ? '1' : '0'); } catch (_) { /* sem armazenamento: vale só agora */ }
+      try { localStorage.setItem(FLAG, e.target.checked ? '1' : '0'); } catch (_) { /* vale só agora */ }
       $('open-map').hidden = !e.target.checked;
       if (!e.target.checked) close();
     });
@@ -118,14 +293,34 @@
     $('map-zoom-in').addEventListener('click', () => view && view.zoomBy(1.3));
     $('map-zoom-out').addEventListener('click', () => view && view.zoomBy(1 / 1.3));
     $('map-fit').addEventListener('click', () => view && view.fit());
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('map-panel').hidden && !document.querySelector('[role=dialog]:not([hidden]):not(#map-panel)')) close(); });
-    applyFlag();
+    document.querySelectorAll('[data-map-mode]').forEach((b) => b.addEventListener('click', () => editor && setMode(b.dataset.mapMode)));
+    document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.addEventListener('click', () => { setTool(b.dataset.tool); }));
+    $('map-undo').addEventListener('click', () => { editor.undo(); });
+    $('map-redo').addEventListener('click', () => { editor.redo(); });
+    $('map-new').addEventListener('click', () => editor && newMap());
+    $('map-export').addEventListener('click', () => editor && exportMap());
+    $('map-import').addEventListener('change', (e) => { importMap(e.target.files[0]); e.target.value = ''; });
+    $('map-list').addEventListener('change', (e) => { openMap(e.target.value).then((ok) => { if (!ok) refreshList(); }); });
+    $('map-name').addEventListener('change', (e) => { if (editor) fail(editor.run({ k: 'name', name: e.target.value })); refresh(); });
+    $('map-token-name').addEventListener('change', (e) => { if (selected) { fail(editor.run({ k: 'token-set', id: selected, set: { name: e.target.value } })); refresh(); } });
+    $('map-token-color').addEventListener('change', (e) => { if (selected) editor.run({ k: 'token-set', id: selected, set: { color: e.target.value } }); });
+    $('map-token-hidden').addEventListener('change', (e) => { if (selected) editor.run({ k: 'token-set', id: selected, set: { hidden: e.target.checked } }); });
+    $('map-token-del').addEventListener('click', () => { if (selected) { editor.run({ k: 'token-del', id: selected }); selected = null; refresh(); } });
+    document.addEventListener('keydown', (e) => {
+      if ($('map-panel').hidden || !editor) return;
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
+      if (e.key === 'Escape' && !document.querySelector('[role=dialog]:not([hidden]):not(#map-panel)')) close();
+      else if (mode === 'edit' && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) editor.redo(); else editor.undo(); }
+      else if (mode === 'edit' && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); editor.redo(); }
+    });
+    $('chk-map').checked = enabled();
+    $('open-map').hidden = !enabled();
   }
 
-  // Ao sair da mesa: fecha o painel (o mapa de teste volta ao começo na próxima abertura).
+  // Ao sair da mesa: fecha o painel. O mapa continua guardado neste aparelho.
   function reset() {
     close();
-    selected = null; hover = null; state = null;
+    selected = null; hover = null;
   }
 
   T.mapUi = { init, reset, open, close };

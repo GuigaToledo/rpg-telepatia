@@ -29,7 +29,22 @@
       toPixel: (x, y) => [ox + x * scale, oy + y * scale],
       // célula sob um pixel (pode cair fora do mapa; quem chama confere)
       toCell: (px, py) => [Math.floor((px - ox) / scale), Math.floor((py - oy) / scale)],
+      // posição em células, com fração (para achar a borda mais próxima)
+      toCellF: (px, py) => [(px - ox) / scale, (py - oy) / scale],
     };
+  }
+
+  // Borda de célula mais próxima de um ponto em células (fx, fy): [x1, y1, x2, y2] com o primeiro canto menor.
+  function nearestEdge(fx, fy) {
+    const x = Math.floor(fx);
+    const y = Math.floor(fy);
+    const u = fx - x;
+    const v = fy - y;
+    const best = Math.min(u, 1 - u, v, 1 - v);
+    if (best === v) return [x, y, x + 1, y];          // de cima
+    if (best === 1 - v) return [x, y + 1, x + 1, y + 1]; // de baixo
+    if (best === u) return [x, y, x, y + 1];          // da esquerda
+    return [x + 1, y, x + 1, y + 1];                  // da direita
   }
 
   // Câmera que mostra o mapa inteiro dentro de uma área (largura, altura), com uma margem.
@@ -82,6 +97,8 @@
     let dead = false;
     const pointers = new Map(); // id -> { x, y, sx, sy, moved }
     let pinch = null;
+    let paintMode = false; // true: um dedo/mouse pinta (onPaint) em vez de arrastar o mapa
+    let painting = false;
 
     function resize() {
       const rect = canvas.getBoundingClientRect();
@@ -92,7 +109,7 @@
       width = w; height = hh; dpr = d;
       canvas.width = Math.round(w * d);
       canvas.height = Math.round(hh * d);
-      if (state && !fitted) fit(); else invalidate();
+      if (state && fitted) fit(); else invalidate(); // se o jogador não mexeu na câmera, o mapa acompanha o tamanho da área
     }
 
     function invalidate() {
@@ -243,11 +260,20 @@
     };
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+    const frac = (px, py) => top(camera).toCellF(px, py);
+    function endPaint() { if (painting) { painting = false; if (h.onPaint) h.onPaint(null, 'end'); } }
+
     function onDown(e) {
-      canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ponteiro já não está ativo */ }
       const [x, y] = pos(e);
       pointers.set(e.pointerId, { x, y, sx: x, sy: y, moved: false });
+      if (paintMode && pointers.size === 1 && h.onPaint) {
+        painting = true;
+        h.onPaint(frac(x, y), 'start');
+        return;
+      }
       if (pointers.size === 2) {
+        endPaint(); // o segundo dedo troca pincel por pinça
         const [a, b] = Array.from(pointers.values());
         pinch = { d: dist(a, b) || 1 };
       }
@@ -263,6 +289,7 @@
       const dy = y - p.y;
       p.x = x; p.y = y;
       if (Math.hypot(x - p.sx, y - p.sy) > TAP_MOVE) p.moved = true;
+      if (painting && pointers.size === 1) { h.onPaint(frac(x, y), 'move'); return; }
       if (pointers.size === 2 && pinch) {
         const [a, b] = Array.from(pointers.values());
         const d = dist(a, b) || 1;
@@ -277,6 +304,8 @@
       const p = pointers.get(e.pointerId);
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = null;
+      if (painting) { endPaint(); return; }
+      if (paintMode) return;
       if (p && !p.moved && e.type === 'pointerup' && h.onTap) h.onTap(cellAt(p.x, p.y));
     }
     function onWheel(e) {
@@ -304,8 +333,10 @@
       canvas.removeEventListener('wheel', onWheel);
     }
 
-    return { setState, setOverlay, fit, zoomBy, resize, destroy, cellAt, get camera() { return camera; } };
+    function setPaint(on) { paintMode = !!on; if (!paintMode) endPaint(); canvas.style.cursor = paintMode ? 'crosshair' : ''; }
+
+    return { setState, setOverlay, setPaint, fit, zoomBy, resize, destroy, cellAt, get camera() { return camera; } };
   }
 
-  T.MapView = { MIN_SCALE, MAX_SCALE, top, fitCamera, zoomAt, limit, visible, create };
+  T.MapView = { MIN_SCALE, MAX_SCALE, top, nearestEdge, fitCamera, zoomAt, limit, visible, create };
 })();

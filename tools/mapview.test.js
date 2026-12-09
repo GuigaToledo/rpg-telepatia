@@ -58,4 +58,14 @@ test('visible só devolve as células que aparecem', () => {
   const all = V.visible({ scale: 1, ox: 0, oy: 0 }, { w: 30, h: 20 }, 1000, 1000);
   assert.deepStrictEqual(all, { x0: 0, y0: 0, x1: 30, y1: 20 });
 });
+test('nearestEdge escolhe a borda mais perto do ponto', () => {
+  assert.deepStrictEqual(V.nearestEdge(3.5, 2.1), [3, 2, 4, 2]);
+  assert.deepStrictEqual(V.nearestEdge(3.5, 2.9), [3, 3, 4, 3]);
+  assert.deepStrictEqual(V.nearestEdge(3.1, 2.5), [3, 2, 3, 3]);
+  assert.deepStrictEqual(V.nearestEdge(3.9, 2.5), [4, 2, 4, 3]);
+});
+test('toCellF mantém a fração', () => {
+  const [a, b] = V.top({ scale: 10, ox: 5, oy: 0 }).toCellF(20, 25);
+  near(a, 1.5); near(b, 2.5);
+});
 console.log('\n' + passed + ' testes passaram.');

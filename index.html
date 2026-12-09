@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="4e6ffc28614d">
+<meta name="versao" content="2d5792793c8e">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=4e6ffc28614d">
+<link rel="stylesheet" href="style.css?v=2d5792793c8e">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -163,12 +163,46 @@
       <p id="alone" class="muted-text">Você está só na mesa. <button type="button" class="link" id="copy-link-2">Copie o link de convite</button> e mande para os amigos.</p>
       <div id="map-panel" hidden>
         <div class="map-bar">
-          <strong>Mapa de teste</strong><small class="muted-text">só neste aparelho · experimental</small>
+          <select id="map-list" aria-label="Mapas guardados" title="Mapas guardados neste aparelho"></select>
+          <input id="map-name" type="text" maxlength="60" aria-label="Nome do mapa" placeholder="Nome do mapa">
+          <span class="seg" role="group" aria-label="Modo">
+            <button type="button" data-map-mode="play" class="active" title="Ver caminhos e distâncias">Testar</button>
+            <button type="button" data-map-mode="edit" title="Montar o mapa">Editar</button>
+          </span>
           <span class="map-tools">
             <button type="button" class="icon-btn" id="map-zoom-out" title="Afastar" aria-label="Afastar">−</button>
             <button type="button" class="icon-btn" id="map-zoom-in" title="Aproximar" aria-label="Aproximar">+</button>
             <button type="button" class="icon-btn" id="map-fit" title="Ver o mapa inteiro" aria-label="Ver o mapa inteiro">⤢</button>
             <button type="button" class="icon-btn" id="map-close" title="Fechar o mapa" aria-label="Fechar o mapa">✕</button>
+          </span>
+        </div>
+        <div class="map-edit" id="map-edit" hidden>
+          <span class="seg" role="group" aria-label="Ferramenta">
+            <button type="button" data-tool="select" class="active" title="Escolher e mover tokens">Mover</button>
+            <button type="button" data-tool="floor" title="Pintar chão">Chão</button>
+            <button type="button" data-tool="block" title="Pintar bloqueio (pedra, vazio)">Bloqueio</button>
+            <button type="button" data-tool="water" title="Pintar água">Água</button>
+            <button type="button" data-tool="rough" title="Pintar terreno difícil">Difícil</button>
+            <button type="button" data-tool="wall" title="Desenhar parede (arraste)">Parede</button>
+            <button type="button" data-tool="door" title="Porta; tocar de novo abre e fecha">Porta</button>
+            <button type="button" data-tool="unwall" title="Apagar parede ou porta">Apagar parede</button>
+            <button type="button" data-tool="token" title="Pôr um token">+ Token</button>
+          </span>
+          <span class="map-tools">
+            <button type="button" class="btn small" id="map-undo" title="Desfazer (Ctrl+Z)">Desfazer</button>
+            <button type="button" class="btn small" id="map-redo" title="Refazer (Ctrl+Y)">Refazer</button>
+          </span>
+          <span class="map-file">
+            <select id="map-size" aria-label="Tamanho do mapa novo"><option value="20x15">20×15</option><option value="30x20" selected>30×20</option><option value="40x30">40×30</option><option value="60x40">60×40</option></select>
+            <button type="button" class="btn small" id="map-new">Novo mapa</button>
+            <button type="button" class="btn small" id="map-export" title="Baixar o mapa em um arquivo">Exportar</button>
+            <label class="btn small" id="map-import-label" title="Abrir um mapa exportado">Importar<input id="map-import" type="file" accept=".json,application/json" hidden></label>
+          </span>
+          <span class="map-token" id="map-token" hidden>
+            <input id="map-token-name" type="text" maxlength="40" aria-label="Nome do token">
+            <input id="map-token-color" type="color" aria-label="Cor do token">
+            <label class="check"><input type="checkbox" id="map-token-hidden"> Escondido</label>
+            <button type="button" class="btn small" id="map-token-del">Apagar token</button>
           </span>
         </div>
         <canvas id="map-canvas" aria-label="Mapa"></canvas>
@@ -441,28 +475,30 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=4e6ffc28614d"></script>
-<script src="js/logs.js?v=4e6ffc28614d"></script>
-<script src="js/config.js?v=4e6ffc28614d"></script>
-<script src="js/login.js?v=4e6ffc28614d"></script>
-<script src="js/media.js?v=4e6ffc28614d"></script>
-<script src="js/quality.js?v=4e6ffc28614d"></script>
-<script src="js/net.js?v=4e6ffc28614d"></script>
-<script src="js/dice.js?v=4e6ffc28614d"></script>
-<script src="js/chat.js?v=4e6ffc28614d"></script>
-<script src="js/chat-ui.js?v=4e6ffc28614d"></script>
-<script src="js/music.js?v=4e6ffc28614d"></script>
-<script src="js/recovery.js?v=4e6ffc28614d"></script>
-<script src="js/appaudio.js?v=4e6ffc28614d"></script>
-<script src="js/update.js?v=4e6ffc28614d"></script>
-<script src="js/fallback.js?v=4e6ffc28614d"></script>
-<script src="js/dice-net.js?v=4e6ffc28614d"></script>
-<script src="js/dice-anim.js?v=4e6ffc28614d"></script>
-<script src="js/map-model.js?v=4e6ffc28614d"></script>
-<script src="js/map-move.js?v=4e6ffc28614d"></script>
-<script src="js/map-view.js?v=4e6ffc28614d"></script>
-<script src="js/map-ui.js?v=4e6ffc28614d"></script>
-<script src="js/dice-ui.js?v=4e6ffc28614d"></script>
-<script src="js/app.js?v=4e6ffc28614d"></script>
+<script src="vendor/mqtt.min.js?v=2d5792793c8e"></script>
+<script src="js/logs.js?v=2d5792793c8e"></script>
+<script src="js/config.js?v=2d5792793c8e"></script>
+<script src="js/login.js?v=2d5792793c8e"></script>
+<script src="js/media.js?v=2d5792793c8e"></script>
+<script src="js/quality.js?v=2d5792793c8e"></script>
+<script src="js/net.js?v=2d5792793c8e"></script>
+<script src="js/dice.js?v=2d5792793c8e"></script>
+<script src="js/chat.js?v=2d5792793c8e"></script>
+<script src="js/chat-ui.js?v=2d5792793c8e"></script>
+<script src="js/music.js?v=2d5792793c8e"></script>
+<script src="js/recovery.js?v=2d5792793c8e"></script>
+<script src="js/appaudio.js?v=2d5792793c8e"></script>
+<script src="js/update.js?v=2d5792793c8e"></script>
+<script src="js/fallback.js?v=2d5792793c8e"></script>
+<script src="js/dice-net.js?v=2d5792793c8e"></script>
+<script src="js/dice-anim.js?v=2d5792793c8e"></script>
+<script src="js/map-model.js?v=2d5792793c8e"></script>
+<script src="js/map-move.js?v=2d5792793c8e"></script>
+<script src="js/map-editor.js?v=2d5792793c8e"></script>
+<script src="js/map-store.js?v=2d5792793c8e"></script>
+<script src="js/map-view.js?v=2d5792793c8e"></script>
+<script src="js/map-ui.js?v=2d5792793c8e"></script>
+<script src="js/dice-ui.js?v=2d5792793c8e"></script>
+<script src="js/app.js?v=2d5792793c8e"></script>
 </body>
 </html>
