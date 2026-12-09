@@ -384,6 +384,7 @@
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(Array.from(t.name)[0].toUpperCase(), px + d / 2, py + d / 2 + 1);
         }
+        if (s >= 14) drawBars(t, px + d / 2, py - Math.max(4, s * 0.12), d * 0.9);
         if (t.z === 1 && s >= 14) { ctx.fillStyle = '#ffd966'; ctx.font = `700 ${Math.round(Math.min(s * 0.32, 12))}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('2º', px + d - s * 0.12, py + s * 0.14); }
         if (s >= 28) {
           ctx.font = `600 ${Math.round(Math.min(s * 0.32, 13))}px system-ui, sans-serif`;
@@ -394,6 +395,26 @@
         }
       }
       drawGhost();
+    }
+
+    // Medidores de PV (e PM) acima do token. Quem usa a vista dá h.barsFor(token) -> { hp: {cur,max}, pm: {cur,max}|null } ou null.
+    function drawBars(t, cx, top, width) {
+      const b = h.barsFor ? h.barsFor(t) : null;
+      if (!b || !b.hp || !(b.hp.max > 0)) return;
+      const hh = Math.max(3, Math.round(width * 0.09));
+      const frac = Math.max(0, Math.min(1, b.hp.cur / b.hp.max));
+      ctx.save();
+      ctx.globalAlpha = t.hidden ? 0.5 : 1;
+      ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(cx - width / 2 - 1, top - 1, width + 2, hh + 2);
+      ctx.fillStyle = frac > 0.5 ? '#3ccf5a' : frac > 0.25 ? '#f0b429' : '#e0554b';
+      ctx.fillRect(cx - width / 2, top, width * frac, hh);
+      if (b.pm && b.pm.max > 0) {
+        const pf = Math.max(0, Math.min(1, b.pm.cur / b.pm.max));
+        const ph = Math.max(2, Math.round(hh * 0.6));
+        ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(cx - width / 2 - 1, top + hh + 1, width + 2, ph + 2);
+        ctx.fillStyle = '#4aa3ff'; ctx.fillRect(cx - width / 2, top + hh + 2, width * pf, ph);
+      }
+      ctx.restore();
     }
 
     // Token arrastado: um "fantasma" translúcido na célula onde ele será solto (e o original fica apagado).
@@ -567,6 +588,7 @@
           ctx.strokeStyle = t.id === overlay.selected ? COLORS.select : 'rgba(0,0,0,0.6)';
           ctx.stroke();
           ctx.globalAlpha = 1;
+          if (a >= 14) drawBars(t, b.cx, b.cy - b.r - Math.max(8, a * 0.2), b.r * 2.2);
           if (a >= 14) {
             ctx.fillStyle = '#fff';
             ctx.font = '700 ' + Math.round(Math.min(b.r * 1.1, 22)) + 'px system-ui, sans-serif';
@@ -717,7 +739,7 @@
     // centro de uma célula na tela (para efeitos desenhados por cima)
     const cellCenter = (x, y) => proj().toPixel(x + 0.5, y + 0.5);
     const skipAnimation = (id) => skipAnim.add(id);
-    return { drawPos(id) { const t = state && state.tokens.find((x) => x.id === id); return t ? animPos(t) : null; }, get animating() { return anims.size; }, skipAnimation, setBackground, cellCenter, setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
+    return { redraw: invalidate, drawPos(id) { const t = state && state.tokens.find((x) => x.id === id); return t ? animPos(t) : null; }, get animating() { return anims.size; }, skipAnimation, setBackground, cellCenter, setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
   }
 
   T.MapView = { MIN_SCALE, MAX_SCALE, ISO_WALL, top, iso, fitIso, limitIso, nearestEdge, fitCamera, zoomAt, limit, visible, create };

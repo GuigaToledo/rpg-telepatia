@@ -82,6 +82,8 @@ async function cena({ ttl } = {}) {
       send: (to, data) => { m.devices.get(dev.id).net; const t = m.devices.get(to); m.wire.push({ from: dev.id, to, data }); if (t) setTimeout(() => t.prop.receive(dev.id, JSON.parse(JSON.stringify(data))), 1); },
       sign: (payload) => dev.net.signAs(payload),
       verifyMaster: (payload, sig) => dev.net.verifyMaster(payload, sig),
+      rollInfo: async (id) => (m.rolls && m.rolls[id]) || null,
+      applyEffect: (id, tipo, total) => { m.effects = m.effects || []; m.effects.push([id, tipo, total]); return { ok: true }; },
       applyMove: apply, applyLevel: (id, z) => ed.run({ k: 'token-level', id, z }), notice: (t) => notes.push(t),
       onAnswer: (a) => dev.answers.push(a), onAsk: (a) => dev.asks.push(a),
     });
@@ -288,6 +290,35 @@ test('subir e descer a escada: o dono pede, o mestre aprova; fora da escada, de 
   mestre.prop.receive('p1', { t: 'prop-new', id: 'forjado-lv2', kind: 'level', tokenId: 'a', params: { z: 7 }, baseVersion: ed.state.version });
   await quiet();
   assert.strictEqual(mestre.prop.cards.size, 0);
+});
+
+test('efeito (dano/cura): o valor vem da rolagem do chat, não do pedido; cada rolagem vale uma vez', async () => {
+  const { m, mestre, p1, p2 } = await cena();
+  const R1 = 'a'.repeat(24), R2 = 'b'.repeat(24);
+  m.rolls = { [R1]: { total: 9, title: 'Curar Ferimentos', name: 'Ana' }, [R2]: { total: 14, title: 'Cajado', name: 'Ana' } };
+  assert.ok(p1.prop.proposeEffect('b', 'cura', R1, 'Curar Ferimentos').ok, 'pode curar o token do amigo');
+  assert.ok(!p1.prop.proposeEffect('nao-existe', 'cura', R1).ok);
+  assert.ok(!p1.prop.proposeEffect('b', 'explodir', R1).ok);
+  assert.ok(!p1.prop.proposeEffect('b', 'cura', 'curto').ok);
+  await quiet();
+  const card = Array.from(mestre.prop.cards.values())[0];
+  assert.deepStrictEqual([card.kind, card.tipo, card.total], ['effect', 'cura', 9]);
+  assert.ok((await mestre.prop.approve(card.id)).ok);
+  await quiet();
+  assert.deepStrictEqual(m.effects, [['b', 'cura', 9]]);
+  assert.ok(p1.answers[0].ok);
+  // a mesma rolagem de novo: recusada (mesmo que outro jogador tente)
+  p2.prop.proposeEffect('a', 'dano', R1, 'reuso'); await quiet();
+  assert.strictEqual(mestre.prop.cards.size, 0);
+  // pedido forjado direto ao mestre: total inflado no pedido é ignorado; rolagem desconhecida é recusada
+  mestre.prop.receive('p1', { t: 'prop-new', id: 'forjado-ef1', kind: 'effect', tokenId: 'b', params: { tipo: 'dano', rollId: R2, total: 9999 }, baseVersion: (await m.devices.get('mestre').net.state).version });
+  mestre.prop.receive('p1', { t: 'prop-new', id: 'forjado-ef2', kind: 'effect', tokenId: 'b', params: { tipo: 'dano', rollId: 'c'.repeat(24) }, baseVersion: m.devices.get('mestre').net.state.version });
+  await quiet();
+  const c2 = Array.from(mestre.prop.cards.values());
+  assert.strictEqual(c2.length, 1);
+  assert.strictEqual(c2[0].total, 14, 'o valor é o da rolagem, não o do pedido');
+  await mestre.prop.refuse(c2[0].id, 'não');
+  assert.strictEqual(m.effects.length, 1, 'recusado: nada aplicado');
 });
 
 test('cenários 7 e 8: o mestre cai (só ver) e volta (todos atualizam)', async () => {

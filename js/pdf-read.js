@@ -53,12 +53,20 @@
     const n = Math.min(doc.numPages, MAX_PAGES);
     const lines = [];
     const fields = [];
+    const campos = {}; // nome do campo -> valor (para fichas que sabemos ler campo a campo)
     const pages = [];
     for (let i = 1; i <= n; i++) {
       const page = await doc.getPage(i);
       pages.push(page);
       lines.push(...linesFromItems((await page.getTextContent()).items));
-      try { fields.push(...fieldsToText(await page.getAnnotations())); } catch (_) { /* sem formulário */ }
+      try {
+        const anns = await page.getAnnotations();
+        fields.push(...fieldsToText(anns));
+        for (const a of anns) {
+          if (!a || a.subtype !== 'Widget' || !a.fieldName || a.fieldValue === undefined || a.fieldValue === null || typeof a.fieldValue === 'object' && !Array.isArray(a.fieldValue)) continue;
+          if (Object.keys(campos).length < 600) campos[String(a.fieldName).slice(0, 80)] = (Array.isArray(a.fieldValue) ? a.fieldValue.join(', ') : String(a.fieldValue)).slice(0, 6000);
+        }
+      } catch (_) { /* sem formulário */ }
     }
     const text = fields.concat(lines).join('\n').slice(0, 12000);
     let imageUrl = '';
@@ -84,7 +92,7 @@
       }
     }
     try { await doc.destroy(); } catch (_) { /* ok */ }
-    return { text, imageUrl, pages: doc.numPages };
+    return { text, imageUrl, pages: doc.numPages, fields: campos };
   }
 
   T.PdfRead = { MAX_PAGES, linesFromItems, fieldsToText, read };

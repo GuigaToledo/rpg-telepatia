@@ -36,6 +36,7 @@
   // ---------- mestre recebe ----------
   function receive(peer, data) {
     if (data && data.t === 'sheet-assign') { onAssign(peer, data); return; }
+    if (data && data.t === 'sheet-effect') { onEffect(peer, data); return; }
     if (role() !== 'master' || !data || data.t !== 'sheet-put') return;
     const now = Date.now();
     if (now - (lastPut.get(peer) || 0) < 300) return;
@@ -252,6 +253,31 @@
     paint();
   }
 
+  // O mestre mudou os PV/PM deste jogador (dano ou cura aplicados num token dele): mensagem assinada.
+  let effectSeq = 0;
+  async function pushEffect(peer, eff) {
+    if (role() !== 'master' || !api) return;
+    const n = Date.now() * 1000 + (effectSeq++ % 1000);
+    const pv = Math.max(-999, Math.min(999, Math.round(eff.pv || 0))), pm = Math.max(-999, Math.min(999, Math.round(eff.pm || 0)));
+    const why = String(eff.why || '').slice(0, 80);
+    const mine2 = received.get(peer);
+    if (mine2) { received.set(peer, T.Sheets.clean(Object.assign({}, mine2, { hp: { cur: Math.max(0, Math.min(mine2.hp.max, mine2.hp.cur + pv)), max: mine2.hp.max }, pm: { cur: Math.max(0, Math.min(mine2.pm.max, mine2.pm.cur + pm)), max: mine2.pm.max } }))); paint(); }
+    const sig = await T.mapNet.signAs({ k: 'sheet-effect', room: api.room(), pv, pm, why, n });
+    api.send(peer, { t: 'sheet-effect', pv, pm, why, n, sig });
+  }
+  let lastEffect = 0;
+  async function onEffect(peer, data) {
+    if (role() !== 'player' || !T.mapNet.master || T.mapNet.master.peer !== peer) return;
+    const { pv, pm, why, n, sig } = data;
+    if (!Number.isInteger(pv) || !Number.isInteger(pm) || !Number.isFinite(n) || n <= lastEffect || typeof sig !== 'string') return;
+    if (!(await T.mapNet.verifyMaster({ k: 'sheet-effect', room: api.room(), pv, pm, why: String(why || '').slice(0, 80), n }, sig))) return;
+    lastEffect = n;
+    if (T.t20Ui && T.t20Ui.applyEffect && T.t20Ui.applyEffect({ pv, pm })) { if (api.notice) api.notice(String(why || 'O mestre atualizou seus PV') + ' (' + (pv >= 0 ? '+' : '') + pv + ' PV).'); return; }
+    const cur = ensureMine();
+    saveMine(Object.assign({}, cur, { hp: { cur: Math.max(0, Math.min(cur.hp.max, cur.hp.cur + pv)), max: cur.hp.max }, pm: { cur: Math.max(0, Math.min(cur.pm.max, cur.pm.cur + pm)), max: cur.pm.max } }));
+    if (api.notice) api.notice(String(why || 'O mestre atualizou seus PV') + ' (' + (pv >= 0 ? '+' : '') + pv + ' PV).');
+  }
+
   async function onAssign(peer, data) {
     if (role() !== 'player' || !T.mapNet.master || T.mapNet.master.peer !== peer) return;
     const sheet = T.Sheets.clean(data.sheet);
@@ -274,5 +300,5 @@
   }
 
   const sheetOf = (peer) => received.get(peer) || null;
-  T.sheetsUi = { sheetOf, init, receive, peerGone, reset, paint, send: sendToMaster };
+  T.sheetsUi = { pushEffect, ensureMine, saveMine, sheetOf, init, receive, peerGone, reset, paint, send: sendToMaster };
 })();

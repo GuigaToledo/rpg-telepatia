@@ -1,0 +1,149 @@
+// Testes da ficha de Tormenta 20 (js/t20-sheet.js). Rodar: node tools/t20.test.js
+const assert = require('assert');
+const path = require('path');
+globalThis.window = globalThis;
+globalThis.crypto = require('crypto').webcrypto;
+for (const f of ['dice', 'sheets', 't20-sheet']) require(path.join(__dirname, '..', 'js', f + '.js'));
+const T = globalThis.Telepatia;
+const X = T.T20;
+const campos = require('./fixtures/t20-campos.json');
+let passed = 0;
+const test = (name, fn) => { try { fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FALHOU', name, '\n     ', e.stack); process.exitCode = 1; } };
+const ficha = () => X.fromPdfFields(campos);
+
+test('o PDF vira ficha: cabeçalho, atributos (valor e modificador), PV/PM, tamanho e itens', () => {
+  const t = ficha();
+  assert.deepStrictEqual([t.nome, t.jogador, t.raca, t.classe, t.nivel, t.divindade], ['Golem de Teste', 'Jogadora', 'Golem', 'Arcanista', 5, 'Deusa do Saber']);
+  assert.deepStrictEqual(t.attrs.FOR, { score: 15, mod: 2 });
+  assert.deepStrictEqual(t.attrs.CAR, { score: 19, mod: 4 });
+  assert.deepStrictEqual(t.pv, { max: 20, cur: 17 });
+  assert.deepStrictEqual(t.pm, { max: 39, cur: 30 });
+  assert.deepStrictEqual([t.tamanho.nome, t.tamanho.furtividade, t.tamanho.manobra, t.deslocamento, t.xp], ['Grande', -2, 2, 6, 666666]);
+  assert.deepStrictEqual(t.equipamento.map((e) => e.item), ['Mochila', 'Corda', 'Poção de cura']);
+  assert.strictEqual(t.equipamento[1].peso, 2);
+});
+
+test('as contas batem com a ficha impressa: Defesa 32, carga 45/150, CD 16, perícias', () => {
+  const t = ficha();
+  assert.strictEqual(X.defesa(t), 32);                       // 10 + Des 1 + armadura 4 + escudo 2 + outros 15
+  assert.strictEqual(X.cargaMax(t), 45);                      // 3 × Força 15
+  assert.strictEqual(X.levantar(t), 150);                     // 10 × Força 15
+  assert.strictEqual(X.cdMagia(t), 16);                       // 10 + ½ nível 2 + Car 4
+  const p = (id) => X.totalPericia(t, id);
+  assert.strictEqual(p('acrobacia'), 0);                      // 2 + 1 - penalidade de armadura 3
+  assert.strictEqual(p('atletismo'), 4);
+  assert.strictEqual(p('fortitude'), 4);
+  assert.strictEqual(p('furtividade'), -2);                   // 2 + 1 - 3 - 2 (tamanho Grande)
+  assert.strictEqual(p('iniciativa'), 9);                     // 2 + 1 + 6
+  assert.strictEqual(p('investigacao'), 12);                  // 2 + 2 + 8
+  assert.strictEqual(p('luta'), 4);
+  assert.strictEqual(p('pontaria'), 3);
+  assert.strictEqual(p('oficio1'), 16);                       // treinada: 2 + 2 + 2 + 10
+  assert.strictEqual(p('sobrevivencia'), 5);                  // treinada: 2 + 1 + 2
+  assert.strictEqual(p('misticismo'), 0, 'só treinado e sem treino: 0');
+  assert.strictEqual(p('conhecimento'), 0);
+  assert.strictEqual(p('adestramento'), 0);
+});
+
+test('treino cresce com o nível e "sem treino" some nas perícias só-treinadas', () => {
+  const t = X.clean(Object.assign({}, ficha(), { nivel: 7 }));
+  assert.strictEqual(X.bonusTreino(t), 4);
+  assert.strictEqual(X.bonusTreino(X.clean(Object.assign({}, t, { nivel: 15 }))), 6);
+  assert.strictEqual(X.bonusTreino(X.clean(Object.assign({}, t, { nivel: 2 }))), 2);
+  t.pericias.misticismo.treinada = true;
+  assert.strictEqual(X.totalPericia(t, 'misticismo'), 3 + 2 + 4 + 10); // ½ 7 = 3, Int 2, treino 4, outros 10
+});
+
+test('ataque: Luta/Pontaria/Mágico/fixo, margem e multiplicador do crítico, receita do d20', () => {
+  const t = ficha();
+  const [cajado, anel, arco] = t.ataques;
+  assert.deepStrictEqual([cajado.teste, anel.teste, arco.teste], ['luta', 'magico', 'pontaria']);
+  assert.strictEqual(X.ataqueBonus(t, cajado), 4);            // Luta
+  assert.strictEqual(X.ataqueBonus(t, anel), 2 + 4);          // ½ nível + atributo-chave
+  assert.strictEqual(X.ataqueBonus(t, arco), 3);              // Pontaria
+  assert.deepStrictEqual(X.parseCritico('19/x3'), { margem: 19, mult: 3 });
+  assert.deepStrictEqual(X.parseCritico('x4'), { margem: 20, mult: 4 });
+  assert.deepStrictEqual(X.parseCritico('18'), { margem: 18, mult: 2 });
+  assert.deepStrictEqual(X.parseCritico(''), { margem: 20, mult: 2 });
+  assert.deepStrictEqual(X.parseCritico('lixo'), { margem: 20, mult: 2 });
+  const spec = X.ataqueSpec(t, anel);
+  assert.deepStrictEqual([spec.dice[0].sides, spec.mod, spec.crit], [20, 6, 19]);
+  assert.strictEqual(X.ataqueSpec(t, Object.assign({}, anel, { teste: 'fixo', bonus: 3 })).mod, 3);
+});
+
+test('dano: normal e crítico (multiplica os dados, não o modificador); texto bagunçado é entendido ou recusado', () => {
+  const t = ficha();
+  const cajado = t.ataques[0], anel = t.ataques[1];
+  assert.strictEqual(T.Dice.label(X.danoSpec(cajado, false)), '1d6');
+  assert.strictEqual(T.Dice.label(X.danoSpec(cajado, true)), '1d6 ×2');
+  assert.strictEqual(T.Dice.label(X.danoSpec(anel, true)), '1d8 ×3', 'crítico 19/x3 usa ×3');
+  const mod = { dano: '2d8 + 6?', critico: 'x2' };
+  assert.strictEqual(T.Dice.label(X.danoSpec(mod, true)), '2d8 ×2 + 6');
+  assert.strictEqual(X.danoSpec({ dano: '', critico: '' }, false), null);
+  assert.strictEqual(X.danoSpec({ dano: 'muito', critico: '' }, false), null);
+  assert.ok(X.danoSpec({ dano: '1d6 + 1d8', critico: '' }, false));
+});
+
+test('perícia vira um d20 + total; magia vira dados, com PM extra somando os dados por PM', () => {
+  const t = ficha();
+  assert.strictEqual(X.periciaSpec(t, 'investigacao').mod, 12);
+  const explosao = t.magias.find((m) => /Explos/.test(m.nome));
+  assert.deepStrictEqual([explosao.pm, explosao.tipo, explosao.dados, explosao.porPm], [1, 'dano', '2d6+1d8', '1d6']);
+  assert.strictEqual(T.Dice.label(X.magiaSpec(explosao, 0)), '2d6 + 1d8');
+  assert.strictEqual(T.Dice.label(X.magiaSpec(explosao, 2)), '4d6 + 1d8', '+1d6 por PM extra, 2 PM extras');
+  const cura = t.magias.find((m) => /Curar/.test(m.nome));
+  assert.strictEqual(cura.tipo, 'cura');
+  assert.strictEqual(cura.porPm, '1d8+1'); assert.strictEqual(T.Dice.label(X.magiaSpec(cura, 1)), '3d8 + 3');
+  assert.strictEqual(X.magiaSpec({ dados: '', porPm: '' }, 0), null);
+});
+
+test('as magias do campo de texto viram uma lista: custo, tipo, dados e descrição', () => {
+  const m = ficha().magias;
+  assert.deepStrictEqual(m.map((x) => x.nome), ['Explosão de Chamas', 'Curar Ferimentos', 'Visão Mística', 'Bola de Fogo']);
+  assert.strictEqual(m.find((x) => x.nome === 'Visão Mística').tipo, 'outro');
+  assert.strictEqual(m.find((x) => x.nome === 'Bola de Fogo').pm, 2);
+  assert.match(m.find((x) => x.nome === 'Bola de Fogo').descricao, /6d6/);
+  assert.deepStrictEqual(X.parseMagias(''), []);
+  assert.deepStrictEqual(X.parseMagias('nada de magias aqui'), []);
+});
+
+test('PV e PM: dano, cura, limites e gasto de PM', () => {
+  let t = ficha();
+  t = X.mudaPv(t, -5); assert.strictEqual(t.pv.cur, 12);
+  t = X.mudaPv(t, +100); assert.strictEqual(t.pv.cur, 20, 'cura não passa do máximo');
+  t = X.mudaPv(t, -999); assert.strictEqual(t.pv.cur, 0, 'dano não passa de zero');
+  assert.strictEqual(X.gastaPm(t, 31), null, 'PM insuficiente');
+  assert.strictEqual(X.gastaPm(t, 30).pm.cur, 0);
+  assert.strictEqual(X.mudaPm(t, +100).pm.cur, 39);
+  assert.strictEqual(ficha().pv.cur, 17, 'a ficha original não muda');
+});
+
+test('o resumo para o mestre é curto e tem o necessário', () => {
+  const s = X.toSimple(ficha());
+  assert.deepStrictEqual([s.name, s.hp, s.pm, s.defense, s.attrs.FOR, s.attrs.CAR], ['Golem de Teste', { cur: 17, max: 20 }, { cur: 30, max: 39 }, 32, 2, 4]);
+  assert.ok(JSON.stringify(s).length < 3000);
+  assert.ok(T.Sheets.clean(Object.assign({ id: 'x1', owner: 'p' }, s)), 'serve para a ficha simples do app');
+});
+
+test('limpeza: lixo, números absurdos, textos gigantes e listas enormes são contidos', () => {
+  const t = X.clean({ nome: 'x'.repeat(999), nivel: 99, attrs: { FOR: { score: 9999, mod: -9999 } }, pv: { max: 5, cur: 99 }, ataques: new Array(50).fill({ nome: 'a', dano: '1d6', teste: 'x' }), equipamento: new Array(99).fill({ item: 'i', peso: 'x' }),
+    magias: new Array(99).fill({ nome: 'm', tipo: 'explodir' }), textos: { anotacoes: 'y'.repeat(99999) }, pericias: { luta: { atr: 'XXX', outros: 99999 } } });
+  assert.strictEqual(t.nome.length, X.LIM.curto); assert.strictEqual(t.nivel, 20);
+  assert.ok(t.attrs.FOR.score <= 60 && t.attrs.FOR.mod >= -20);
+  assert.deepStrictEqual(t.pv, { max: 5, cur: 5 });
+  assert.strictEqual(t.ataques.length, X.LIM.ataques); assert.strictEqual(t.ataques[0].teste, 'luta');
+  assert.strictEqual(t.equipamento.length, X.LIM.equip); assert.strictEqual(t.magias.length, X.LIM.magias); assert.strictEqual(t.magias[0].tipo, 'outro');
+  assert.strictEqual(t.textos.anotacoes.length, X.LIM.texto);
+  assert.strictEqual(t.pericias.luta.atr, 'FOR'); assert.ok(t.pericias.luta.outros <= 99);
+  for (const x of [null, undefined, 5, 'x', [], {}]) assert.ok(X.clean(x).pv.max >= 0);
+  assert.deepStrictEqual(Object.keys(X.clean({}).pericias).length, 30);
+  assert.ok(JSON.stringify(X.clean(JSON.parse(JSON.stringify(ficha())))).length < 24000, 'cabe no armazenamento');
+});
+
+test('sobrecarga: carga acima do máximo é avisada', () => {
+  const t = ficha();
+  assert.ok(!X.sobrecarregado(t));
+  t.equipamento.push({ item: 'pedra enorme', peso: 100 });
+  assert.ok(X.sobrecarregado(t));
+});
+console.log('\n' + passed + ' testes passaram.');
