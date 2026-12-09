@@ -371,6 +371,67 @@ test('máscara da neblina: empacota, desempacota e recusa lixo', () => {
   assert.strictEqual(T.Fog.unpackMask('999999999', 5), null);
 });
 
+test('imagem de fundo: chega em partes, confere com o resumo assinado; adulterada, sem assinatura e grande demais não valem', async () => {
+  const m = mesa();
+  const mestre = m.add('mestre', { keyStore: memKey() }), p1 = m.add('p1');
+  const got = [];
+  p1.net.onBackground((url, cal) => got.push([url, cal]));
+  await mestre.net.becomeMaster(mapa().state);
+  m.join(p1); await quiet();
+  const img = 'data:image/jpeg;base64,' + 'QUJD'.repeat(9000); // ~36 mil letras, 4 partes
+  assert.ok((await mestre.net.sendBackground(img, { cellPx: 50, ox: 10, oy: 20 })).ok);
+  await quiet();
+  assert.strictEqual(got.length, 1);
+  assert.strictEqual(got[0][0], img);
+  assert.deepStrictEqual(got[0][1], { cellPx: 50, ox: 10, oy: 20 });
+  const parts = m.wire.filter((w) => w.to === 'p1' && w.data.t === 'map-bgpart');
+  assert.ok(parts.length >= 3 && parts.every((w) => Buffer.byteLength(JSON.stringify(w.data)) < 16 * 1024));
+  // recusas
+  assert.ok(!(await mestre.net.sendBackground('data:text/html;base64,AAAA', { cellPx: 50, ox: 0, oy: 0 })).ok, 'não é imagem');
+  assert.ok(!(await mestre.net.sendBackground('data:image/jpeg;base64,' + 'A'.repeat(500000), { cellPx: 50, ox: 0, oy: 0 })).ok, 'grande demais');
+  assert.ok(!(await mestre.net.sendBackground(img, { cellPx: 1, ox: 0, oy: 0 })).ok, 'calibração inválida');
+  // parte adulterada: o resumo não bate e nada é usado
+  const m2 = mesa('sala-bg2');
+  const mm = m2.add('mestre', { keyStore: memKey() }), pp = m2.add('p1');
+  const got2 = [];
+  pp.net.onBackground((u) => got2.push(u));
+  m2.tamper = (from, to, d) => { if (d.t === 'map-bgpart' && d.i === 1) d.data = d.data.replace(/Q/g, 'R'); };
+  await mm.net.becomeMaster(mapa().state);
+  m2.join(pp); await quiet();
+  await mm.net.sendBackground(img, { cellPx: 50, ox: 0, oy: 0 });
+  await quiet();
+  assert.strictEqual(got2.length, 0);
+  assert.ok(pp.notices.some((x) => /não confere/.test(x)));
+  // jogador forjando partes e meta: nada chega
+  const m3 = mesa('sala-bg3');
+  const m3m = m3.add('mestre', { keyStore: memKey() }), p3 = m3.add('p1');
+  const got3 = [];
+  p3.net.onBackground((u) => got3.push(u));
+  await m3m.net.becomeMaster(mapa().state);
+  m3.join(p3); await quiet();
+  p3.net.receive('p1', { t: 'map-bgpart', hash: 'a'.repeat(64), i: 0, n: 1, data: 'data:image/png;base64,AAAA' });
+  p3.net.receive('p1', { t: 'map-aux', kind: 'bg', data: { hash: 'a'.repeat(64), n: 1, cal: { cellPx: 50, ox: 0, oy: 0 } }, at: Date.now() + 1000, sig: 'AAAA' });
+  await quiet();
+  assert.strictEqual(got3.length, 0);
+});
+
+test('imagem de fundo: quem entra depois recebe; remover avisa os jogadores', async () => {
+  const m = mesa();
+  const mestre = m.add('mestre', { keyStore: memKey() }), p1 = m.add('p1');
+  await mestre.net.becomeMaster(mapa().state);
+  m.join(p1); await quiet();
+  const img = 'data:image/png;base64,' + 'QUJD'.repeat(5000);
+  await mestre.net.sendBackground(img, { cellPx: 64, ox: 0, oy: 0 });
+  await quiet();
+  const tarde = m.add('tarde'); const got = [];
+  tarde.net.onBackground((u) => got.push(u));
+  m.join(tarde); await quiet();
+  assert.deepStrictEqual(got, [img]);
+  await mestre.net.sendBackground(null);
+  await quiet();
+  assert.strictEqual(got[got.length - 1], null);
+});
+
 test('quando o mestre sai, o último mapa fica para ver e o jogador é avisado', async () => {
   const m = mesa();
   const mestre = m.add('mestre', { keyStore: memKey() }), p1 = m.add('p1');

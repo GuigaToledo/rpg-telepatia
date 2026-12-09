@@ -497,6 +497,57 @@
     status('Mapa importado.');
   }
 
+  // ---------- imagem de fundo ----------
+  let bgImg = null;     // imagem (já reduzida) mostrada por baixo do mapa
+  let bgUrl = '';
+  let bgCalLast = null;
+  function showBg(url, cal) {
+    bgCalLast = cal || null;
+    if (!url) { bgImg = null; bgUrl = ''; if (view) view.setBackground(null); $('map-bg-ctl').hidden = true; return; }
+    const img = new Image();
+    img.onload = () => { bgImg = img; bgUrl = url; if (view) view.setBackground(img, cal); };
+    img.src = url;
+  }
+  const bgCal = () => ({ cellPx: Number($('map-bg-cell').value), ox: Number($('map-bg-ox').value) || 0, oy: Number($('map-bg-oy').value) || 0 });
+  // Reduz a imagem para caber na mesa (até ~300 mil letras): lado maior 1400 px, JPEG com qualidade decrescente.
+  function shrink(img) {
+    const k = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    for (let q = 0.75; q >= 0.3; q -= 0.15) { const url = c.toDataURL('image/jpeg', q); if (url.length <= 300000) return { url, w: c.width, h: c.height }; }
+    const small = document.createElement('canvas'); small.width = Math.round(c.width / 2); small.height = Math.round(c.height / 2);
+    small.getContext('2d').drawImage(c, 0, 0, small.width, small.height);
+    return { url: small.toDataURL('image/jpeg', 0.5), w: small.width, h: small.height };
+  }
+  function pickBackground(file) {
+    if (!file) return;
+    if (file.size > 12 * 1024 * 1024) { status('Imagem grande demais (máx. 12 MB).'); return; }
+    const src = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(src);
+      const s = shrink(img);
+      const g = state().grid;
+      $('map-bg-cell').value = Math.max(8, Math.round(s.w / g.w)); $('map-bg-ox').value = 0; $('map-bg-oy').value = 0;
+      $('map-bg-ctl').hidden = false;
+      showBg(s.url, bgCal());
+      status('Ajuste os pixels por célula e o deslocamento até a grade bater com a imagem; depois envie aos jogadores.');
+    };
+    img.onerror = () => { URL.revokeObjectURL(src); status('Não consegui abrir essa imagem.'); };
+    img.src = src;
+  }
+  function previewBg() { if (bgImg && view) { bgCalLast = bgCal(); view.setBackground(bgImg, bgCalLast); } }
+  async function sendBg() {
+    if (!bgUrl) return;
+    const r = await net().sendBackground(bgUrl, bgCal());
+    status(r.ok ? 'Fundo enviado aos jogadores.' : 'Não deu: ' + r.why + '.');
+  }
+  function removeBg() {
+    showBg(null);
+    if (role() === 'master') net().sendBackground(null);
+  }
+
   // ---------- versões do mapa ----------
   let versions = null;
   function paintVersions() {
@@ -549,6 +600,7 @@
 
   function start() {
     view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint });
+    if (bgImg && bgCalLast) view.setBackground(bgImg, bgCalLast);
   }
 
   // Abre o último mapa usado; se não houver nenhum guardado, o mapa de teste.
@@ -611,6 +663,11 @@
     document.querySelectorAll('#map-edit [data-tool]').forEach((b) => b.addEventListener('click', () => { setTool(b.dataset.tool); }));
     $('map-undo').addEventListener('click', () => { editor.undo(); });
     $('map-redo').addEventListener('click', () => { editor.redo(); });
+    $('map-bg-file').addEventListener('change', (e) => { pickBackground(e.target.files[0]); e.target.value = ''; });
+    ['map-bg-cell', 'map-bg-ox', 'map-bg-oy'].forEach((i) => $(i).addEventListener('input', previewBg));
+    $('map-bg-apply').addEventListener('click', sendBg);
+    $('map-bg-del').addEventListener('click', removeBg);
+    net().onBackground((url, cal) => { if (role() === 'player') showBg(url, cal); });
     $('map-ver-save').addEventListener('click', () => editor && saveVersion());
     $('map-ver-restore').addEventListener('click', () => editor && restoreVersion());
     $('map-new').addEventListener('click', () => editor && newMap());
@@ -647,6 +704,7 @@
     close();
     selected = null; hover = null;
     turns = null;
+    showBg(null);
     fxPending = null;
     if (fx) fx.clear();
     if (view) view.setFog('');

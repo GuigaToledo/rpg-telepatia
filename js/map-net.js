@@ -81,10 +81,11 @@
       peers.forEach((p) => api.send(p, { t: 'master-hello', pub: net.identity.pub }));
       await sendState(peers, !only);
       for (const kind of Object.keys(auxSent)) await sendAux(kind, auxSent[kind].data, peers, true);
+      if (bgSent) peers.forEach((p) => sendBgParts(p));
     }
 
     // Dados extras do mestre (hoje: 'turns'), assinados do mesmo jeito. Só tipos conhecidos, com tamanho limitado.
-    const AUX = ['turns', 'fx', 'campaign'];
+    const AUX = ['turns', 'fx', 'campaign', 'bg'];
     const EPHEMERAL = ['fx'];   // acontece uma vez: não é reenviado a quem chega depois
     const auxSent = {};   // mestre: último dado de cada tipo (reenviado a quem chega)
     const auxAt = {};     // jogador: `at` do último aceito de cada tipo
@@ -104,10 +105,75 @@
       if (!(await S.verify(net.master.pub, { k: 'map-aux', room: api.room(), at: data.at, kind: data.kind, data: data.data }, data.sig))) return refuse('assinatura inválida');
       if (data.at <= (auxAt[data.kind] || 0)) return false;
       auxAt[data.kind] = data.at;
+      if (data.kind === 'bg') { onBgMeta(data.data); return true; }
       emitAux(data.kind, data.data);
       return true;
     }
     const auxListeners = [];
+    // ---------- imagem de fundo (2.2) ----------
+    // O mestre manda a imagem (já reduzida, até BG_MAX letras) em pedaços; a assinatura vai só no resumo SHA-256 dela
+    // (dado extra 'bg'), e cada jogador confere que as partes batem com o resumo assinado antes de usar.
+    const BG_PART = 12000, BG_MAX = 400000;
+    const bgListeners = [];
+    let bgSent = null;            // mestre: { dataUrl, hash, n }
+    let bgMeta = null;            // jogador: meta assinada atual
+    let bgParts = null;           // jogador: partes recebidas
+    let bgDone = '';              // jogador: resumo da imagem já entregue (reenvios iguais são ignorados)
+    let bgEarly = null;           // jogador: partes que chegaram antes de a meta assinada terminar de ser conferida { hash, parts }
+    const okCal = (c) => c && Number.isFinite(c.cellPx) && c.cellPx >= 8 && c.cellPx <= 400 && Number.isFinite(c.ox) && Math.abs(c.ox) <= 5000 && Number.isFinite(c.oy) && Math.abs(c.oy) <= 5000;
+    const okImage = (u) => typeof u === 'string' && u.length <= BG_MAX && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
+    async function sha256hex(text) {
+      const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    function sendBgParts(peer) {
+      for (let i = 0; i < bgSent.n; i++) api.send(peer, { t: 'map-bgpart', hash: bgSent.hash, i, n: bgSent.n, data: bgSent.dataUrl.slice(i * BG_PART, (i + 1) * BG_PART) });
+    }
+    // Define (ou, com dataUrl nulo, remove) o fundo da mesa. cal = { cellPx, ox, oy }.
+    async function sendBackground(dataUrl, cal) {
+      if (net.role !== 'master') return { ok: false, why: 'só o mestre' };
+      if (dataUrl === null) { bgSent = null; await sendAux('bg', null); return { ok: true }; }
+      if (!okImage(dataUrl)) return { ok: false, why: 'imagem grande demais ou formato não aceito (use JPEG, PNG ou WebP até ~300 KB)' };
+      if (!okCal(cal)) return { ok: false, why: 'calibração inválida' };
+      const hash = await sha256hex(dataUrl);
+      bgSent = { dataUrl, hash, n: Math.ceil(dataUrl.length / BG_PART) };
+      await sendAux('bg', { hash, n: bgSent.n, cal });
+      api.peers().forEach(sendBgParts);
+      return { ok: true };
+    }
+    function onBgMeta(meta) {
+      if (meta && meta.hash === bgDone) return; // a mesma imagem de novo (mestre reenviou): nada a fazer
+      bgParts = null;
+      if (meta === null || meta === undefined) { bgMeta = null; bgDone = ''; bgListeners.forEach((fn) => fn(null, null)); return; }
+      if (!meta || typeof meta.hash !== 'string' || !/^[a-f0-9]{64}$/.test(meta.hash) || !Number.isInteger(meta.n) || meta.n < 1 || meta.n > Math.ceil(BG_MAX / BG_PART) || !okCal(meta.cal)) return;
+      bgMeta = { hash: meta.hash, n: meta.n, cal: { cellPx: meta.cal.cellPx, ox: meta.cal.ox, oy: meta.cal.oy } };
+      bgParts = new Array(meta.n);
+      const early = bgEarly && bgEarly.hash === meta.hash ? bgEarly.parts : null;
+      bgEarly = null;
+      if (early) early.forEach((d) => { if (d && d.n === meta.n) onBgPart(d); });
+    }
+    async function onBgPart(data) {
+      if (net.role === 'master' || data.hash === bgDone) return;
+      if (!bgMeta || !bgParts) { // a conferência da assinatura ainda não terminou: guarda um pouco, só uma imagem por vez
+        if (typeof data.hash !== 'string' || !/^[a-f0-9]{64}$/.test(data.hash) || !Number.isInteger(data.n) || data.n < 1 || data.n > Math.ceil(BG_MAX / BG_PART) || !Number.isInteger(data.i) || data.i < 0 || data.i >= data.n || typeof data.data !== 'string' || data.data.length > BG_PART) return;
+        if (!bgEarly || bgEarly.hash !== data.hash) bgEarly = { hash: data.hash, parts: new Array(data.n) };
+        bgEarly.parts[data.i] = data;
+        return;
+      }
+      if (data.hash !== bgMeta.hash || data.n !== bgMeta.n) return;
+      if (!Number.isInteger(data.i) || data.i < 0 || data.i >= bgMeta.n || typeof data.data !== 'string' || data.data.length > BG_PART) return;
+      bgParts[data.i] = data.data;
+      for (let i = 0; i < bgMeta.n; i++) if (bgParts[i] === undefined) return; // (some() pula buracos de arrays esparsos)
+      // completou: tira as partes e marca como entregue AGORA (antes de qualquer espera), para repetições não entregarem de novo
+      const url = bgParts.join('');
+      const meta = bgMeta;
+      bgParts = null;
+      bgDone = meta.hash;
+      if (!okImage(url) || (await sha256hex(url)) !== meta.hash) { if (bgDone === meta.hash) bgDone = ''; return refuse('imagem de fundo não confere'); }
+      const cal = meta.cal;
+      bgListeners.forEach((fn) => { try { fn(url, cal); } catch (err) { console.warn('map-net', err); } });
+    }
+
     const emitAux = (kind, data) => auxListeners.forEach((fn) => { try { fn(kind, data); } catch (err) { console.warn('map-net', err); } });
 
     // Neblina (Fase 3): com ela ligada, cada jogador recebe SÓ o que os tokens dele enxergam (filtrado aqui, antes de enviar).
@@ -304,6 +370,7 @@
       if (data.t === 'map-state') return onState(peer, data);
       if (data.t === 'map-op') return onOp(data);
       if (data.t === 'map-aux') return onAux(data);
+      if (data.t === 'map-bgpart') return onBgPart(data);
       return Promise.resolve();
     }
 
@@ -312,7 +379,7 @@
       assembling.clear(); served.clear(); noticed.clear();
       pending = []; sentVersion = -1; forceFull = false;
       Object.keys(auxSent).forEach((k) => delete auxSent[k]); Object.keys(auxAt).forEach((k) => delete auxAt[k]);
-      net.role = 'none'; net.state = null; net.lastAt = 0; net.master = null; net.fog = { on: false, radius: 8 }; net.fogMask = ''; explored.clear();
+      net.role = 'none'; net.state = null; net.lastAt = 0; net.master = null; net.fog = { on: false, radius: 8 }; net.fogMask = ''; explored.clear(); bgSent = null; bgMeta = null; bgParts = null; bgEarly = null; bgDone = '';
     }
 
     // Assinatura e conferência para outras mensagens do mestre (respostas às propostas).
@@ -327,7 +394,7 @@
     // Quem está na mesa agora, para o mestre escolher o dono de cada token.
     const peerList = () => api.peers().map((id) => ({ id, name: api.peerName(id) }));
 
-    return Object.assign(net, { setFog, sendAux, onAux: (fn) => auxListeners.push(fn), selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
+    return Object.assign(net, { sendBackground, onBackground: (fn) => bgListeners.push(fn), setFog, sendAux, onAux: (fn) => auxListeners.push(fn), selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
   }
 
   T.MapNet = { PART, MAX_PARTS, MAX_OPS, create };

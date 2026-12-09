@@ -487,3 +487,6 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 .sheet-panel textarea { width: 100%; margin-top: 6px; }
 .sheet-card { padding: 6px 8px; margin: 4px 0; border: 1px solid #ffffff22; border-radius: 8px; font-size: 13px; }
 #map-fx-kind { width: auto; height: 30px; padding: 0 6px; }
+#map-bg-ctl { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+#map-bg-ctl[hidden] { display: none; }
+#map-bg-ctl input { width: 70px; height: 30px; padding: 0 6px; }

@@ -141,6 +141,7 @@
     let pinch = null;
     let mode = 'top';      // 'top' | 'iso'
     const proj = () => (mode === 'iso' ? iso(camera) : top(camera));
+    let bg = null;         // imagem de fundo (só na vista de cima): { img, cal: { cellPx, ox, oy } }
     let fog = '';          // máscara '0'/'1' por célula: '0' = fora de vista (escurece); vazia = sem neblina
     let paintMode = false; // true: um dedo/mouse pinta (onPaint) em vez de arrastar o mapa
     let painting = false;
@@ -174,6 +175,11 @@
       const first = !state || state.id !== (next && next.id);
       state = next;
       if (first) { overlay = { selected: null, path: null, ok: true, hover: null }; fitted = false; if (width) fit(); }
+      invalidate();
+    }
+
+    function setBackground(img, cal) {
+      bg = img && cal ? { img, cal } : null;
       invalidate();
     }
 
@@ -218,6 +224,12 @@
       const p = top(camera);
       const v = visible(camera, g, width, height);
 
+      // imagem de fundo: o ponto (ox, oy) da imagem fica no canto da célula (0, 0); cellPx pixels da imagem = 1 célula
+      if (bg && bg.img.width) {
+        const k = s / bg.cal.cellPx;
+        const [bx, by] = p.toPixel(0, 0);
+        ctx.drawImage(bg.img, bx - bg.cal.ox * k, by - bg.cal.oy * k, bg.img.width * k, bg.img.height * k);
+      }
       // terreno: células do mesmo tipo em sequência viram um retângulo só
       for (let y = v.y0; y < v.y1; y++) {
         let x = v.x0;
@@ -226,8 +238,11 @@
           let end = x + 1;
           while (end < v.x1 && state.terrain[y * g.w + end] === c) end++;
           const [px, py] = p.toPixel(x, y);
+          if (bg && c === '.') { x = end; continue; } // chão comum: aparece a imagem
+          ctx.globalAlpha = bg ? 0.5 : 1;
           ctx.fillStyle = TERRAIN_COLOR[c] || COLORS.floor;
           ctx.fillRect(px, py, (end - x) * s + 0.5, s + 0.5);
+          ctx.globalAlpha = 1;
           x = end;
         }
       }
@@ -542,7 +557,7 @@
 
     // centro de uma célula na tela (para efeitos desenhados por cima)
     const cellCenter = (x, y) => proj().toPixel(x + 0.5, y + 0.5);
-    return { cellCenter, setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
+    return { setBackground, cellCenter, setState, setOverlay, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
   }
 
   T.MapView = { MIN_SCALE, MAX_SCALE, ISO_WALL, top, iso, fitIso, limitIso, nearestEdge, fitCamera, zoomAt, limit, visible, create };

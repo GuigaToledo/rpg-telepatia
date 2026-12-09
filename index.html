@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="c588f425864a">
+<meta name="versao" content="78c6ac738eef">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=c588f425864a">
+<link rel="stylesheet" href="style.css?v=78c6ac738eef">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -201,6 +201,16 @@
             <select id="map-size" aria-label="Tamanho do mapa novo"><option value="20x15">20×15</option><option value="30x20" selected>30×20</option><option value="40x30">40×30</option><option value="60x40">60×40</option></select>
             <button type="button" class="btn small" id="map-new">Novo mapa</button>
             <select id="map-gen-kind" aria-label="Modelo para gerar"><option value="masmorra">Masmorra</option><option value="floresta">Floresta</option><option value="taverna">Taverna</option></select>
+            <span class="map-file">
+              <label class="btn small" title="Foto ou ilustração por baixo do mapa (só na vista de cima)">Fundo<input type="file" id="map-bg-file" accept="image/png,image/jpeg,image/webp" hidden></label>
+              <span id="map-bg-ctl" hidden>
+                <input id="map-bg-cell" type="number" min="8" max="400" step="1" title="Tamanho de uma célula na imagem, em pixels" aria-label="Pixels por célula">
+                <input id="map-bg-ox" type="number" step="1" title="Deslocamento horizontal da grade, em pixels da imagem" aria-label="Deslocamento X">
+                <input id="map-bg-oy" type="number" step="1" title="Deslocamento vertical da grade, em pixels da imagem" aria-label="Deslocamento Y">
+                <button type="button" class="btn small primary" id="map-bg-apply">Enviar aos jogadores</button>
+                <button type="button" class="btn small" id="map-bg-del">Tirar fundo</button>
+              </span>
+            </span>
             <span class="map-file">
               <select id="map-ver" aria-label="Versões guardadas deste mapa" title="Versões guardadas deste mapa neste aparelho"></select>
               <button type="button" class="btn small" id="map-ver-save" title="Guardar uma versão do mapa como está agora">Guardar versão</button>
@@ -559,48 +569,48 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=c588f425864a"></script>
-<script src="js/logs.js?v=c588f425864a"></script>
-<script src="js/config.js?v=c588f425864a"></script>
-<script src="js/login.js?v=c588f425864a"></script>
-<script src="js/media.js?v=c588f425864a"></script>
-<script src="js/quality.js?v=c588f425864a"></script>
-<script src="js/net.js?v=c588f425864a"></script>
-<script src="js/dice.js?v=c588f425864a"></script>
-<script src="js/chat.js?v=c588f425864a"></script>
-<script src="js/chat-ui.js?v=c588f425864a"></script>
-<script src="js/music.js?v=c588f425864a"></script>
-<script src="js/recovery.js?v=c588f425864a"></script>
-<script src="js/appaudio.js?v=c588f425864a"></script>
-<script src="js/update.js?v=c588f425864a"></script>
-<script src="js/fallback.js?v=c588f425864a"></script>
-<script src="js/dice-net.js?v=c588f425864a"></script>
-<script src="js/dice-anim.js?v=c588f425864a"></script>
-<script src="js/map-model.js?v=c588f425864a"></script>
-<script src="js/los.js?v=c588f425864a"></script>
-<script src="js/fog.js?v=c588f425864a"></script>
-<script src="js/session.js?v=c588f425864a"></script>
-<script src="js/map-net.js?v=c588f425864a"></script>
-<script src="js/mapgen.js?v=c588f425864a"></script>
-<script src="js/campaign.js?v=c588f425864a"></script>
-<script src="js/campaign-ui.js?v=c588f425864a"></script>
-<script src="js/fx.js?v=c588f425864a"></script>
-<script src="js/map-versions.js?v=c588f425864a"></script>
-<script src="js/turns.js?v=c588f425864a"></script>
-<script src="js/sheets.js?v=c588f425864a"></script>
-<script src="js/sheets-ui.js?v=c588f425864a"></script>
-<script src="js/rules.js?v=c588f425864a"></script>
-<script src="js/rules-t20.js?v=c588f425864a"></script>
-<script src="js/combat-ui.js?v=c588f425864a"></script>
-<script src="js/proposals.js?v=c588f425864a"></script>
-<script src="js/intent.js?v=c588f425864a"></script>
-<script src="js/voice.js?v=c588f425864a"></script>
-<script src="js/map-move.js?v=c588f425864a"></script>
-<script src="js/map-editor.js?v=c588f425864a"></script>
-<script src="js/map-store.js?v=c588f425864a"></script>
-<script src="js/map-view.js?v=c588f425864a"></script>
-<script src="js/map-ui.js?v=c588f425864a"></script>
-<script src="js/dice-ui.js?v=c588f425864a"></script>
-<script src="js/app.js?v=c588f425864a"></script>
+<script src="vendor/mqtt.min.js?v=78c6ac738eef"></script>
+<script src="js/logs.js?v=78c6ac738eef"></script>
+<script src="js/config.js?v=78c6ac738eef"></script>
+<script src="js/login.js?v=78c6ac738eef"></script>
+<script src="js/media.js?v=78c6ac738eef"></script>
+<script src="js/quality.js?v=78c6ac738eef"></script>
+<script src="js/net.js?v=78c6ac738eef"></script>
+<script src="js/dice.js?v=78c6ac738eef"></script>
+<script src="js/chat.js?v=78c6ac738eef"></script>
+<script src="js/chat-ui.js?v=78c6ac738eef"></script>
+<script src="js/music.js?v=78c6ac738eef"></script>
+<script src="js/recovery.js?v=78c6ac738eef"></script>
+<script src="js/appaudio.js?v=78c6ac738eef"></script>
+<script src="js/update.js?v=78c6ac738eef"></script>
+<script src="js/fallback.js?v=78c6ac738eef"></script>
+<script src="js/dice-net.js?v=78c6ac738eef"></script>
+<script src="js/dice-anim.js?v=78c6ac738eef"></script>
+<script src="js/map-model.js?v=78c6ac738eef"></script>
+<script src="js/los.js?v=78c6ac738eef"></script>
+<script src="js/fog.js?v=78c6ac738eef"></script>
+<script src="js/session.js?v=78c6ac738eef"></script>
+<script src="js/map-net.js?v=78c6ac738eef"></script>
+<script src="js/mapgen.js?v=78c6ac738eef"></script>
+<script src="js/campaign.js?v=78c6ac738eef"></script>
+<script src="js/campaign-ui.js?v=78c6ac738eef"></script>
+<script src="js/fx.js?v=78c6ac738eef"></script>
+<script src="js/map-versions.js?v=78c6ac738eef"></script>
+<script src="js/turns.js?v=78c6ac738eef"></script>
+<script src="js/sheets.js?v=78c6ac738eef"></script>
+<script src="js/sheets-ui.js?v=78c6ac738eef"></script>
+<script src="js/rules.js?v=78c6ac738eef"></script>
+<script src="js/rules-t20.js?v=78c6ac738eef"></script>
+<script src="js/combat-ui.js?v=78c6ac738eef"></script>
+<script src="js/proposals.js?v=78c6ac738eef"></script>
+<script src="js/intent.js?v=78c6ac738eef"></script>
+<script src="js/voice.js?v=78c6ac738eef"></script>
+<script src="js/map-move.js?v=78c6ac738eef"></script>
+<script src="js/map-editor.js?v=78c6ac738eef"></script>
+<script src="js/map-store.js?v=78c6ac738eef"></script>
+<script src="js/map-view.js?v=78c6ac738eef"></script>
+<script src="js/map-ui.js?v=78c6ac738eef"></script>
+<script src="js/dice-ui.js?v=78c6ac738eef"></script>
+<script src="js/app.js?v=78c6ac738eef"></script>
 </body>
 </html>
