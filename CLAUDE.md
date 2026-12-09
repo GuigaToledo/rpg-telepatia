@@ -3,7 +3,7 @@
 - Site estático em JavaScript puro (sem npm, sem build). Os apps de Windows (Electron) e Android (WebView) abrem o
   site publicado, então o que vai para a `main` chega na hora a todos.
 - Antes de mexer no mapa, leia `docs/AUDITORIA.md` e `docs/FASE1_MAPA.md`. Siga as etapas na ordem, uma por vez.
-- Testes: `node tools/dados.test.js`, `node tools/mapa.test.js` `node tools/movimento.test.js`, `node tools/mapview.test.js` e `node tools/editor.test.js` `node tools/sync.test.js` e `node tools/propostas.test.js`.
+- Testes: `node tools/dados.test.js`, `node tools/mapa.test.js` `node tools/movimento.test.js`, `node tools/mapview.test.js` e `node tools/editor.test.js` `node tools/sync.test.js` `node tools/propostas.test.js` e `node tools/intent.test.js`.
 - Hook de commit: `git config core.hooksPath tools/hooks` (atualiza a versão e o `?v=` do `index.html`).
 - Nunca gerar custo: nada de serviço pago, plano, trial ou chave de API no código.
 - Visão geral, roadmap e prompts por etapa: `docs/README.md`. Siga `docs/IMPLEMENTACAO_CLAUDE_CODE.md`.

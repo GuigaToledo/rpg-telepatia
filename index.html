@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="6a7c30cba63e">
+<meta name="versao" content="1847ae535286">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=6a7c30cba63e">
+<link rel="stylesheet" href="style.css?v=1847ae535286">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -212,6 +212,11 @@
         <div id="map-cards" aria-live="polite"></div>
         <div class="map-ask" id="map-ask" hidden>
           <button type="button" class="btn small primary" id="map-propose">Pedir ao mestre para mover</button>
+        </div>
+        <div class="map-say" id="map-say" hidden>
+          <input id="map-say-text" type="text" maxlength="120" placeholder="Diga ou digite: ando 3 quadrados para o norte" aria-label="Comando do seu personagem">
+          <button type="button" class="btn small" id="map-say-go">Entender</button>
+          <button type="button" class="btn small" id="map-say-mic" hidden title="Falar um comando (em alguns navegadores o áudio vai ao serviço do fabricante)">🎤</button>
         </div>
         <p id="map-status" role="status"></p>
       </div>
@@ -482,33 +487,35 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=6a7c30cba63e"></script>
-<script src="js/logs.js?v=6a7c30cba63e"></script>
-<script src="js/config.js?v=6a7c30cba63e"></script>
-<script src="js/login.js?v=6a7c30cba63e"></script>
-<script src="js/media.js?v=6a7c30cba63e"></script>
-<script src="js/quality.js?v=6a7c30cba63e"></script>
-<script src="js/net.js?v=6a7c30cba63e"></script>
-<script src="js/dice.js?v=6a7c30cba63e"></script>
-<script src="js/chat.js?v=6a7c30cba63e"></script>
-<script src="js/chat-ui.js?v=6a7c30cba63e"></script>
-<script src="js/music.js?v=6a7c30cba63e"></script>
-<script src="js/recovery.js?v=6a7c30cba63e"></script>
-<script src="js/appaudio.js?v=6a7c30cba63e"></script>
-<script src="js/update.js?v=6a7c30cba63e"></script>
-<script src="js/fallback.js?v=6a7c30cba63e"></script>
-<script src="js/dice-net.js?v=6a7c30cba63e"></script>
-<script src="js/dice-anim.js?v=6a7c30cba63e"></script>
-<script src="js/map-model.js?v=6a7c30cba63e"></script>
-<script src="js/session.js?v=6a7c30cba63e"></script>
-<script src="js/map-net.js?v=6a7c30cba63e"></script>
-<script src="js/proposals.js?v=6a7c30cba63e"></script>
-<script src="js/map-move.js?v=6a7c30cba63e"></script>
-<script src="js/map-editor.js?v=6a7c30cba63e"></script>
-<script src="js/map-store.js?v=6a7c30cba63e"></script>
-<script src="js/map-view.js?v=6a7c30cba63e"></script>
-<script src="js/map-ui.js?v=6a7c30cba63e"></script>
-<script src="js/dice-ui.js?v=6a7c30cba63e"></script>
-<script src="js/app.js?v=6a7c30cba63e"></script>
+<script src="vendor/mqtt.min.js?v=1847ae535286"></script>
+<script src="js/logs.js?v=1847ae535286"></script>
+<script src="js/config.js?v=1847ae535286"></script>
+<script src="js/login.js?v=1847ae535286"></script>
+<script src="js/media.js?v=1847ae535286"></script>
+<script src="js/quality.js?v=1847ae535286"></script>
+<script src="js/net.js?v=1847ae535286"></script>
+<script src="js/dice.js?v=1847ae535286"></script>
+<script src="js/chat.js?v=1847ae535286"></script>
+<script src="js/chat-ui.js?v=1847ae535286"></script>
+<script src="js/music.js?v=1847ae535286"></script>
+<script src="js/recovery.js?v=1847ae535286"></script>
+<script src="js/appaudio.js?v=1847ae535286"></script>
+<script src="js/update.js?v=1847ae535286"></script>
+<script src="js/fallback.js?v=1847ae535286"></script>
+<script src="js/dice-net.js?v=1847ae535286"></script>
+<script src="js/dice-anim.js?v=1847ae535286"></script>
+<script src="js/map-model.js?v=1847ae535286"></script>
+<script src="js/session.js?v=1847ae535286"></script>
+<script src="js/map-net.js?v=1847ae535286"></script>
+<script src="js/proposals.js?v=1847ae535286"></script>
+<script src="js/intent.js?v=1847ae535286"></script>
+<script src="js/voice.js?v=1847ae535286"></script>
+<script src="js/map-move.js?v=1847ae535286"></script>
+<script src="js/map-editor.js?v=1847ae535286"></script>
+<script src="js/map-store.js?v=1847ae535286"></script>
+<script src="js/map-view.js?v=1847ae535286"></script>
+<script src="js/map-ui.js?v=1847ae535286"></script>
+<script src="js/dice-ui.js?v=1847ae535286"></script>
+<script src="js/app.js?v=1847ae535286"></script>
 </body>
 </html>

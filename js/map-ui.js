@@ -147,6 +147,7 @@
       const alerts = card.path.alerts.length ? ' · ' + card.path.alerts.join(', ') : '';
       what.textContent = card.name + ' (' + card.who + '): (' + card.from + ') → (' + card.to + ') · ' + card.path.cost + ' quadrado' + (card.path.cost > 1 ? 's' : '') + ', ' + meters(card.path.meters) + ' m' + alerts;
       what.title = 'Ver o caminho no mapa';
+      if (card.say) what.textContent += ' · disse: "' + card.say + '"';
       what.addEventListener('click', () => { view.setOverlay({ selected: card.tokenId, path: card.path.cells, ok: true }); });
       const note = document.createElement('input');
       note.type = 'text'; note.maxLength = 120; note.placeholder = 'Motivo ou pergunta';
@@ -190,9 +191,40 @@
 
   function sendProposal() {
     if (!askPath) return;
-    const r = T.proposals.propose(askPath.tokenId, askPath.cell);
+    const r = T.proposals.propose(askPath.tokenId, askPath.cell, askPath.say);
     status(r.ok ? 'Pedido enviado ao mestre. Aguarde a resposta.' : 'Não dá para pedir: ' + r.why + '.');
     if (r.ok) { askPath = null; paintAsk(); }
+  }
+
+  // ---------- comandos por voz ou texto (jogador) ----------
+  // Interpreta a frase aqui, mostra o caminho e espera o jogador confirmar em "Pedir ao mestre". Nunca move sozinho.
+  function myTokens() {
+    const s = state(), me = T.mapNet.selfId();
+    return s && me ? s.tokens.filter((t) => t.owner === me) : [];
+  }
+  function understand(text) {
+    const s = state();
+    const mine = myTokens();
+    if (!s || !mine.length) { status('Você ainda não tem um token neste mapa (peça ao mestre).'); return; }
+    const intent = T.Intent.parse(text, { tokens: s.tokens.map((t) => ({ id: t.id, name: t.name })), cell: s.grid.cell });
+    const t = (selected && mine.find((x) => x.id === selected)) || (mine.length === 1 ? mine[0] : null);
+    if (intent.type === 'rule-question') { status('Isso parece uma pergunta: nada foi feito.'); return; }
+    if (intent.type === 'talk') { status('Isso não parece uma ação: nada foi feito.'); return; }
+    if (intent.type === 'unclear') { status(intent.ask || 'Não entendi.'); return; }
+    if (intent.type !== 'move') { status('Entendi "' + intent.type + '", mas ataques, magias e interações entram numa fase futura. Fale com o mestre.'); return; }
+    if (!t) { status('Escolha qual token seu vai andar (toque nele) e diga de novo.'); return; }
+    const to = T.Intent.destination(intent, [t.x, t.y]);
+    const r = T.MapMove.path(s, t.id, to);
+    selected = t.id;
+    view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
+    askPath = r.ok ? { tokenId: t.id, cell: to, say: text.slice(0, 120) } : null;
+    paintAsk();
+    status(r.ok ? 'Entendi: ' + t.name + ' anda ' + intent.params.steps + ' para ' + intent.params.dir + '. ' + describe(r) + '. Confira e peça ao mestre.' : 'Entendi, mas ' + describe(r).toLowerCase());
+  }
+  function paintSay() {
+    const show = role() === 'player' && remote && myTokens().length > 0;
+    $('map-say').hidden = !show;
+    $('map-say-mic').hidden = !(show && T.Voice && T.Voice.supported());
   }
 
   // ---------- redesenho ----------
@@ -208,6 +240,7 @@
     paintTokenForm();
     paintCards();
     paintAsk();
+    paintSay();
   }
 
   function paintTokenForm() {
@@ -427,6 +460,17 @@
     $('open-map').addEventListener('click', () => ($('map-panel').hidden ? open() : close()));
     $('map-master').addEventListener('click', declareMaster);
     $('map-propose').addEventListener('click', sendProposal);
+    const go = () => { const v = $('map-say-text').value.trim(); if (v) understand(v); };
+    $('map-say-go').addEventListener('click', go);
+    $('map-say-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    $('map-say-mic').addEventListener('click', () => {
+      status('Ouvindo… fale uma ação. (Neste navegador o áudio pode ir ao serviço do fabricante para virar texto.)');
+      const ok = T.Voice.listen({
+        onText: (txt) => { $('map-say-text').value = txt; understand(txt); },
+        onEnd: (why) => { if (why === 'not-allowed') status('Sem permissão de microfone para comandos. Digite o comando.'); else if (why) status('Não ouvi nada. Tente de novo ou digite.'); },
+      });
+      if (!ok) status('Este aparelho não tem reconhecimento de voz: digite o comando.');
+    });
     $('map-token-owner').addEventListener('change', (e) => { if (selected) fail(editor.run({ k: 'token-set', id: selected, set: { owner: e.target.value } })); });
     net().onChange((state, info) => { onNet(state, info).catch((err) => console.warn('mapa', err)); });
     $('map-close').addEventListener('click', close);

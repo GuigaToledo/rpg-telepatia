@@ -44,8 +44,8 @@ revela token escondido nem célula não vista.
 
 ## F4 · Voz para ação (grátis)
 - 4.1 Spike de transcrição: comparar as opções de `IA_E_CUSTOS.md` em Chrome, Electron e WebView; escolher.
-- 4.2 `voice.js`: cada jogador transcreve **o próprio microfone** e manda só texto.
-- 4.3 `intent.js`: interpretador por regras em português ("anda 3 quadrados para o norte") com a lista de falas de teste.
+- 4.2 ✔ (versão mínima: Web Speech onde existir, senão digitar) `voice.js`: cada jogador transcreve **o próprio microfone** e manda só texto.
+- 4.3 ✔ `intent.js`: interpretador por regras em português ("anda 3 quadrados para o norte") com a lista de falas de teste.
 - 4.4 Ligação ao painel de propostas; pergunta de esclarecimento quando ambíguo.
 **Pronto quando:** a tabela de falas de teste (≥ 60 frases, incluindo perguntas e conversa comum) dá 0 ação indevida e
 ≥ 90 % de acerto nas frases claras; nunca move sem passar pelo mestre.

@@ -34,7 +34,7 @@
 
     // ---------- jogador ----------
     // Confere sozinho (parede, porta, token no caminho) e só então manda. Devolve { ok, why?, id?, path? }.
-    function propose(tokenId, to) {
+    function propose(tokenId, to, say) {
       const state = api.state();
       if (!state) return { ok: false, why: 'ainda não há mapa do mestre' };
       const token = M.tokenById(state, tokenId);
@@ -46,7 +46,7 @@
       const id = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 16);
       const timer = setTimeout(() => { mine.delete(id); if (api.onAnswer) api.onAnswer({ id, ok: false, reason: 'o mestre não respondeu', tokenId, timeout: true }); changed(); }, ttl() + 5000);
       mine.set(id, { tokenId, to, timer });
-      api.send(api.master(), { t: 'prop-new', id, kind: 'move', tokenId, params: { to: [to[0], to[1]] }, baseVersion: state.version });
+      api.send(api.master(), { t: 'prop-new', id, kind: 'move', tokenId, params: { to: [to[0], to[1]], say: say ? String(say).slice(0, 120) : undefined }, baseVersion: state.version });
       changed();
       return { ok: true, id, path };
     }
@@ -109,6 +109,7 @@
       const card = {
         id: data.id, peer, who: api.peerName(peer), tokenId: token.id, name: token.name,
         from: [token.x, token.y], to, path, at: now(),
+        say: typeof data.params.say === 'string' ? data.params.say.replace(/[\u0000-\u001f]/g, ' ').slice(0, 120) : '',
         timer: setTimeout(() => expire(data.id), ttl()),
       };
       cards.set(data.id, card);

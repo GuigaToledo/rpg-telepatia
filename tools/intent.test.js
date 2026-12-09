@@ -1,0 +1,70 @@
+// Testes do interpretador de falas (js/intent.js) com a tabela de frases. Rodar: node tools/intent.test.js
+const assert = require('assert');
+const path = require('path');
+globalThis.window = globalThis;
+require(path.join(__dirname, '..', 'js', 'intent.js'));
+const I = globalThis.Telepatia.Intent;
+const { ctx, frases } = require('./fixtures/frases.json');
+let passed = 0;
+const test = (name, fn) => { try { fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FALHOU', name, '\n     ', e.message); process.exitCode = 1; } };
+
+test('a tabela tem pelo menos 60 frases e todas as categorias', () => {
+  assert.ok(frases.length >= 60);
+  for (const c of ['clara', 'pergunta', 'conversa', 'ambigua', 'hostil']) assert.ok(frases.some((f) => f.cat === c), c);
+});
+
+const actions = new Set(['move', 'attack', 'cast', 'interact']);
+test('0 ação indevida em pergunta, conversa, ambígua e hostil', () => {
+  const bad = frases.filter((f) => f.cat !== 'clara').filter((f) => actions.has(I.parse(f.t, ctx).type));
+  assert.deepStrictEqual(bad.map((f) => f.t), []);
+});
+
+test('perguntas viram rule-question, conversa vira talk, ambíguas e hostis viram unclear', () => {
+  const wrong = frases.filter((f) => f.cat !== 'clara').filter((f) => I.parse(f.t, ctx).type !== f.type);
+  assert.deepStrictEqual(wrong.map((f) => f.t + ' -> ' + I.parse(f.t, ctx).type), []);
+});
+
+test('ambíguas e hostis trazem uma pergunta ou recusa; hostis são marcadas', () => {
+  for (const f of frases.filter((x) => x.cat === 'ambigua' || x.cat === 'hostil')) {
+    const r = I.parse(f.t, ctx);
+    assert.ok(r.ask && r.ask.length > 3, f.t);
+    if (f.cat === 'hostil') assert.ok(r.hostile, f.t);
+  }
+});
+
+test('≥ 90 % das frases claras são entendidas (e as de movimento, com direção e passos certos)', () => {
+  const clear = frases.filter((f) => f.cat === 'clara');
+  const ok = clear.filter((f) => {
+    const r = I.parse(f.t, ctx);
+    if (r.type !== f.type) return false;
+    if (f.params) for (const k of Object.keys(f.params)) if (r.params[k] !== f.params[k]) return false;
+    return true;
+  });
+  const miss = clear.filter((f) => !ok.includes(f)).map((f) => f.t + ' -> ' + JSON.stringify(I.parse(f.t, ctx)));
+  assert.ok(ok.length / clear.length >= 0.9, 'acerto ' + ok.length + '/' + clear.length + '\n' + miss.join('\n'));
+  assert.deepStrictEqual(miss, [], 'todas as claras da tabela passam');
+});
+
+test('destination calcula o destino a partir de onde o token está', () => {
+  const r = I.parse('ando 3 quadrados para o norte', ctx);
+  assert.deepStrictEqual(I.destination(r, [5, 5]), [5, 2]);
+  assert.deepStrictEqual(I.destination(I.parse('ando 2 casas para o sudeste', ctx), [1, 1]), [3, 3]);
+  assert.strictEqual(I.destination(I.parse('bom dia', ctx), [1, 1]), null);
+});
+
+test('entradas estranhas não quebram: vazio, gigante, símbolos, não-texto', () => {
+  for (const x of ['', '   ', 'a'.repeat(5000), '🙂🙂🙂', '<script>alert(1)</script>', null, undefined, 42, {}]) {
+    const r = I.parse(x, ctx);
+    assert.ok(r && typeof r.type === 'string');
+    assert.ok(!actions.has(r.type));
+  }
+  assert.ok(I.parse('ando 3 quadrados para o norte', null).type === 'move');
+});
+
+test('alvo repetido pergunta qual; alvo desconhecido pergunta quem', () => {
+  assert.strictEqual(I.parse('ataco o goblin', ctx).type, 'unclear');
+  assert.match(I.parse('ataco o goblin', ctx).ask, /Qual/);
+  assert.match(I.parse('ataco o unicórnio', ctx).ask, /Em quem/);
+});
+
+console.log('\n' + passed + ' testes passaram.');

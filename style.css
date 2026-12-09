@@ -469,3 +469,6 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 .map-card .warn { color: #f4c261; }
 .map-card input[type=text] { height: 30px; width: 150px; padding: 0 8px; }
 #map-ask { padding: 4px 12px; background: #2a2230; }
+#map-say { display: flex; gap: 6px; padding: 4px 12px; background: #2a2230; }
+#map-say[hidden] { display: none; }
+#map-say input { flex: 1; height: 32px; padding: 0 8px; }
