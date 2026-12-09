@@ -194,7 +194,7 @@
     const me = T.mapNet.selfId();
     const mineToken = role() === 'player' && token && me && token.owner === me;
     const direct = role() !== 'player' && !!token; // mestre (ou quem joga sozinho) move direto, sem pedir
-    $('map-ask').hidden = !((mineToken || direct) && askPath && askPath.tokenId === selected);
+    $('map-ask').hidden = !(touch() && (mineToken || direct) && askPath && askPath.tokenId === selected);
     $('map-propose').textContent = direct ? 'Mover o token para cá' : 'Pedir ao mestre para mover';
   }
 
@@ -543,6 +543,12 @@
 
   function fail(r) { if (!r.ok) status('Não deu: ' + r.error + '.'); return r.ok; }
 
+  // Tela de toque (celular): lá não há mouse, então o destino é escolhido e CONFIRMADO num botão flutuante.
+  // No computador, escolher o token e clicar no destino já move (ou, para o jogador, já manda o pedido ao mestre).
+  const touch = () => !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
+  // Caminho para a animação do movimento (a vista chama com o estado de ANTES e o destino).
+  function pathFor(prev, id, to) { const r = T.MapMove.path(prev, id, to); return r.ok ? r.cells : null; }
+
   // ---------- arrastar tokens ----------
   // Jogador: arrasta o PRÓPRIO token; ao soltar, o caminho é conferido e o pedido vai ao mestre.
   // Mestre/quem joga sozinho: arrasta qualquer token; em "Testar" o caminho é conferido (parede, porta, terreno), em "Editar" solta em qualquer lugar.
@@ -589,6 +595,7 @@
     }
     const t = M.tokenById(s, id);
     if (t && t.x === cell[0] && t.y === cell[1]) { view.setOverlay({ selected: id }); refresh(); return; } // soltou no mesmo lugar
+    view.skipAnimation(id); // o fantasma já mostrou o destino: não repete a animação
     const moved = editor.run({ k: 'token-move', id, x: cell[0], y: cell[1] });
     if (!moved.ok) { status('Não deu: ' + moved.error + '.'); refresh(); return; }
     view.setOverlay({ selected: id, struct: structSel });
@@ -603,7 +610,7 @@
     view.setOverlay({ selected, path: r.ok ? r.cells : null, ok: r.ok });
     askPath = r.ok ? { tokenId: selected, cell } : null;
     paintAsk();
-    status(r.ok && role() !== 'player' ? describe(r) + ' — clique em "Mover o token para cá" para andar.' : describe(r));
+    status(r.ok && role() !== 'player' ? describe(r) + (touch() ? ' — toque em "Mover o token para cá" para andar.' : ' — clique para andar.') : describe(r));
   }
 
   function onTap(cell) {
@@ -640,7 +647,18 @@
       if (fail(r)) refresh();
       return;
     }
+    if (!touch()) { commitMove(cell); return; } // computador: clicou no destino, anda
     preview(cell);
+  }
+
+  // Move (ou pede ao mestre) o token escolhido para a célula, se houver caminho.
+  function commitMove(cell) {
+    const s = state();
+    if (!s || !selected) return;
+    const r = T.MapMove.path(s, selected, cell);
+    if (!r.ok) { view.setOverlay({ selected }); status('Não dá para ir até lá: ' + r.why + '.'); return; }
+    askPath = { tokenId: selected, cell };
+    sendProposal();
   }
 
   function onHover(cell) {
@@ -941,7 +959,7 @@
   }
 
   function start() {
-    view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint, canDrag, onDrag });
+    view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint, canDrag, onDrag, pathFor });
     if (bgImg && bgCalLast) view.setBackground(bgImg, bgCalLast);
   }
 
@@ -1083,5 +1101,5 @@
   function renameToken(id, name) { if (editor && role() !== 'player' && name) { const r = editor.run({ k: 'token-set', id, set: { name } }); if (r.ok) refresh(); } }
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
-  T.mapUi = { applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();
