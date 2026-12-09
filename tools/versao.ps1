@@ -11,6 +11,15 @@ $clean = [regex]::Replace($clean, '(<meta name="versao" content=")[0-9a-f]*(">)'
 
 # Número mostrado ao lado do título (arquivo VERSION).
 $number = [IO.File]::ReadAllText((Join-Path $root 'VERSION')).Trim()
+# O site muda a cada commit (chega na hora a todos), mas VERSION só muda quando se publica um programa novo. Para o número
+# ao lado do título acompanhar as atualizações do site, soma-se a contagem de commits desde a última mudança de VERSION
+# (o commit que está sendo feito conta): 1.14.4 -> 1.14.4.1, 1.14.4.2... e volta a ficar 1.14.5 quando sair programa novo.
+try {
+  & git -C $root diff HEAD --quiet -- VERSION 2>$null
+  $versaoMudou = ($LASTEXITCODE -ne 0)   # programa novo sendo publicado agora: o número fica limpo (1.15.0)
+  $base = (& git -C $root log -1 --format=%H -- VERSION 2>$null)
+  if ($base -and -not $versaoMudou) { $n = [int](& git -C $root rev-list --count "$base..HEAD" 2>$null) + 1; if ($n -gt 0) { $number = "$number.$n" } }
+} catch { }
 $clean = [regex]::Replace($clean, '(<meta name="numero" content=")[\d.]*(">)', "`${1}$number`${2}")
 
 $text = $clean
