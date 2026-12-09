@@ -175,7 +175,7 @@
     // ---------- animação do movimento ----------
     // Quando um token muda de lugar entre dois estados do MESMO mapa, ele anda célula por célula até o destino em vez de pular.
     // Quem usa o mapa pode dar h.pathFor(estadoAnterior, id, destino) -> lista de células; sem isso a animação é em linha reta.
-    const STEP_MS = 110, MAX_MS = 1600, MAX_STEPS = 60;
+    const STEP_MS = 220, MAX_MS = 3200, MAX_STEPS = 60; // velocidade: metade da primeira versão (110 ms por passo)
     const anims = new Map();           // id -> { pts: [[x, y], ...], t0, dur }
     const skipAnim = new Set();        // tokens que acabaram de ser soltos (arrastar): já estão onde devem
     const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -190,7 +190,7 @@
         try { cells = h.pathFor ? h.pathFor(prev, nt.id, [nt.x, nt.y]) : null; } catch (_) { cells = null; }
         const pts = [[ot.x, ot.y]].concat(cells && cells.length ? cells : [[nt.x, nt.y]]);
         if (pts.length - 1 > MAX_STEPS) continue; // salto muito longo (teleporte): sem animação
-        anims.set(nt.id, { pts, t0: nowMs(), dur: calm ? Math.min(900, Math.max(150, (pts.length - 1) * 80)) : Math.min(MAX_MS, Math.max(180, (pts.length - 1) * STEP_MS)) });
+        anims.set(nt.id, { pts, t0: nowMs(), dur: calm ? Math.min(1800, Math.max(300, (pts.length - 1) * 160)) : Math.min(MAX_MS, Math.max(360, (pts.length - 1) * STEP_MS)) });
       }
       skipAnim.clear();
     }
