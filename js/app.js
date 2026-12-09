@@ -682,6 +682,7 @@
     T.proposals.reset();
     T.sheetsUi.reset();
     T.combatUi.reset();
+    T.t20Ui.reset();
     T.campaignUi.reset();
     T.mapUi.reset();
     T.chatUi.stop();
@@ -1478,6 +1479,21 @@
     verifyMaster: (payload, sig) => T.mapNet.verifyMaster(payload, sig),
     applyMove: (id, x, y) => T.mapUi.applyMove(id, x, y),
     applyLevel: (id, z) => T.mapUi.applyLevel(id, z),
+    // dano/cura pedidos por um jogador: o valor vem da rolagem pública e conferida do chat, nunca do pedido
+    rollInfo: async (rollId) => {
+      const c = T.chatUi.chat;
+      const m = c && c.messages.get(rollId);
+      if (!m || !m.roll || !m.roll.results || m.roll.total === null || Date.now() - m.at > 15 * 60 * 1000) return null;
+      const v = await T.diceNet.verify(m);
+      return v && v.state === 'ok' ? { total: m.roll.total, title: m.roll.title || '', name: m.name } : null;
+    },
+    applyEffect: (id, tipo, total, titulo, who) => {
+      const r = T.combatUi.applyHp(id, tipo === 'cura' ? total : -total, who + (titulo ? ' · ' + titulo : ''));
+      if (!r) return { ok: false, why: 'alvo não encontrado' };
+      const tk = T.mapUi.state().tokens.find((x) => x.id === id);
+      T.chatUi.notice((tipo === 'cura' ? who + ' curou ' : who + ' causou dano em ') + (tk ? tk.name : 'alvo') + ': ' + (tipo === 'cura' ? '+' : '−') + total + ' PV (' + r.cur + '/' + r.max + ')' + (titulo ? ' · ' + titulo : '') + '.');
+      return { ok: true };
+    },
     notice: (text) => T.chatUi.notice(text),
     onChange: () => T.mapUi.paintCards(),
     onAnswer: (a) => T.mapUi.answered(a),
@@ -1488,6 +1504,13 @@
     myName: () => cfg.name || 'Aventureiro',
     peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
     send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
+    notice: (text) => T.chatUi.notice(text),
+  });
+  T.t20Ui.init({
+    chat: () => T.chatUi.chat,
+    selfId: () => (room ? room.id : ''),
+    role: () => T.mapNet.role,
+    say: (texto) => { const c = T.chatUi.chat; if (c) c.send('geral', Object.assign({ body: texto }, { name: cfg.name || 'Aventureiro', photo: myPhoto() })); else T.chatUi.notice(texto); },
     notice: (text) => T.chatUi.notice(text),
   });
   T.combatUi.init({ notice: (text) => T.chatUi.notice(text), peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; } });

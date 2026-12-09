@@ -260,8 +260,30 @@
       defense: Number.isFinite(s.defense) ? s.defense : prev.defense, attrs: Object.assign({}, prev.attrs, s.attrs || {}), conditions: prev.conditions || [],
     };
     saveStats();
+    if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw(); // os medidores do mapa acompanham
     return true;
   }
 
-  T.combatUi = { setStats, receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
+  // Muda os PV de um token (dano negativo, cura positiva). Se o token é de um jogador conectado, a ficha dele também é atualizada.
+  function applyHp(tokenId, delta, why) {
+    const s = T.mapUi.state();
+    const t = s && s.tokens.find((x) => x.id === tokenId);
+    if (!t) return null;
+    const a = actorOf(t);
+    const max = a.hp.max;
+    const cur = Math.max(0, Math.min(max, a.hp.cur + Math.round(delta)));
+    setStats(t.id, { hp: { cur, max } });
+    if (t.owner && T.sheetsUi && T.sheetsUi.pushEffect) T.sheetsUi.pushEffect(t.owner, { pv: Math.round(delta), why: why || '' });
+    return { cur, max };
+  }
+  // PV e PM de um token para desenhar os medidores no mapa (ou null se não há números).
+  function barsOf(token) {
+    const own = T.t20Ui && T.t20Ui.barsFor ? T.t20Ui.barsFor(token) : null;
+    if (own) return own;
+    if (stats[token.id]) return { hp: stats[token.id].hp, pm: stats[token.id].pm && stats[token.id].pm.max ? stats[token.id].pm : null };
+    const sh = token.owner && T.sheetsUi ? T.sheetsUi.sheetOf(token.owner) : null;
+    return sh ? { hp: sh.hp, pm: sh.pm && sh.pm.max ? sh.pm : null } : null;
+  }
+
+  T.combatUi = { applyHp, barsOf, setStats, receiveVoice, init, reset, paintButton, paint, resolveAttack: () => resolveAttack() };
 })();

@@ -151,7 +151,8 @@
       const what = document.createElement('span');
       what.className = 'what';
       const alerts = card.path.alerts.length ? ' · ' + card.path.alerts.join(', ') : '';
-      if (card.kind === 'level') what.textContent = card.name + ' (' + card.who + ') quer ' + (card.z ? 'subir a escada para o 2º andar' : 'descer a escada para o térreo');
+      if (card.kind === 'effect') what.textContent = card.who + ': ' + (card.tipo === 'cura' ? 'cura de ' : 'dano de ') + card.total + ' em ' + card.name + (card.titulo ? ' (' + card.titulo + ')' : '') + (card.roller ? ' · rolagem de ' + card.roller : '');
+      else if (card.kind === 'level') what.textContent = card.name + ' (' + card.who + ') quer ' + (card.z ? 'subir a escada para o 2º andar' : 'descer a escada para o térreo');
       else what.textContent = card.name + ' (' + card.who + '): (' + card.from + ') → (' + card.to + ') · ' + card.path.cost + ' quadrado' + (card.path.cost > 1 ? 's' : '') + ', ' + meters(card.path.meters) + ' m' + alerts;
       what.title = 'Ver o caminho no mapa';
       if (card.say) what.textContent += ' · disse: "' + card.say + '"';
@@ -959,7 +960,7 @@
   }
 
   function start() {
-    view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint, canDrag, onDrag, pathFor });
+    view = T.MapView.create($('map-canvas'), { onTap, onHover, onPaint, canDrag, onDrag, pathFor, barsFor: (t) => (T.combatUi ? T.combatUi.barsOf(t) : null) });
     if (bgImg && bgCalLast) view.setBackground(bgImg, bgCalLast);
   }
 
@@ -1101,5 +1102,5 @@
   function renameToken(id, name) { if (editor && role() !== 'player' && name) { const r = editor.run({ k: 'token-set', id, set: { name } }); if (r.ok) refresh(); } }
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
-  T.mapUi = { clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();

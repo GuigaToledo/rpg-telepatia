@@ -1,0 +1,517 @@
+// Ficha completa de Tormenta 20, totalmente editável (Fase 2). No estilo da ficha impressa: cabeçalho, atributos, PV/PM com
+// medidores, ataques, defesa, perícias, equipamento, magias e anotações. As contas vêm de T.T20; aqui só a tela e as ações:
+//   Atacar / Dano / Crítico (d20 e dano pelos dados justos do chat), Perícias (clique no total), Conjurar (gasta PM e rola),
+//   cura própria na hora e cura/dano em outro personagem por pedido ao mestre (que lê a rolagem pública do chat).
+(function () {
+  const T = (window.Telepatia = window.Telepatia || {});
+  const X = T.T20;
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'rpg-telepatia-t20';
+  const MAX_SLOTS = 40;
+  const TESTES = [['luta', 'Luta'], ['pontaria', 'Pontaria'], ['magico', 'Mágico'], ['fixo', 'Fixo']];
+  const TAMANHOS = [['Minúsculo', 5, -5], ['Pequeno', 1, -1], ['Médio', 0, 0], ['Grande', -1, 1], ['Enorme', -2, 2], ['Colossal', -5, 5]];
+
+  let api = null;          // { chat(), say(texto), selfId(), role(), notice(texto) }
+  let data = null;         // { cur: id, sheets: { id: ficha } }
+  let t = null;            // ficha aberta
+  let tab = 'p1';
+  let calc = [];           // funções que repõem os números calculados
+  let saveTimer = 0;
+  let syncTimer = 0;
+
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const sign = (n) => (n >= 0 ? '+' : '−') + Math.abs(n);
+  const msg = (text) => { const n = $('t20-msg'); if (n) n.textContent = text; };
+
+  // ---------- guardar ----------
+  function load() {
+    try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); data = o && typeof o === 'object' && o.sheets ? o : null; } catch (_) { data = null; }
+    if (!data) data = { cur: 'minha', sheets: {} };
+    if (!data.sheets[data.cur]) data.sheets[data.cur] = X.blank();
+    t = X.clean(data.sheets[data.cur]);
+    data.sheets[data.cur] = t;
+  }
+  function persist() {
+    try { data.sheets[data.cur] = X.clean(t); localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) { msg('Sem espaço para guardar a ficha neste aparelho.'); }
+  }
+  function changed() {
+    refresh();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(persist, 250);
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncMaster, 700);
+    if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw();
+  }
+  // O jogador manda ao mestre o resumo (nome, PV, PM, defesa, atributos): é o que o mestre usa no combate.
+  function syncMaster() {
+    if (data.cur !== 'minha' || !T.sheetsUi || api.role() === 'master') return;
+    try { const mine = T.sheetsUi.ensureMine(); T.sheetsUi.saveMine(Object.assign({}, mine, X.toSimple(t), { id: mine.id, owner: mine.owner, tokenId: mine.tokenId })); } catch (_) { /* sem sala */ }
+  }
+
+  // ---------- peças de tela ----------
+  function field(get, set, opt) {
+    const o = opt || {};
+    const i = el('input', o.cls || '');
+    i.type = o.type || 'text';
+    if (o.type === 'number') { i.step = '1'; if (o.min !== undefined) i.min = o.min; if (o.max !== undefined) i.max = o.max; }
+    if (o.ph) i.placeholder = o.ph;
+    if (o.title) i.title = o.title;
+    if (o.max && o.type !== 'number') i.maxLength = o.max;
+    if (o.label) i.setAttribute('aria-label', o.label);
+    i.value = get();
+    i.addEventListener('input', () => { set(o.type === 'number' ? (i.value === '' || i.value === '-' ? 0 : Number(i.value)) : i.value); changed(); });
+    calc.push(() => { if (document.activeElement !== i) i.value = get(); });
+    return i;
+  }
+  function area(get, set, rows, ph) {
+    const a = el('textarea', 't20-area');
+    a.rows = rows || 4; a.value = get(); if (ph) a.placeholder = ph; a.maxLength = X.LIM.texto;
+    a.addEventListener('input', () => { set(a.value); changed(); });
+    return a;
+  }
+  function box(titulo, cls) { const b = el('section', 't20-box ' + (cls || '')); if (titulo) b.append(el('h3', '', titulo)); return b; }
+  function computed(fn, cls) { const s = el('span', cls || 't20-calc'); calc.push(() => { s.textContent = fn(); }); s.textContent = fn(); return s; }
+  const labeled = (label, node, cls) => { const w = el('label', 't20-lab ' + (cls || '')); w.append(el('span', '', label), node); return w; };
+  const select = (opts, value, onChange, label) => {
+    const s = el('select');
+    opts.forEach(([v, n]) => { const o = el('option', '', n); o.value = v; s.appendChild(o); });
+    s.value = value; if (label) s.setAttribute('aria-label', label);
+    s.addEventListener('change', () => onChange(s.value));
+    return s;
+  };
+  const attrOpts = () => X.ATTRS.map((a) => [a, a]);
+
+  // ---------- cabeçalho e atributos ----------
+  function head() {
+    const h = el('div', 't20-head');
+    h.append(labeled('Personagem', field(() => t.nome, (v) => { t.nome = v; }, { max: 80, cls: 't20-big' }), 'span2'), labeled('Jogador', field(() => t.jogador, (v) => { t.jogador = v; }, { max: 80 })));
+    h.append(labeled('Raça', field(() => t.raca, (v) => { t.raca = v; }, { max: 80 })), labeled('Origem', field(() => t.origem, (v) => { t.origem = v; }, { max: 80 })));
+    const cl = el('div', 't20-classe');
+    cl.append(field(() => t.classe, (v) => { t.classe = v; }, { max: 80, ph: 'Classe' }), field(() => t.nivel, (v) => { t.nivel = Math.max(1, Math.min(20, v)); }, { type: 'number', min: 1, max: 20, cls: 't20-nivel', label: 'Nível' }));
+    h.append(labeled('Classe & nível', cl), labeled('Divindade', field(() => t.divindade, (v) => { t.divindade = v; }, { max: 80 })));
+    return h;
+  }
+  function atributos() {
+    const row = el('div', 't20-attrs');
+    for (const a of X.ATTRS) {
+      const b = el('div', 't20-attr');
+      b.append(el('b', '', a));
+      const modIn = field(() => t.attrs[a].mod, (v) => { t.attrs[a].mod = v; }, { type: 'number', min: -20, max: 30, cls: 't20-mod', label: 'Modificador de ' + a });
+      const scoreIn = field(() => t.attrs[a].score, (v) => {
+        const antes = X.modOf(t.attrs[a].score);
+        t.attrs[a].score = Math.max(1, Math.min(60, v));
+        if (t.attrs[a].mod === antes) t.attrs[a].mod = X.modOf(t.attrs[a].score); // o modificador acompanha, se ainda não foi mexido à mão
+      }, { type: 'number', min: 1, max: 60, cls: 't20-score', title: 'Valor do atributo (o modificador acompanha se você não o mudou)', label: 'Valor de ' + a });
+      b.append(modIn, scoreIn);
+      row.append(b);
+    }
+    return row;
+  }
+
+  // ---------- PV e PM com medidores ----------
+  function medidor(titulo, key, cor) {
+    const b = box(titulo, 't20-gauge');
+    const bar = el('div', 't20-bar-out'); const fill = el('div', 't20-bar-in'); fill.style.background = cor; const lab = el('span', 't20-bar-lab');
+    bar.append(fill, lab);
+    const nums = el('div', 't20-nums');
+    nums.append(labeled('Máx.', field(() => t[key].max, (v) => { t[key].max = Math.max(0, v); if (t[key].cur > t[key].max) t[key].cur = t[key].max; }, { type: 'number', min: 0, max: 9999, cls: 't20-n', label: titulo + ' máximos' })),
+      labeled('Atuais', field(() => t[key].cur, (v) => { t[key].cur = Math.min(t[key].max, v); }, { type: 'number', min: -99, max: 9999, cls: 't20-n', label: titulo + ' atuais' })));
+    const q = el('div', 't20-quick');
+    for (const d of [-5, -1, 1, 5]) {
+      const bt = el('button', 'btn small', sign(d)); bt.type = 'button';
+      bt.addEventListener('click', () => { t[key].cur = Math.max(0, Math.min(t[key].max, t[key].cur + d)); changed(); });
+      q.append(bt);
+    }
+    calc.push(() => {
+      const f = t[key].max > 0 ? Math.max(0, Math.min(1, t[key].cur / t[key].max)) : 0;
+      fill.style.width = (f * 100) + '%';
+      lab.textContent = t[key].cur + ' / ' + t[key].max;
+      if (key === 'pv') fill.style.background = f > 0.5 ? '#3ccf5a' : f > 0.25 ? '#f0b429' : '#e0554b';
+    });
+    b.append(bar, nums, q);
+    return b;
+  }
+
+  // ---------- ataques ----------
+  function ataques() {
+    const b = box('Ataques', 't20-atq');
+    const list = el('div', 't20-atq-list');
+    const render = () => {
+      list.textContent = '';
+      t.ataques.forEach((a, i) => {
+        const r = el('div', 't20-atq-row');
+        r.append(field(() => a.nome, (v) => { a.nome = v; }, { max: 80, ph: 'Ataque', cls: 't20-a-nome', label: 'Nome do ataque' }));
+        r.append(select(TESTES, a.teste, (v) => { a.teste = v; changed(); }, 'Teste de ataque'));
+        r.append(field(() => a.bonus, (v) => { a.bonus = v; }, { type: 'number', min: -99, max: 99, cls: 't20-a-bonus', title: 'Bônus extra no ataque', label: 'Bônus extra' }));
+        r.append(computed(() => 'ataque ' + sign(X.ataqueBonus(t, a)), 't20-calc t20-a-tot'));
+        r.append(field(() => a.dano, (v) => { a.dano = v; }, { max: 40, ph: 'Dano (1d6)', cls: 't20-a-dano', label: 'Dano' }));
+        r.append(field(() => a.critico, (v) => { a.critico = v; }, { max: 12, ph: '19/x2', cls: 't20-a-crit', title: 'Margem e multiplicador do crítico: 19/x2, x3, 18', label: 'Crítico' }));
+        r.append(field(() => a.tipo, (v) => { a.tipo = v; }, { max: 24, ph: 'Tipo', cls: 't20-a-tipo', label: 'Tipo de dano' }));
+        r.append(field(() => a.alcance, (v) => { a.alcance = v; }, { max: 24, ph: 'Alcance', cls: 't20-a-alc', label: 'Alcance' }));
+        const acts = el('div', 't20-acts');
+        const mk = (txt, cls, fn, title) => { const bt = el('button', 'btn small ' + cls, txt); bt.type = 'button'; if (title) bt.title = title; bt.addEventListener('click', fn); return bt; };
+        acts.append(mk('Atacar', 'primary', () => atacar(a)), mk('Dano', '', () => dano(a, false)), mk('Crítico', '', () => dano(a, true), 'Dano com os dados multiplicados pelo crítico'),
+          mk('×', '', () => { t.ataques.splice(i, 1); render(); changed(); }, 'Apagar este ataque'));
+        r.append(acts);
+        list.append(r);
+      });
+      refresh();
+    };
+    const add = el('button', 'btn small', '+ Ataque'); add.type = 'button';
+    add.addEventListener('click', () => { if (t.ataques.length < X.LIM.ataques) { t.ataques.push({ nome: '', teste: 'luta', bonus: 0, dano: '1d6', critico: '', tipo: '', alcance: '' }); render(); changed(); } });
+    render();
+    b.append(list, add);
+    return b;
+  }
+
+  // ---------- defesa e outros ----------
+  function defesaBox() {
+    const b = box('Defesa', 't20-defesa');
+    const top = el('div', 't20-def-top');
+    top.append(computed(() => String(X.defesa(t)), 't20-def-num'));
+    const g = el('div', 't20-def-grid');
+    const chk = el('input'); chk.type = 'checkbox'; chk.checked = t.defesa.usaAtr; chk.setAttribute('aria-label', 'Somar o atributo na defesa'); chk.addEventListener('change', () => { t.defesa.usaAtr = chk.checked; changed(); });
+    const cl = el('label', 't20-lab'); cl.append(el('span', '', 'Atributo'), chk, select(attrOpts(), t.defesa.atr, (v) => { t.defesa.atr = v; changed(); }, 'Atributo da defesa'));
+    g.append(cl, el('span', 't20-sym', '10 +'));
+    g.append(labeled('Armadura', field(() => t.defesa.armadura, (v) => { t.defesa.armadura = v; }, { type: 'number', min: -20, max: 60, cls: 't20-n' })));
+    g.append(labeled('Escudo', field(() => t.defesa.escudo, (v) => { t.defesa.escudo = v; }, { type: 'number', min: -20, max: 60, cls: 't20-n' })));
+    g.append(labeled('Outros', field(() => t.defesa.outros, (v) => { t.defesa.outros = v; }, { type: 'number', min: -50, max: 99, cls: 't20-n' })));
+    g.append(labeled('Penalid. armadura', field(() => t.defesa.penalidade, (v) => { t.defesa.penalidade = Math.max(0, v); }, { type: 'number', min: 0, max: 30, cls: 't20-n', title: 'Subtrai das perícias marcadas com †' })));
+    top.append(g);
+    b.append(top);
+    return b;
+  }
+  function tamanhoBox() {
+    const b = box('Tamanho · deslocamento · experiência', 't20-misc');
+    const nome = TAMANHOS.some(([n]) => n === t.tamanho.nome) ? t.tamanho.nome : 'Médio';
+    b.append(labeled('Tamanho', select(TAMANHOS.map(([n]) => [n, n]), nome, (v) => { const f = TAMANHOS.find(([n]) => n === v); t.tamanho = { nome: f[0], furtividade: f[1], manobra: f[2] }; changed(); build(); }, 'Tamanho')));
+    b.append(labeled('Furtividade', field(() => t.tamanho.furtividade, (v) => { t.tamanho.furtividade = v; }, { type: 'number', cls: 't20-n' })), labeled('Manobra', field(() => t.tamanho.manobra, (v) => { t.tamanho.manobra = v; }, { type: 'number', cls: 't20-n' })));
+    b.append(labeled('Deslocamento (m)', field(() => t.deslocamento, (v) => { t.deslocamento = Math.max(0, v); }, { type: 'number', min: 0, cls: 't20-n' })), labeled('Pontos de experiência', field(() => t.xp, (v) => { t.xp = Math.max(0, v); }, { type: 'number', min: 0, cls: 't20-xp' })));
+    return b;
+  }
+
+  // ---------- perícias ----------
+  function pericias() {
+    const b = box('Perícias', 't20-pericias');
+    const head = el('div', 't20-per-head');
+    ['', 'Perícia', 'Total', '½ Nv', 'Atrib.', 'Treino', 'Outros'].forEach((x) => head.append(el('span', '', x)));
+    b.append(head);
+    for (const s of X.SKILLS) {
+      const p = t.pericias[s.id];
+      const r = el('div', 't20-per');
+      const chk = el('input'); chk.type = 'checkbox'; chk.title = 'Treinada'; chk.checked = p.treinada; chk.setAttribute('aria-label', 'Treinada: ' + s.nome);
+      chk.addEventListener('change', () => { p.treinada = chk.checked; changed(); });
+      const nome = el('span', 't20-per-nome', s.nome.replace(/ \((1|2)\)/, '') + (s.arm ? ' †' : '') + (s.soTreinado ? ' *' : ''));
+      if (s.id === 'oficio1' || s.id === 'oficio2') {
+        nome.textContent = '';
+        nome.append(el('span', '', 'Ofício ('), field(() => p.nome, (v) => { p.nome = v; }, { max: 30, cls: 't20-of', label: 'Qual ofício' }), el('span', '', ')' + (s.soTreinado ? ' *' : '')));
+      }
+      const total = el('button', 't20-per-tot'); total.type = 'button'; total.title = 'Clique para rolar um teste de ' + s.nome;
+      calc.push(() => { total.textContent = String(X.totalPericia(t, s.id)); });
+      total.addEventListener('click', () => testePericia(s));
+      r.append(chk, nome, total, computed(() => String(X.meioNivel(t))), select(attrOpts(), p.atr, (v) => { p.atr = v; changed(); }, 'Atributo de ' + s.nome),
+        computed(() => (p.treinada ? String(X.bonusTreino(t)) : '0')), field(() => p.outros, (v) => { p.outros = v; }, { type: 'number', min: -50, max: 99, cls: 't20-n', label: 'Outros em ' + s.nome }));
+      b.append(r);
+    }
+    b.append(el('p', 't20-nota', '† Penalidade de armadura   * Somente treinado (sem treino o total é 0)'));
+    return b;
+  }
+
+  // ---------- equipamento ----------
+  function equipamento() {
+    const b = box('Equipamento', 't20-equip');
+    const list = el('div', 't20-eq-list');
+    const render = () => {
+      list.textContent = '';
+      t.equipamento.forEach((e, i) => {
+        const r = el('div', 't20-eq-row');
+        const del = el('button', 'btn small', '×'); del.type = 'button'; del.addEventListener('click', () => { t.equipamento.splice(i, 1); render(); changed(); });
+        r.append(field(() => e.item, (v) => { e.item = v; }, { max: 80, ph: 'Item', cls: 't20-eq-item', label: 'Item' }), field(() => e.peso, (v) => { e.peso = Math.max(0, v); }, { type: 'number', min: 0, cls: 't20-n', title: 'Peso', label: 'Peso' }), del);
+        list.append(r);
+      });
+      refresh();
+    };
+    const add = el('button', 'btn small', '+ Item'); add.type = 'button';
+    add.addEventListener('click', () => { if (t.equipamento.length < X.LIM.equip) { t.equipamento.push({ item: '', peso: 0 }); render(); changed(); } });
+    render();
+    const f = el('div', 't20-carga');
+    const warn = el('span', 't20-warn');
+    f.append(el('span', '', 'Carga: '), computed(() => String(X.cargaTotal(t))), el('span', '', ' de '), computed(() => String(X.cargaMax(t))), el('span', '', ' · Levantar: '), computed(() => String(X.levantar(t))), warn);
+    calc.push(() => { warn.textContent = X.sobrecarregado(t) ? ' ⚠ sobrecarregado: −2 nas perícias com penalidade e −3 m de deslocamento' : ''; });
+    b.append(list, add, f);
+    return b;
+  }
+
+  // ---------- magias ----------
+  function magias() {
+    const wrap = el('div', 't20-magias');
+    const top = box('Magias', 't20-mag-top');
+    top.append(labeled('Atributo-chave', select(attrOpts(), t.magia.atr, (v) => { t.magia.atr = v; t.magia.mod = t.attrs[v].mod; changed(); build(); }, 'Atributo-chave')),
+      labeled('Mod.', field(() => t.magia.mod, (v) => { t.magia.mod = v; }, { type: 'number', min: -20, max: 30, cls: 't20-n' })),
+      labeled('Teste de resistência (CD)', computed(() => String(X.cdMagia(t)), 't20-calc t20-cd')));
+    const list = el('div', 't20-mag-list');
+    const render = () => {
+      list.textContent = '';
+      t.magias.forEach((m, i) => {
+        const card = el('div', 't20-mag');
+        const r = el('div', 't20-mag-row');
+        r.append(field(() => m.nome, (v) => { m.nome = v; }, { max: 80, ph: 'Magia', cls: 't20-m-nome', label: 'Nome da magia' }),
+          field(() => m.pm, (v) => { m.pm = Math.max(0, v); }, { type: 'number', min: 0, cls: 't20-n', title: 'Custo em PM', label: 'Custo em PM' }),
+          select([['dano', 'Dano'], ['cura', 'Cura'], ['outro', 'Outra']], m.tipo, (v) => { m.tipo = v; changed(); }, 'Tipo da magia'),
+          field(() => m.dados, (v) => { m.dados = v; }, { max: 60, ph: 'Dados (2d6+1d8)', cls: 't20-m-dados', label: 'Dados da magia' }),
+          field(() => m.porPm, (v) => { m.porPm = v; }, { max: 20, ph: '+ por PM (1d6)', cls: 't20-m-por', title: 'Dados somados por cada PM extra', label: 'Dados por PM extra' }),
+          field(() => m.alcance, (v) => { m.alcance = v; }, { max: 40, ph: 'Alcance', cls: 't20-a-alc', label: 'Alcance' }));
+        const extra = el('input', 't20-n'); extra.type = 'number'; extra.min = '0'; extra.max = '20'; extra.value = '0'; extra.title = 'PM extras gastos (cada um soma os dados "+ por PM")'; extra.setAttribute('aria-label', 'PM extras');
+        const go = el('button', 'btn small primary', 'Conjurar'); go.type = 'button'; go.addEventListener('click', () => conjurar(m, Math.max(0, Math.min(20, Number(extra.value) || 0))));
+        const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Apagar esta magia'; del.addEventListener('click', () => { t.magias.splice(i, 1); render(); changed(); });
+        r.append(labeled('PM extra', extra), go, del);
+        card.append(r, area(() => m.descricao, (v) => { m.descricao = v.slice(0, 1200); }, 2, 'Descrição'));
+        list.append(card);
+      });
+      refresh();
+    };
+    const add = el('button', 'btn small', '+ Magia'); add.type = 'button';
+    add.addEventListener('click', () => { if (t.magias.length < X.LIM.magias) { t.magias.push({ nome: '', pm: 1, tipo: 'dano', dados: '', porPm: '', alcance: '', descricao: '' }); render(); changed(); } });
+    render();
+    wrap.append(top, list, add);
+    return wrap;
+  }
+
+  // ---------- rolagens e efeitos ----------
+  const D = () => T.Dice;
+  async function rolar(spec, titulo) {
+    if (!spec) { msg('Não entendi os dados desta rolagem. Confira o campo (ex.: 1d6, 2d8+3).'); return null; }
+    let id = null, results, total;
+    const chat = api.chat();
+    try {
+      if (chat && T.diceNet) {
+        id = await T.diceNet.roll(spec, { title: titulo });
+        if (!id) { msg('Espere a rolagem anterior terminar.'); return null; }
+        const m = chat.messages.get(id);
+        if (!m || !m.roll || !m.roll.results) { msg('A rolagem não voltou do chat.'); return null; }
+        results = m.roll.results; total = m.roll.total;
+      } else { // fora de uma mesa: rola aqui mesmo
+        results = await D().derive(D().randomHex(12), spec, D().randomHex(32), D().randomHex(32));
+        total = D().totalOf(spec, results);
+      }
+    } catch (err) { msg(err.message || String(err)); return null; }
+    return { id, total, results, info: D().d20Info(spec, results), spec, titulo };
+  }
+  const flags = (r) => (r.info ? (r.info.nat20 ? ' · 20 natural!' : r.info.threat ? ' · ameaça de crítico!' : r.info.nat1 ? ' · 1 natural' : '') : '');
+
+  function targets() {
+    const out = [['eu', 'Eu mesmo']];
+    const s = T.mapUi && T.mapUi.state();
+    (s ? s.tokens : []).forEach((k) => out.push(['token:' + k.id, k.name]));
+    return out;
+  }
+
+  function showResult(kind, r, extra) {
+    const box = $('t20-roll');
+    box.textContent = '';
+    box.hidden = false;
+    box.append(el('strong', '', r.titulo + ': '), el('span', '', D().label(r.spec) + ' → ' + r.total + flags(r)));
+    const acts = el('div', 't20-roll-acts');
+    const mk = (txt, cls, fn) => { const bt = el('button', 'btn small ' + cls, txt); bt.type = 'button'; bt.addEventListener('click', fn); return bt; };
+    if (kind === 'ataque') {
+      acts.append(mk('Rolar dano', 'primary', () => dano(extra.ataque, false)));
+      if (r.info && (r.info.threat || r.info.nat20)) acts.append(mk('Rolar dano crítico', '', () => dano(extra.ataque, true)));
+    } else if (kind === 'dano' || kind === 'cura') {
+      const alvos = targets();
+      const sel = select(alvos, kind === 'cura' ? 'eu' : (alvos[1] ? alvos[1][0] : 'eu'), () => {}, 'Alvo');
+      acts.append(el('span', '', 'em '), sel, mk(kind === 'cura' ? 'Curar' : 'Aplicar dano', 'primary', () => aplicar(kind, r, sel.value, extra.titulo || r.titulo)));
+    }
+    box.append(acts);
+    msg('');
+  }
+
+  async function atacar(a) {
+    const r = await rolar(X.ataqueSpec(t, a), (a.nome || 'Ataque') + ' (ataque)');
+    if (r) showResult('ataque', r, { ataque: a });
+  }
+  async function dano(a, critico) {
+    const r = await rolar(X.danoSpec(a, critico), (a.nome || 'Ataque') + (critico ? ' (dano crítico)' : ' (dano)'));
+    if (r) showResult('dano', r, { titulo: a.nome || 'Ataque' });
+  }
+  async function testePericia(s) {
+    const r = await rolar(X.periciaSpec(t, s.id), s.nome);
+    if (r) showResult('pericia', r);
+  }
+  async function conjurar(m, extra) {
+    const gasto = m.pm + extra;
+    const novo = X.gastaPm(t, gasto);
+    if (!novo) { msg('PM insuficiente: você tem ' + t.pm.cur + ' e a magia custa ' + gasto + '.'); return; }
+    const spec = m.tipo === 'outro' && !m.dados ? null : X.magiaSpec(m, extra);
+    if (m.tipo !== 'outro' && !spec) { msg('Esta magia não tem dados que eu entenda. Preencha o campo "Dados" (ex.: 2d6+1d8).'); return; }
+    t.pm.cur = novo.pm.cur;
+    changed();
+    const aviso = '✨ ' + (t.nome || 'Personagem') + ' conjurou ' + m.nome + ' (−' + gasto + ' PM, restam ' + t.pm.cur + ').';
+    if (!spec) { api.say(aviso); const box = $('t20-roll'); box.hidden = false; box.textContent = aviso; return; } // sem dados: só gasta PM e avisa a mesa
+    const r = await rolar(spec, m.nome + (extra ? ' (+' + extra + ' PM)' : ''));
+    if (!r) { t.pm.cur += gasto; changed(); return; } // a rolagem não saiu: devolve o PM
+    api.say(aviso);
+    showResult(m.tipo === 'cura' ? 'cura' : 'dano', r, { titulo: m.nome });
+  }
+
+  // Aplica dano ou cura: em mim na hora; em um token, direto se eu sou o mestre, senão por pedido ao mestre.
+  function aplicar(kind, r, alvo, titulo) {
+    const quem = t.nome || 'Personagem';
+    if (alvo === 'eu') {
+      Object.assign(t, X.mudaPv(t, kind === 'cura' ? r.total : -r.total));
+      changed();
+      api.say((kind === 'cura' ? '🩹 ' + quem + ' se curou: +' : '💥 ' + quem + ' sofreu: −') + r.total + ' PV (' + t.pv.cur + '/' + t.pv.max + ') · ' + titulo);
+      msg((kind === 'cura' ? 'Curado' : 'Dano aplicado') + ': ' + t.pv.cur + '/' + t.pv.max + ' PV.');
+      return;
+    }
+    const id = alvo.replace(/^token:/, '');
+    const role = api.role();
+    if (role === 'master' || role === 'none') {
+      const res = T.combatUi.applyHp(id, kind === 'cura' ? r.total : -r.total, quem + ' · ' + titulo);
+      if (!res) { msg('Alvo não encontrado.'); return; }
+      const tk = T.mapUi.state().tokens.find((x) => x.id === id);
+      api.say((kind === 'cura' ? '🩹 ' + quem + ' curou ' + (tk ? tk.name : 'alvo') + ': +' : '⚔ ' + quem + ' causou dano em ' + (tk ? tk.name : 'alvo') + ': −') + r.total + ' PV (' + res.cur + '/' + res.max + ') · ' + titulo);
+      msg((kind === 'cura' ? 'Curou ' : 'Causou dano em ') + (tk ? tk.name : 'alvo') + ': ' + res.cur + '/' + res.max + ' PV.');
+      return;
+    }
+    if (!r.id) { msg('Para pedir ao mestre é preciso estar na mesa (a rolagem precisa estar no chat).'); return; }
+    const sent = T.proposals.proposeEffect(id, kind === 'cura' ? 'cura' : 'dano', r.id, titulo);
+    msg(sent.ok ? 'Pedido enviado ao mestre: ele confere a rolagem do chat e aplica.' : 'Não deu: ' + sent.why + '.');
+  }
+
+  // ---------- montagem ----------
+  function page1() {
+    const p = el('div', 't20-page');
+    p.append(head(), atributos());
+    const cols = el('div', 't20-cols');
+    const left = el('div', 't20-left'); const right = el('div', 't20-right');
+    const pvpm = el('div', 't20-pvpm'); pvpm.append(medidor('Pontos de vida', 'pv', '#3ccf5a'), medidor('Pontos de mana', 'pm', '#4aa3ff'));
+    left.append(pvpm, ataques(), defesaBox(), tamanhoBox());
+    const prof = box('Proficiências'); prof.append(area(() => t.proficiencias, (v) => { t.proficiencias = v.slice(0, 600); }, 3));
+    left.append(prof);
+    right.append(pericias());
+    cols.append(left, right);
+    p.append(cols, equipamento());
+    return p;
+  }
+  function page2() {
+    const p = el('div', 't20-page t20-page2');
+    const cols = el('div', 't20-cols2');
+    const l = el('div', 't20-left');
+    const mk = (titulo, key) => { const b = box(titulo); b.append(area(() => t.textos[key], (v) => { t.textos[key] = v; }, 8)); return b; };
+    l.append(mk('Descrição', 'descricao'), mk('Habilidades de raça e origem', 'racaOrigem'), mk('Habilidades de classe e poderes', 'classePoderes'));
+    const r = el('div', 't20-right');
+    r.append(magias(), mk('Anotações', 'anotacoes'));
+    cols.append(l, r);
+    p.append(cols);
+    return p;
+  }
+  function refresh() { calc.forEach((f) => { try { f(); } catch (_) { /* tela já trocada */ } }); }
+  function build() {
+    calc = [];
+    const body = $('t20-body');
+    body.textContent = '';
+    body.append(tab === 'p1' ? page1() : page2());
+    refresh();
+    document.querySelectorAll('#t20-tabs [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  }
+
+  // ---------- fichas guardadas, importar e exportar ----------
+  const isMaster = () => api.role() === 'master' || api.role() === 'none';
+  function paintSlots() {
+    const sel = $('t20-slot');
+    sel.textContent = '';
+    Object.keys(data.sheets).forEach((id) => { const o = el('option', '', (id === 'minha' ? '★ ' : '') + (data.sheets[id].nome || (id === 'minha' ? 'Minha ficha' : id))); o.value = id; sel.appendChild(o); });
+    sel.value = data.cur;
+    sel.hidden = !isMaster() && Object.keys(data.sheets).length < 2;
+    $('t20-new').hidden = !isMaster();
+    $('t20-token').hidden = !(isMaster() && data.cur !== 'minha');
+    $('t20-del').hidden = data.cur === 'minha';
+  }
+  function open() {
+    if (!data) load();
+    $('t20-modal').hidden = false;
+    paintSlots(); build();
+    $('t20-roll').hidden = true; msg('');
+  }
+  function close() { persist(); syncMaster(); $('t20-modal').hidden = true; }
+  function switchTo(id) { persist(); data.cur = id; t = X.clean(data.sheets[id]); data.sheets[id] = t; paintSlots(); build(); }
+
+  function newSheet() {
+    if (Object.keys(data.sheets).length >= MAX_SLOTS) { msg('Limite de fichas guardadas atingido.'); return; }
+    const id = 'f' + Date.now().toString(36);
+    data.sheets[id] = X.blank(); data.sheets[id].nome = 'Novo NPC';
+    switchTo(id);
+  }
+  function exportSheet() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ kind: 'rpg-telepatia-ficha-t20', schema: 1, sheet: X.clean(t) })], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = ((t.nome || 'ficha').replace(/[^\w\-]+/g, '_').slice(0, 40) || 'ficha') + '.t20.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  async function importFile(file) {
+    if (!file) return;
+    if (file.size > 12 * 1024 * 1024) { msg('Arquivo grande demais.'); return; }
+    let novo = null;
+    try {
+      if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+        msg('Lendo o PDF…');
+        const r = await T.PdfRead.read(file);
+        const f = r.fields || {};
+        if (!('PVs Totais' in f) && !('NOME DO PERSONAGEM' in f)) { msg('Esse PDF não é a ficha editável de Tormenta 20 (não achei os campos). Use "Importar ficha" na ficha simples, ou a IA.'); return; }
+        novo = X.fromPdfFields(f);
+      } else {
+        const o = JSON.parse(await file.text());
+        if (!o || o.kind !== 'rpg-telepatia-ficha-t20' || !o.sheet) { msg('Esse arquivo não é uma ficha de Tormenta 20 deste app.'); return; }
+        novo = X.clean(o.sheet);
+      }
+    } catch (err) { msg('Não deu para ler: ' + (err.message || err)); return; }
+    Object.keys(t).forEach((k) => { delete t[k]; });
+    Object.assign(t, novo);
+    persist(); paintSlots(); build(); changed();
+    msg('Ficha importada: ' + (t.nome || 'sem nome') + '. Confira os campos; as magias do texto viraram uma lista que você pode ajustar.');
+  }
+  function tokenFromSheet() {
+    const id = T.mapUi.addToken(t.nome || 'NPC');
+    if (!id) { msg('Não deu para criar o token (sem mapa ou sem lugar).'); return; }
+    const s = X.toSimple(t);
+    T.combatUi.setStats(id, { hp: s.hp, pm: s.pm, defense: s.defense, attrs: s.attrs });
+    msg('Token criado com os números da ficha (PV, PM e defesa no combate).');
+  }
+
+  // Medidores no mapa: o token do jogador mostra os números da ficha dele.
+  function barsFor(token) {
+    if (!data || !token.owner || !api.selfId() || token.owner !== api.selfId()) return null;
+    const mine = data.sheets.minha;
+    return mine ? { hp: mine.pv, pm: mine.pm.max > 0 ? mine.pm : null } : null;
+  }
+  // O mestre mudou os PV/PM desta ficha (dano ou cura aplicados no token do jogador).
+  function applyEffect(e) {
+    if (!data) load();
+    const mine = data.sheets.minha;
+    if (!mine) return false;
+    let n = X.clean(mine);
+    n = X.mudaPv(n, e.pv || 0); n = X.mudaPm(n, e.pm || 0);
+    data.sheets.minha = n;
+    if (data.cur === 'minha') { Object.assign(t, n); if (!$('t20-modal').hidden) refresh(); }
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) { /* sem espaço */ }
+    if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw();
+    return true;
+  }
+
+  function init(functions) {
+    api = functions;
+    load();
+    $('t20-open').addEventListener('click', open);
+    $('t20-close').addEventListener('click', close);
+    document.querySelectorAll('#t20-tabs [data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; build(); }));
+    $('t20-slot').addEventListener('change', (e) => switchTo(e.target.value));
+    $('t20-new').addEventListener('click', newSheet);
+    $('t20-del').addEventListener('click', () => { if (data.cur !== 'minha' && window.confirm('Apagar esta ficha guardada?')) { const id = data.cur; delete data.sheets[id]; switchTo('minha'); persist(); } });
+    $('t20-token').addEventListener('click', tokenFromSheet);
+    $('t20-export').addEventListener('click', exportSheet);
+    $('t20-import').addEventListener('change', (e) => { importFile(e.target.files[0]); e.target.value = ''; });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('t20-modal').hidden) { e.stopPropagation(); close(); } }, true);
+  }
+  function reset() { if ($('t20-modal') && !$('t20-modal').hidden) close(); }
+
+  T.t20Ui = { init, open, close, reset, barsFor, applyEffect, current: () => t };
+})();

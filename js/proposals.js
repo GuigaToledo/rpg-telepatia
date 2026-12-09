@@ -24,6 +24,7 @@
 
   function create(api) {
     const cards = new Map();    // mestre: id -> proposta pendente
+    const usedRolls = new Set();   // mestre: rolagens que já viraram efeito (cada uma vale uma vez)
     const mine = new Map();     // jogador: id -> { tokenId, to, timer }
     const seen = new Map();     // id -> true (mestre)
     const rate = new Map();     // autor -> horários
@@ -65,6 +66,23 @@
     const timer = setTimeout(() => { mine.delete(id); if (api.onAnswer) api.onAnswer({ id, ok: false, reason: 'o mestre não respondeu', tokenId, timeout: true }); changed(); }, ttl() + 5000);
     mine.set(id, { tokenId, to: [token.x, token.y], timer });
     api.send(api.master(), { t: 'prop-new', id, kind: 'level', tokenId, params: { z }, baseVersion: state.version });
+    changed();
+    return { ok: true, id };
+  }
+
+  // Pede ao mestre para aplicar dano ou cura num token. O VALOR não vem do jogador: o mestre lê a rolagem pública do chat
+  // (rollId), que ninguém consegue forjar, e cada rolagem só vale uma vez.
+  function proposeEffect(targetId, tipo, rollId, titulo) {
+    const state = api.state();
+    if (!state) return { ok: false, why: 'ainda não há mapa do mestre' };
+    if (!M.tokenById(state, targetId)) return { ok: false, why: 'alvo não encontrado' };
+    if (tipo !== 'dano' && tipo !== 'cura') return { ok: false, why: 'tipo inválido' };
+    if (typeof rollId !== 'string' || !/^[0-9a-f]{24}$/.test(rollId)) return { ok: false, why: 'rolagem inválida' };
+    if (mine.size >= MAX_PENDING) return { ok: false, why: 'espere a resposta dos pedidos anteriores' };
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 16);
+    const timer = setTimeout(() => { mine.delete(id); if (api.onAnswer) api.onAnswer({ id, ok: false, reason: 'o mestre não respondeu', tokenId: targetId, timeout: true }); changed(); }, ttl() + 5000);
+    mine.set(id, { tokenId: targetId, to: [0, 0], timer });
+    api.send(api.master(), { t: 'prop-new', id, kind: 'effect', tokenId: targetId, params: { tipo, rollId, titulo: String(titulo || '').slice(0, 60) }, baseVersion: state.version });
     changed();
     return { ok: true, id };
   }
@@ -114,6 +132,20 @@
       if (seen.size > SEEN) seen.delete(seen.keys().next().value);
       if (!allowRate(peer)) return;
       const no = (why) => answer(peer, data.id, false, why);
+      if (data.kind === 'effect') {
+        const tk = typeof data.tokenId === 'string' ? M.tokenById(state, data.tokenId) : null;
+        if (!tk) return no('alvo não encontrado');
+        const par = data.params || {};
+        if ((par.tipo !== 'dano' && par.tipo !== 'cura') || typeof par.rollId !== 'string' || !/^[0-9a-f]{24}$/.test(par.rollId)) return no('pedido inválido');
+        if (usedRolls.has(par.rollId)) return no('essa rolagem já foi usada');
+        if (Array.from(cards.values()).filter((c) => c.peer === peer).length >= MAX_PENDING) return no('muitos pedidos pendentes');
+        const roll = api.rollInfo ? await api.rollInfo(par.rollId) : null;
+        if (!roll || !Number.isInteger(roll.total) || roll.total < 0 || roll.total > 999) return no('não achei essa rolagem no chat (ou ela é oculta)');
+        const card = { id: data.id, peer, who: api.peerName(peer), tokenId: tk.id, name: tk.name, kind: 'effect', tipo: par.tipo, rollId: par.rollId, total: roll.total, titulo: String(par.titulo || roll.title || '').slice(0, 60), roller: roll.name || '', from: [tk.x, tk.y], to: [tk.x, tk.y], path: { cost: 0, meters: 0, alerts: [], cells: [] }, say: '', at: now(), timer: setTimeout(() => expire(data.id), ttl()) };
+        cards.set(data.id, card);
+        changed();
+        return;
+      }
       if (data.kind === 'level') {
         const tk = typeof data.tokenId === 'string' ? M.tokenById(state, data.tokenId) : null;
         if (!tk) return no('token não encontrado');
@@ -160,6 +192,17 @@
     async function approve(id, to) {
       const card = cards.get(id);
       if (!card || !api.isMaster()) return { ok: false, why: 'pedido não encontrado' };
+      if (card.kind === 'effect') {
+        if (usedRolls.has(card.rollId)) return { ok: false, why: 'essa rolagem já foi usada' };
+        const res = api.applyEffect(card.tokenId, card.tipo, card.total, card.titulo, card.who);
+        if (!res || !res.ok) return { ok: false, why: (res && res.why) || 'não deu para aplicar' };
+        usedRolls.add(card.rollId);
+        if (usedRolls.size > 500) usedRolls.delete(usedRolls.values().next().value);
+        cards.delete(id); clearTimeout(card.timer);
+        await answer(card.peer, id, true, '');
+        changed();
+        return { ok: true, path: card.path };
+      }
       if (card.kind === 'level') {
         const res = api.applyLevel(card.tokenId, card.z);
         if (!res.ok) return { ok: false, why: res.error };
@@ -244,7 +287,7 @@
       seen.clear(); rate.clear();
     }
 
-    return { propose, proposeLevel, approve, refuse, ask, undoLast, peerGone, receive, reset, cards, mine, audit, TTL };
+    return { propose, proposeLevel, proposeEffect, approve, refuse, ask, undoLast, peerGone, receive, reset, cards, mine, audit, TTL };
   }
 
   T.Proposals = { TTL, MAX_PENDING, create };

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="1767883bfd1a">
+<meta name="versao" content="4f284b946568">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=1767883bfd1a">
+<link rel="stylesheet" href="style.css?v=4f284b946568">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -174,7 +174,8 @@
             <button type="button" class="btn small" id="map-edit-toggle" aria-expanded="true" title="Mostrar ou esconder as ferramentas do editor">Ferramentas</button>
             <button type="button" class="btn small" id="camp-open" title="Diário, NPCs, locais e missões">Diário</button>
             <button type="button" class="btn small" id="rules-open" hidden title="Regras e combate (só o mestre)">Regras</button>
-            <button type="button" class="btn small" id="sheet-open" title="Ficha do personagem">Ficha</button>
+            <button type="button" class="btn small" id="sheet-open" title="Ficha simples do personagem">Ficha</button>
+            <button type="button" class="btn small" id="t20-open" title="Ficha completa de Tormenta 20: atributos, perícias, ataques, magias, PV e PM">Ficha T20</button>
             <button type="button" class="btn small" id="map-proj" title="Trocar entre a vista de cima e a isométrica (só muda o desenho)" aria-pressed="false">Isométrico</button>
             <button type="button" class="icon-btn" id="map-zoom-out" title="Afastar" aria-label="Afastar">−</button>
             <button type="button" class="icon-btn" id="map-zoom-in" title="Aproximar" aria-label="Aproximar">+</button>
@@ -624,51 +625,74 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=1767883bfd1a"></script>
-<script src="js/logs.js?v=1767883bfd1a"></script>
-<script src="js/config.js?v=1767883bfd1a"></script>
-<script src="js/login.js?v=1767883bfd1a"></script>
-<script src="js/media.js?v=1767883bfd1a"></script>
-<script src="js/quality.js?v=1767883bfd1a"></script>
-<script src="js/net.js?v=1767883bfd1a"></script>
-<script src="js/dice.js?v=1767883bfd1a"></script>
-<script src="js/chat.js?v=1767883bfd1a"></script>
-<script src="js/chat-ui.js?v=1767883bfd1a"></script>
-<script src="js/music.js?v=1767883bfd1a"></script>
-<script src="js/recovery.js?v=1767883bfd1a"></script>
-<script src="js/appaudio.js?v=1767883bfd1a"></script>
-<script src="js/update.js?v=1767883bfd1a"></script>
-<script src="js/fallback.js?v=1767883bfd1a"></script>
-<script src="js/dice-net.js?v=1767883bfd1a"></script>
-<script src="js/dice-anim.js?v=1767883bfd1a"></script>
-<script src="js/map-model.js?v=1767883bfd1a"></script>
-<script src="js/los.js?v=1767883bfd1a"></script>
-<script src="js/fog.js?v=1767883bfd1a"></script>
-<script src="js/session.js?v=1767883bfd1a"></script>
-<script src="js/map-net.js?v=1767883bfd1a"></script>
-<script src="js/mapgen.js?v=1767883bfd1a"></script>
-<script src="js/campaign.js?v=1767883bfd1a"></script>
-<script src="js/campaign-ui.js?v=1767883bfd1a"></script>
-<script src="js/fx.js?v=1767883bfd1a"></script>
-<script src="js/map-versions.js?v=1767883bfd1a"></script>
-<script src="js/turns.js?v=1767883bfd1a"></script>
-<script src="js/sheets.js?v=1767883bfd1a"></script>
-<script src="js/sheet-import.js?v=1767883bfd1a"></script>
-<script src="js/pdf-read.js?v=1767883bfd1a"></script>
-<script src="js/sheets-ui.js?v=1767883bfd1a"></script>
-<script src="js/rules.js?v=1767883bfd1a"></script>
-<script src="js/rules-t20.js?v=1767883bfd1a"></script>
-<script src="js/ai.js?v=1767883bfd1a"></script>
-<script src="js/combat-ui.js?v=1767883bfd1a"></script>
-<script src="js/proposals.js?v=1767883bfd1a"></script>
-<script src="js/intent.js?v=1767883bfd1a"></script>
-<script src="js/voice.js?v=1767883bfd1a"></script>
-<script src="js/map-move.js?v=1767883bfd1a"></script>
-<script src="js/map-editor.js?v=1767883bfd1a"></script>
-<script src="js/map-store.js?v=1767883bfd1a"></script>
-<script src="js/map-view.js?v=1767883bfd1a"></script>
-<script src="js/map-ui.js?v=1767883bfd1a"></script>
-<script src="js/dice-ui.js?v=1767883bfd1a"></script>
-<script src="js/app.js?v=1767883bfd1a"></script>
+<script src="vendor/mqtt.min.js?v=4f284b946568"></script>
+<div id="t20-modal" class="t20" hidden role="dialog" aria-modal="true" aria-label="Ficha de Tormenta 20">
+  <div class="t20-top">
+    <strong class="t20-title">Ficha de Tormenta 20</strong>
+    <span id="t20-tabs" class="seg" role="group" aria-label="Páginas">
+      <button type="button" data-tab="p1" class="active">Página 1</button>
+      <button type="button" data-tab="p2">Magias e notas</button>
+    </span>
+    <select id="t20-slot" aria-label="Ficha guardada"></select>
+    <button type="button" class="btn small" id="t20-new" hidden title="Nova ficha em branco (NPC, monstro)">Nova</button>
+    <button type="button" class="btn small" id="t20-token" hidden title="Cria um token no mapa com os números desta ficha">Criar token</button>
+    <button type="button" class="btn small" id="t20-del" hidden>Apagar</button>
+    <label class="btn small" title="Importa o PDF editável da ficha de Tormenta 20 ou um arquivo .t20.json">Importar PDF/arquivo<input type="file" id="t20-import" accept=".pdf,.json,application/pdf,application/json" hidden></label>
+    <button type="button" class="btn small" id="t20-export" title="Baixa esta ficha como arquivo">Exportar</button>
+    <button type="button" class="icon-btn" id="t20-close" aria-label="Fechar a ficha">✕</button>
+  </div>
+  <div id="t20-body" class="t20-bodywrap"></div>
+  <div class="t20-foot">
+    <div id="t20-roll" class="t20-roll" hidden aria-live="polite"></div>
+    <p id="t20-msg" class="t20-msg" role="status"></p>
+  </div>
+</div>
+<script src="js/logs.js?v=4f284b946568"></script>
+<script src="js/config.js?v=4f284b946568"></script>
+<script src="js/login.js?v=4f284b946568"></script>
+<script src="js/media.js?v=4f284b946568"></script>
+<script src="js/quality.js?v=4f284b946568"></script>
+<script src="js/net.js?v=4f284b946568"></script>
+<script src="js/dice.js?v=4f284b946568"></script>
+<script src="js/chat.js?v=4f284b946568"></script>
+<script src="js/chat-ui.js?v=4f284b946568"></script>
+<script src="js/music.js?v=4f284b946568"></script>
+<script src="js/recovery.js?v=4f284b946568"></script>
+<script src="js/appaudio.js?v=4f284b946568"></script>
+<script src="js/update.js?v=4f284b946568"></script>
+<script src="js/fallback.js?v=4f284b946568"></script>
+<script src="js/dice-net.js?v=4f284b946568"></script>
+<script src="js/dice-anim.js?v=4f284b946568"></script>
+<script src="js/map-model.js?v=4f284b946568"></script>
+<script src="js/los.js?v=4f284b946568"></script>
+<script src="js/fog.js?v=4f284b946568"></script>
+<script src="js/session.js?v=4f284b946568"></script>
+<script src="js/map-net.js?v=4f284b946568"></script>
+<script src="js/mapgen.js?v=4f284b946568"></script>
+<script src="js/campaign.js?v=4f284b946568"></script>
+<script src="js/campaign-ui.js?v=4f284b946568"></script>
+<script src="js/fx.js?v=4f284b946568"></script>
+<script src="js/map-versions.js?v=4f284b946568"></script>
+<script src="js/turns.js?v=4f284b946568"></script>
+<script src="js/sheets.js?v=4f284b946568"></script>
+<script src="js/sheet-import.js?v=4f284b946568"></script>
+<script src="js/pdf-read.js?v=4f284b946568"></script>
+<script src="js/sheets-ui.js?v=4f284b946568"></script>
+<script src="js/t20-sheet.js?v=4f284b946568"></script>
+<script src="js/t20-ui.js?v=4f284b946568"></script>
+<script src="js/rules.js?v=4f284b946568"></script>
+<script src="js/rules-t20.js?v=4f284b946568"></script>
+<script src="js/ai.js?v=4f284b946568"></script>
+<script src="js/combat-ui.js?v=4f284b946568"></script>
+<script src="js/proposals.js?v=4f284b946568"></script>
+<script src="js/intent.js?v=4f284b946568"></script>
+<script src="js/voice.js?v=4f284b946568"></script>
+<script src="js/map-move.js?v=4f284b946568"></script>
+<script src="js/map-editor.js?v=4f284b946568"></script>
+<script src="js/map-store.js?v=4f284b946568"></script>
+<script src="js/map-view.js?v=4f284b946568"></script>
+<script src="js/map-ui.js?v=4f284b946568"></script>
+<script src="js/dice-ui.js?v=4f284b946568"></script>
+<script src="js/app.js?v=4f284b946568"></script>
 </body>
 </html>
