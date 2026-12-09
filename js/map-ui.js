@@ -107,6 +107,7 @@
     $('map-name').readOnly = r === 'player';
     if (r === 'player' && mode === 'edit') { mode = 'play'; $('map-edit').hidden = true; }
     paintTurns();
+    if (T.combatUi) T.combatUi.paintButton();
   }
 
   async function declareMaster() {

@@ -83,7 +83,7 @@ documentação para jogadores. **Pronto quando:** checklist de `SEGURANCA_E_TEST
 | F3 | neblina ligada: o mestre filtra e assina o mapa de cada jogador (só o que os tokens dele veem; teste inspeciona a rede), com escurecimento na tela; falta luz com raio e camada só do mestre |
 | F4 | `intent.js` (≥ 60 frases), `voice.js` (voz do navegador ou digitar) e ligação à proposta; falta o spike em Windows/APK |
 | F5 | só a parte sem custo: `mapgen.js` (masmorra, floresta, taverna) ligado ao editor. **IA externa não foi feita**: exige conta e chave do dono em plano gratuito |
-| F6 | `rules.js` + `rules-t20.js` (estrutura vazia para o mestre cadastrar) com `regras.test.js`; falta tela de cadastro e ligar ao combate no mapa |
+| F6 | motor testado + tela do mestre (`combat-ui.js`): pacote vazio de Tormenta 20 ou importado, cadastro de armas, ataque com Aplicar/Descartar e PV guardados; faltam magias e condições na tela, e usar o sorteio justo entre aparelhos |
 | F7 | não feita |
 | F8 | `campaign.js` (diário, NPCs, busca, orçamento de contexto, o que os jogadores veem); falta a tela e a IA opcional |
 | F9 | não feita |

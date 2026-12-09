@@ -130,5 +130,6 @@
     if ($('sheet-panel')) toggle(false);
   }
 
-  T.sheetsUi = { init, receive, peerGone, reset, paint, send: sendToMaster };
+  const sheetOf = (peer) => received.get(peer) || null;
+  T.sheetsUi = { sheetOf, init, receive, peerGone, reset, paint, send: sendToMaster };
 })();

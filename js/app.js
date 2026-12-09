@@ -680,6 +680,7 @@
     T.mapNet.reset();
     T.proposals.reset();
     T.sheetsUi.reset();
+    T.combatUi.reset();
     T.mapUi.reset();
     T.chatUi.stop();
     T.music.reset();
@@ -1484,6 +1485,7 @@
     peerName: (id) => { const p = room && room.peers.get(id); return p ? p.name : 'Aventureiro'; },
     send: (to, data) => T.chatUi.chat && T.chatUi.chat.sendTo(to, data),
   });
+  T.combatUi.init({ notice: (text) => T.chatUi.notice(text) });
   T.mapUi.init();
   T.music.init({
     toast,
