@@ -495,3 +495,8 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 #imp-box summary { cursor: pointer; }
 #imp-preview .sheet-card { margin-top: 6px; }
 #imp-preview select { height: 30px; max-width: 260px; }
+/* formulário do token/objeto no modo Editar: uma linha compacta em vez de ocupar a tela */
+#map-panel .map-token { gap: 6px; }
+#map-panel .map-token select { width: auto; max-width: 170px; height: 32px; padding: 0 6px; }
+#map-panel .map-token input[type=text] { width: 120px; }
+#map-panel .map-edit { max-height: 38vh; overflow-y: auto; }
