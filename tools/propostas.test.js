@@ -82,7 +82,7 @@ async function cena({ ttl } = {}) {
       send: (to, data) => { m.devices.get(dev.id).net; const t = m.devices.get(to); m.wire.push({ from: dev.id, to, data }); if (t) setTimeout(() => t.prop.receive(dev.id, JSON.parse(JSON.stringify(data))), 1); },
       sign: (payload) => dev.net.signAs(payload),
       verifyMaster: (payload, sig) => dev.net.verifyMaster(payload, sig),
-      applyMove: apply, notice: (t) => notes.push(t),
+      applyMove: apply, applyLevel: (id, z) => ed.run({ k: 'token-level', id, z }), notice: (t) => notes.push(t),
       onAnswer: (a) => dev.answers.push(a), onAsk: (a) => dev.asks.push(a),
     });
   };
@@ -260,6 +260,34 @@ test('limite de pedidos por jogador em poucos segundos', async () => {
   for (let i = 0; i < 40; i++) mestre.prop.receive('p1', { t: 'prop-new', id: 'spam-id-' + String(i).padStart(3, '0'), kind: 'move', tokenId: 'a', params: { to: [3, 2] }, baseVersion: ed.state.version });
   await quiet();
   assert.ok(mestre.prop.cards.size <= 3);
+});
+
+test('subir e descer a escada: o dono pede, o mestre aprova; fora da escada, de outro dono ou sem 2º andar é recusado', async () => {
+  const { ed, mestre, p1, p2 } = await cena();
+  ed.run({ k: 'struct-add', struct: { id: 'esc', x: 2, y: 2, w: 1, h: 2, blocks: false, upper: true, stairs: true } });
+  await quiet();
+  const aldric = (z) => ed.state.tokens.find((x) => x.id === 'a').z;
+  assert.ok(!p1.prop.proposeLevel('b', 1).ok, 'não é dono');
+  assert.ok(!p2.prop.proposeLevel('b', 1).ok, 'o b não está numa escada');
+  assert.ok(p1.prop.proposeLevel('a', 1).ok);
+  await quiet();
+  const card = Array.from(mestre.prop.cards.values())[0];
+  assert.strictEqual(card.kind, 'level');
+  assert.ok((await mestre.prop.approve(card.id)).ok);
+  await quiet();
+  assert.strictEqual(aldric(), 1);
+  assert.ok(p1.answers[0].ok);
+  assert.ok(!p1.prop.proposeLevel('a', 1).ok, 'já está no 2º andar');
+  assert.ok(p1.prop.proposeLevel('a', 0).ok);
+  await quiet();
+  await mestre.prop.refuse(Array.from(mestre.prop.cards.keys())[0], 'agora não');
+  await quiet();
+  assert.strictEqual(aldric(), 1, 'recusado: continua em cima');
+  // pedido forjado direto ao mestre, de quem não é dono
+  mestre.prop.receive('p2', { t: 'prop-new', id: 'forjado-lv1', kind: 'level', tokenId: 'a', params: { z: 0 }, baseVersion: ed.state.version });
+  mestre.prop.receive('p1', { t: 'prop-new', id: 'forjado-lv2', kind: 'level', tokenId: 'a', params: { z: 7 }, baseVersion: ed.state.version });
+  await quiet();
+  assert.strictEqual(mestre.prop.cards.size, 0);
 });
 
 test('cenários 7 e 8: o mestre cai (só ver) e volta (todos atualizam)', async () => {

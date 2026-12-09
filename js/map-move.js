@@ -28,7 +28,11 @@
   // Custo do terreno de uma célula (Infinity = bloqueada).
   function terrainCost(state, x, y, cfg) {
     const c = M.cell(state, x, y);
-    if (c === null || c === '#' || M.structBlocked(state, x, y)) return Infinity;
+    if (c === null) return Infinity;
+    if (cfg.z === 1) { // segundo andar: só onde há piso superior; o terreno de baixo não conta
+      return M.upperAt(state, x, y) && !M.structBlocked(state, x, y) ? 1 : Infinity;
+    }
+    if (c === '#' || M.structBlocked(state, x, y)) return Infinity;
     if (c === ',') return 2;
     if (c === '~') return cfg.water;
     return 1;
@@ -84,10 +88,10 @@
   }
 
   // Células ocupadas por outros tokens (hidden também: esconder um token não pode revelá-lo por "bater" nele).
-  function occupancy(state, selfId) {
+  function occupancy(state, selfId, z) {
     const grid = new Uint8Array(state.grid.w * state.grid.h);
     for (const t of state.tokens) {
-      if (t.id === selfId) continue;
+      if (t.id === selfId || (t.z | 0) !== (z | 0)) continue; // quem está em outro andar não atrapalha
       for (let j = 0; j < t.size; j++) for (let i = 0; i < t.size; i++) grid[(t.y + j) * state.grid.w + t.x + i] = 1;
     }
     return grid;
@@ -130,7 +134,8 @@
     if (!token) return { ok: false, why: 'token não existe' };
     if (!Array.isArray(cells) || cells.length === 0) return { ok: false, why: 'caminho vazio' };
     if (cells.length > MAX_STEPS) return { ok: false, why: 'caminho longo demais' };
-    const busy = occupancy(state, token.id);
+    cfg.z = token.z | 0;
+    const busy = occupancy(state, token.id, token.z);
     const wl = walls(state);
     const alerts = new Set();
     let x = token.x;
@@ -212,8 +217,9 @@
     if (!token) return { ok: false, why: 'token não existe' };
     if (!Array.isArray(to) || !M.fits(state.grid, to[0], to[1], token.size)) return { ok: false, why: 'destino fora do mapa' };
     if (to[0] === token.x && to[1] === token.y) return { ok: false, why: 'já está lá' };
+    cfg.z = token.z | 0;
     const w = state.grid.w;
-    const busy = occupancy(state, token.id);
+    const busy = occupancy(state, token.id, token.z);
     const wl = walls(state);
     if (cellsBusy(busy, w, to[0], to[1], token.size)) return { ok: false, why: 'há outro token no destino' };
 

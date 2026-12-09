@@ -29,7 +29,7 @@
     for (const t of mine) {
       // um token grande enxerga a partir de todas as suas células
       for (let dy = 0; dy < t.size; dy++) for (let dx = 0; dx < t.size; dx++) {
-        T.Los.fov(state, [t.x + dx, t.y + dy], radius, idx).forEach((k) => seen.add(k));
+        T.Los.fov(state, [t.x + dx, t.y + dy], radius, idx, t.z | 0).forEach((k) => seen.add(k));
       }
     }
     const visible = maskOf(n, seen, g.w);

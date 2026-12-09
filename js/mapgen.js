@@ -85,6 +85,36 @@
     return { ops, spots: [[door, y2 - 1]] };
   }
 
+  // Casa com porta, janelas e (se tiver 2 andares) escada e piso superior. Devolve as operações do modelo.
+  //   janelas do térreo na parede de cima e de baixo (menos onde fica a porta); janelas do 2º andar nas paredes dos lados.
+  // A casa é ajustada para caber no mapa (mínimo 4×4).
+  function houseOps(grid, opts) {
+    const o = opts || {};
+    const w = Math.max(4, Math.min(grid.w - 1, Math.round(o.w || 6)));
+    const h = Math.max(4, Math.min(grid.h - 1, Math.round(o.h || 5)));
+    const x = Math.max(0, Math.min(grid.w - w, Math.round(o.x === undefined ? (grid.w - w) >> 1 : o.x)));
+    const y = Math.max(0, Math.min(grid.h - h, Math.round(o.y === undefined ? (grid.h - h) >> 1 : o.y)));
+    const floors = o.floors === 2 ? 2 : 1;
+    const door = x + (w >> 1);
+    const ops = [];
+    const edge = (x1, y1, x2, y2, v) => ops.push({ k: 'wall', x1, y1, x2, y2, v });
+    for (let i = x; i < x + w; i++) {
+      edge(i, y, i + 1, y, i === x + 1 || i === x + w - 2 ? 'janela' : 'parede');        // em cima: janelas do térreo
+      edge(i, y + h, i + 1, y + h, i === door ? 'porta' : (i === x + 1 || i === x + w - 2) && i !== door ? 'janela' : 'parede');
+    }
+    for (let j = y; j < y + h; j++) {
+      const up = floors === 2 && j === y + (h >> 1) ? 'janela2' : 'parede';              // dos lados: janela do 2º andar
+      edge(x, j, x, j + 1, up);
+      edge(x + w, j, x + w, j + 1, up);
+    }
+    const id = (s) => 'c' + Date.now().toString(36) + s + Math.floor(Math.random() * 999);
+    if (floors === 2) {
+      ops.push({ k: 'struct-add', struct: { id: id('p'), name: 'Segundo andar', x: x + 1, y: y + 1, w: w - 2, h: h - 2, height: 1, color: '#a58b6a', blocks: false, upper: true } });
+      ops.push({ k: 'struct-add', struct: { id: id('e'), name: 'Escada', x: x + 1, y: y + 1, w: 1, h: 2, height: 1, color: '#8a6d3b', blocks: false, upper: true, stairs: true } });
+    }
+    return ops;
+  }
+
   function generate(opts) {
     const o = opts || {};
     const kind = NAMES[o.kind] ? o.kind : 'masmorra';
@@ -97,5 +127,5 @@
     return { state, spots: made.spots };
   }
 
-  T.MapGen = { kinds: Object.keys(NAMES), generate };
+  T.MapGen = { kinds: Object.keys(NAMES), generate, houseOps };
 })();

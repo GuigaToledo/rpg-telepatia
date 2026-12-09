@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
 <meta name="numero" content="1.14.4">
-<meta name="versao" content="b7e8cf19ae2a">
+<meta name="versao" content="348d3f6183ec">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=b7e8cf19ae2a">
+<link rel="stylesheet" href="style.css?v=348d3f6183ec">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -191,6 +191,10 @@
             <button type="button" data-tool="rough" title="Pintar terreno difícil">Difícil</button>
             <button type="button" data-tool="wall" title="Desenhar parede (arraste)">Parede</button>
             <button type="button" data-tool="door" title="Porta; tocar de novo abre e fecha">Porta</button>
+            <button type="button" data-tool="janela" title="Janela do térreo: não passa, mas deixa ver e atirar">Janela</button>
+            <button type="button" data-tool="janela2" title="Janela do segundo andar: de lá se atira para fora e, de fora, para dentro">Janela alta</button>
+            <button type="button" data-tool="casa" title="Toque no mapa: põe uma casa de 1 andar (paredes, porta e janelas)">Casa</button>
+            <button type="button" data-tool="casa2" title="Toque no mapa: casa de 2 andares com escada, piso superior e janelas altas">Casa 2 andares</button>
             <button type="button" data-tool="unwall" title="Apagar parede ou porta">Apagar parede</button>
             <button type="button" data-tool="token" title="Pôr um token">+ Token</button>
           </span>
@@ -229,6 +233,8 @@
             <input id="map-struct-height" type="number" min="1" max="5" title="Altura (1 a 5)" aria-label="Altura">
             <input id="map-struct-color" type="color" aria-label="Cor do objeto">
             <label class="check"><input type="checkbox" id="map-struct-blocks"> Bloqueia</label>
+            <label class="check" title="Chão do segundo andar: tokens em cima podem andar aqui"><input type="checkbox" id="map-struct-upper"> 2º andar</label>
+            <label class="check" title="Escada: aqui o token sobe e desce"><input type="checkbox" id="map-struct-stairs"> Escada</label>
             <button type="button" class="btn small" id="map-struct-del">Apagar objeto</button>
           </span>
           <span class="map-token" id="map-token" hidden>
@@ -236,6 +242,7 @@
             <input id="map-token-color" type="color" aria-label="Cor do token">
             <select id="map-token-owner" aria-label="Quem controla este token" title="Quem pode pedir para mover este token"></select>
             <label class="check"><input type="checkbox" id="map-token-hidden"> Escondido</label>
+            <button type="button" class="btn small" id="map-token-level" title="Sobe ou desce a escada (o token precisa estar numa escada)">Subir escada</button>
             <button type="button" class="btn small" id="map-token-del">Apagar token</button>
           </span>
         </div>
@@ -270,6 +277,7 @@
               <input id="rules-w-bonus" type="number" placeholder="Bônus" title="Bônus de ataque">
               <input id="rules-w-margin" type="number" placeholder="Margem" title="Margem de ameaça (10 a 20)">
               <input id="rules-w-mult" type="number" placeholder="×" title="Multiplicador do crítico (2 a 4)">
+              <input id="rules-w-range" type="number" min="0" max="300" placeholder="Alcance (m)" title="Alcance em metros; 0 = corpo a corpo (alvo ao lado)">
             </div>
             <div class="sheet-row">
               <input id="rules-w-source" type="text" placeholder="De onde veio (ex.: livro, p. 123)" maxlength="100">
@@ -333,6 +341,9 @@
         </div>
         <div id="map-cards" aria-live="polite"></div>
         <div id="ai-cards" aria-live="polite"></div>
+        <div class="map-ask" id="map-level-row" hidden>
+          <button type="button" class="btn small" id="map-level">Subir escada</button>
+        </div>
         <div class="map-ask" id="map-ask" hidden>
           <button type="button" class="btn small primary" id="map-propose">Pedir ao mestre para mover</button>
         </div>
@@ -610,51 +621,51 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=b7e8cf19ae2a"></script>
-<script src="js/logs.js?v=b7e8cf19ae2a"></script>
-<script src="js/config.js?v=b7e8cf19ae2a"></script>
-<script src="js/login.js?v=b7e8cf19ae2a"></script>
-<script src="js/media.js?v=b7e8cf19ae2a"></script>
-<script src="js/quality.js?v=b7e8cf19ae2a"></script>
-<script src="js/net.js?v=b7e8cf19ae2a"></script>
-<script src="js/dice.js?v=b7e8cf19ae2a"></script>
-<script src="js/chat.js?v=b7e8cf19ae2a"></script>
-<script src="js/chat-ui.js?v=b7e8cf19ae2a"></script>
-<script src="js/music.js?v=b7e8cf19ae2a"></script>
-<script src="js/recovery.js?v=b7e8cf19ae2a"></script>
-<script src="js/appaudio.js?v=b7e8cf19ae2a"></script>
-<script src="js/update.js?v=b7e8cf19ae2a"></script>
-<script src="js/fallback.js?v=b7e8cf19ae2a"></script>
-<script src="js/dice-net.js?v=b7e8cf19ae2a"></script>
-<script src="js/dice-anim.js?v=b7e8cf19ae2a"></script>
-<script src="js/map-model.js?v=b7e8cf19ae2a"></script>
-<script src="js/los.js?v=b7e8cf19ae2a"></script>
-<script src="js/fog.js?v=b7e8cf19ae2a"></script>
-<script src="js/session.js?v=b7e8cf19ae2a"></script>
-<script src="js/map-net.js?v=b7e8cf19ae2a"></script>
-<script src="js/mapgen.js?v=b7e8cf19ae2a"></script>
-<script src="js/campaign.js?v=b7e8cf19ae2a"></script>
-<script src="js/campaign-ui.js?v=b7e8cf19ae2a"></script>
-<script src="js/fx.js?v=b7e8cf19ae2a"></script>
-<script src="js/map-versions.js?v=b7e8cf19ae2a"></script>
-<script src="js/turns.js?v=b7e8cf19ae2a"></script>
-<script src="js/sheets.js?v=b7e8cf19ae2a"></script>
-<script src="js/sheet-import.js?v=b7e8cf19ae2a"></script>
-<script src="js/pdf-read.js?v=b7e8cf19ae2a"></script>
-<script src="js/sheets-ui.js?v=b7e8cf19ae2a"></script>
-<script src="js/rules.js?v=b7e8cf19ae2a"></script>
-<script src="js/rules-t20.js?v=b7e8cf19ae2a"></script>
-<script src="js/ai.js?v=b7e8cf19ae2a"></script>
-<script src="js/combat-ui.js?v=b7e8cf19ae2a"></script>
-<script src="js/proposals.js?v=b7e8cf19ae2a"></script>
-<script src="js/intent.js?v=b7e8cf19ae2a"></script>
-<script src="js/voice.js?v=b7e8cf19ae2a"></script>
-<script src="js/map-move.js?v=b7e8cf19ae2a"></script>
-<script src="js/map-editor.js?v=b7e8cf19ae2a"></script>
-<script src="js/map-store.js?v=b7e8cf19ae2a"></script>
-<script src="js/map-view.js?v=b7e8cf19ae2a"></script>
-<script src="js/map-ui.js?v=b7e8cf19ae2a"></script>
-<script src="js/dice-ui.js?v=b7e8cf19ae2a"></script>
-<script src="js/app.js?v=b7e8cf19ae2a"></script>
+<script src="vendor/mqtt.min.js?v=348d3f6183ec"></script>
+<script src="js/logs.js?v=348d3f6183ec"></script>
+<script src="js/config.js?v=348d3f6183ec"></script>
+<script src="js/login.js?v=348d3f6183ec"></script>
+<script src="js/media.js?v=348d3f6183ec"></script>
+<script src="js/quality.js?v=348d3f6183ec"></script>
+<script src="js/net.js?v=348d3f6183ec"></script>
+<script src="js/dice.js?v=348d3f6183ec"></script>
+<script src="js/chat.js?v=348d3f6183ec"></script>
+<script src="js/chat-ui.js?v=348d3f6183ec"></script>
+<script src="js/music.js?v=348d3f6183ec"></script>
+<script src="js/recovery.js?v=348d3f6183ec"></script>
+<script src="js/appaudio.js?v=348d3f6183ec"></script>
+<script src="js/update.js?v=348d3f6183ec"></script>
+<script src="js/fallback.js?v=348d3f6183ec"></script>
+<script src="js/dice-net.js?v=348d3f6183ec"></script>
+<script src="js/dice-anim.js?v=348d3f6183ec"></script>
+<script src="js/map-model.js?v=348d3f6183ec"></script>
+<script src="js/los.js?v=348d3f6183ec"></script>
+<script src="js/fog.js?v=348d3f6183ec"></script>
+<script src="js/session.js?v=348d3f6183ec"></script>
+<script src="js/map-net.js?v=348d3f6183ec"></script>
+<script src="js/mapgen.js?v=348d3f6183ec"></script>
+<script src="js/campaign.js?v=348d3f6183ec"></script>
+<script src="js/campaign-ui.js?v=348d3f6183ec"></script>
+<script src="js/fx.js?v=348d3f6183ec"></script>
+<script src="js/map-versions.js?v=348d3f6183ec"></script>
+<script src="js/turns.js?v=348d3f6183ec"></script>
+<script src="js/sheets.js?v=348d3f6183ec"></script>
+<script src="js/sheet-import.js?v=348d3f6183ec"></script>
+<script src="js/pdf-read.js?v=348d3f6183ec"></script>
+<script src="js/sheets-ui.js?v=348d3f6183ec"></script>
+<script src="js/rules.js?v=348d3f6183ec"></script>
+<script src="js/rules-t20.js?v=348d3f6183ec"></script>
+<script src="js/ai.js?v=348d3f6183ec"></script>
+<script src="js/combat-ui.js?v=348d3f6183ec"></script>
+<script src="js/proposals.js?v=348d3f6183ec"></script>
+<script src="js/intent.js?v=348d3f6183ec"></script>
+<script src="js/voice.js?v=348d3f6183ec"></script>
+<script src="js/map-move.js?v=348d3f6183ec"></script>
+<script src="js/map-editor.js?v=348d3f6183ec"></script>
+<script src="js/map-store.js?v=348d3f6183ec"></script>
+<script src="js/map-view.js?v=348d3f6183ec"></script>
+<script src="js/map-ui.js?v=348d3f6183ec"></script>
+<script src="js/dice-ui.js?v=348d3f6183ec"></script>
+<script src="js/app.js?v=348d3f6183ec"></script>
 </body>
 </html>

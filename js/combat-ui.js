@@ -76,7 +76,7 @@
     const w = {
       id: $('rules-w-name').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30) || 'arma', name: $('rules-w-name').value.trim() || 'Arma',
       dice: $('rules-w-dice').value.trim(), attr: $('rules-attr').value, bonus: Number($('rules-w-bonus').value) || 0,
-      margin: Number($('rules-w-margin').value) || 20, mult: Number($('rules-w-mult').value) || 2,
+      margin: Number($('rules-w-margin').value) || 20, mult: Number($('rules-w-mult').value) || 2, range: Math.max(0, Math.round(Number($('rules-w-range').value) || 0)),
       source: $('rules-w-source').value.trim() || 'cadastro do mestre', validated: $('rules-w-ok').checked,
     };
     const next = JSON.parse(JSON.stringify(pack));
@@ -93,6 +93,10 @@
     if (!at || !tg || at.id === tg.id) { say('Escolha atacante e alvo diferentes.'); return; }
     const d = Number($('rules-def').value);
     if (Number.isFinite(d) && $('rules-def').value !== '') { stats[tg.id] = Object.assign(stats[tg.id] || { hp: actorOf(tg).hp, pm: { cur: 0, max: 0 }, attrs: {}, conditions: [] }, { defense: d }); }
+    // alcance e linha de visão (parede barra; janela deixa passar; de uma janela do 2º andar se atira para fora e para dentro)
+    const wp = pack.weapons.find((x) => x.id === $('rules-weapon').value);
+    const chk = T.Los.attackCheck(s, at, tg, wp ? wp.range : 0);
+    if (!chk.ok) { pending = { r: { ok: false, why: chk.why, ask: '', rolls: [], changes: [], log: [] }, actors: {}, at, tg }; paintResult(); return; }
     const actors = { [at.id]: actorOf(at), [tg.id]: actorOf(tg) };
     const r = T.Rules.resolve(pack, { kind: 'attack', actor: at.id, target: tg.id, weapon: $('rules-weapon').value }, { actors }, roller);
     pending = { r, actors, at, tg };

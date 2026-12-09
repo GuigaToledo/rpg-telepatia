@@ -133,6 +133,13 @@ test('plano de mapa: chama o provedor com o contexto, respeita desligada/limite 
   const capped = setup(reply('{"actions":[]}'), { dailyCap: 1 });
   await capped.ai.plan('um', {}); assert.match((await capped.ai.plan('dois', {})).why, /limite diário/);
 });
+test('plano de mapa: casa e andar passam pelo vocabulário; valores ruins são corrigidos ou descartados', () => {
+  const { ai } = setup(reply('{}'));
+  assert.deepStrictEqual(ai.checkPlan({ actions: [{ do: 'casa', x: 4, y: 5, w: 8, h: 6, andares: 2 }, { do: 'casa', x: 1, y: 1 }, { do: 'andar', name: 'Aldric', z: 1 }] }),
+    [{ do: 'casa', x: 4, y: 5, w: 8, h: 6, floors: 2 }, { do: 'casa', x: 1, y: 1, w: 6, h: 5, floors: 1 }, { do: 'andar', name: 'Aldric', z: 1 }]);
+  assert.deepStrictEqual(ai.checkPlan({ actions: [{ do: 'casa' }, { do: 'andar', name: 'A', z: 5 }, { do: 'andar', z: 1 }, { do: 'casa', x: 1, y: 1, w: 999, h: 2, andares: 9 }] }),
+    [{ do: 'casa', x: 1, y: 1, w: 6, h: 5, floors: 1 }]);
+});
 test('o modelo antigo do Gemini guardado é trocado pelo novo', () => {
   const s = mem();
   s.setItem('rpg-telepatia-ia', JSON.stringify({ provider: 'gemini', model: 'gemini-2.5-flash', enabled: true }));

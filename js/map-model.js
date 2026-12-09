@@ -26,7 +26,8 @@
     maxStructs: 300, maxStructSide: 40, maxHeight: 5, maxStructName: 24,
   };
   const TERRAIN = '.#~,';
-  const WALLS = ['parede', 'porta', 'porta-aberta'];
+  // janela = borda que NÃO deixa passar, mas deixa ver e atirar: 'janela' no térreo, 'janela2' no segundo andar
+  const WALLS = ['parede', 'porta', 'porta-aberta', 'janela', 'janela2'];
   const DIAGONALS = ['1', '1-2'];
   const DEFAULT_COLOR = '#c0392b';
 
@@ -95,7 +96,7 @@
     if (!isInt(raw.x, 0, grid.w - 1) || !isInt(raw.y, 0, grid.h - 1) || raw.x + w > grid.w || raw.y + h > grid.h) return null;
     const height = raw.height === undefined ? 1 : raw.height;
     if (!isInt(height, 1, LIMITS.maxHeight)) return null;
-    return { id: raw.id, name: text(raw.name, LIMITS.maxStructName), x: raw.x, y: raw.y, w, h, height, color: isColor(raw.color) ? raw.color.toLowerCase() : '#7a6a58', blocks: raw.blocks !== false };
+    return { id: raw.id, name: text(raw.name, LIMITS.maxStructName), x: raw.x, y: raw.y, w, h, height, color: isColor(raw.color) ? raw.color.toLowerCase() : '#7a6a58', blocks: raw.blocks !== false, upper: raw.upper === true, stairs: raw.stairs === true };
   }
 
   // Máscara (1 = coberta por objeto que bloqueia), refeita só quando a lista de objetos muda.
@@ -110,6 +111,21 @@
     }
     return mask;
   }
+  // Segundo andar: células onde um token em z=1 pode ficar (objeto com upper). Escadas: células onde se sobe e desce.
+  const levelMasks = new WeakMap();
+  function levelMask(state, field) {
+    const list = state.structures || [];
+    let box = levelMasks.get(list);
+    if (!box) { box = {}; levelMasks.set(list, box); }
+    if (!box[field]) {
+      const mask = new Uint8Array(state.grid.w * state.grid.h);
+      for (const s of list) if (s[field]) for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) mask[y * state.grid.w + x] = 1;
+      box[field] = mask;
+    }
+    return box[field];
+  }
+  const upperAt = (state, x, y) => inside(state.grid, x, y) && levelMask(state, 'upper')[y * state.grid.w + x] === 1;
+  const stairsAt = (state, x, y) => inside(state.grid, x, y) && levelMask(state, 'stairs')[y * state.grid.w + x] === 1;
   const structBlocked = (state, x, y) => inside(state.grid, x, y) && structMask(state)[y * state.grid.w + x] === 1;
 
   function cleanToken(raw, grid) {
@@ -125,6 +141,7 @@
       size,
       color: isColor(raw.color) ? raw.color.toLowerCase() : DEFAULT_COLOR,
       hidden: raw.hidden === true,
+      z: raw.z === 1 ? 1 : 0, // andar: 0 = térreo, 1 = segundo andar
     };
   }
 
@@ -269,6 +286,19 @@
     };
   }
 
+  // Sobe ou desce a escada: só vale se o token está numa célula de escada; para subir, a célula precisa ter segundo andar.
+  function applyTokenLevel(state, op) {
+    const token = isId(op.id) && tokenById(state, op.id);
+    if (!token) return fail('token não existe');
+    if (op.z !== 0 && op.z !== 1) return fail('andar inválido');
+    if (token.z === op.z) return fail('já está nesse andar');
+    for (let j = 0; j < token.size; j++) for (let i = 0; i < token.size; i++) {
+      if (!stairsAt(state, token.x + i, token.y + j)) return fail('não há escada aqui');
+      if (op.z === 1 && !upperAt(state, token.x + i, token.y + j)) return fail('essa escada não leva a um segundo andar');
+    }
+    return { ok: true, state: withVersion(state, { tokens: replaceToken(state, token, { z: op.z }) }), undo: { k: 'token-level', id: token.id, z: token.z } };
+  }
+
   function applyTokenSet(state, op) {
     const token = isId(op.id) && tokenById(state, op.id);
     if (!token) return fail('token não existe');
@@ -305,7 +335,7 @@
     if (!s) return fail('objeto não existe');
     return { ok: true, state: withVersion(state, { structures: state.structures.filter((x) => x !== s) }), undo: { k: 'struct-add', struct: Object.assign({}, s) } };
   }
-  const STRUCT_FIELDS = ['name', 'x', 'y', 'w', 'h', 'height', 'color', 'blocks'];
+  const STRUCT_FIELDS = ['name', 'x', 'y', 'w', 'h', 'height', 'color', 'blocks', 'upper', 'stairs'];
   function applyStructSet(state, op) {
     const s = isId(op.id) && structById(state, op.id);
     if (!s) return fail('objeto não existe');
@@ -363,6 +393,7 @@
     'token-del': applyTokenDel,
     'token-move': applyTokenMove,
     'token-set': applyTokenSet,
+    'token-level': applyTokenLevel,
     'struct-add': applyStructAdd,
     'struct-del': applyStructDel,
     'struct-set': applyStructSet,
@@ -387,5 +418,5 @@
     return strip(a) === strip(b);
   }
 
-  T.MapModel = { LIMITS, TERRAIN, WALLS, create, clean, apply, cell, wallAt, tokenById, structById, structBlocked, structMask, fits, sameContent };
+  T.MapModel = { LIMITS, TERRAIN, WALLS, create, clean, apply, cell, wallAt, tokenById, structById, structBlocked, structMask, upperAt, stairsAt, fits, sameContent };
 })();

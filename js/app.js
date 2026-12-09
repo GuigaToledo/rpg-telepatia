@@ -1477,6 +1477,7 @@
     sign: (payload) => T.mapNet.signAs(payload),
     verifyMaster: (payload, sig) => T.mapNet.verifyMaster(payload, sig),
     applyMove: (id, x, y) => T.mapUi.applyMove(id, x, y),
+    applyLevel: (id, z) => T.mapUi.applyLevel(id, z),
     notice: (text) => T.chatUi.notice(text),
     onChange: () => T.mapUi.paintCards(),
     onAnswer: (a) => T.mapUi.answered(a),

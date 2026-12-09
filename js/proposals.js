@@ -51,7 +51,25 @@
       return { ok: true, id, path };
     }
 
-    async function onAnswer(data) {
+    // Pede ao mestre para subir/descer a escada (o jogador confere sozinho se está numa escada).
+  function proposeLevel(tokenId, z) {
+    const state = api.state();
+    if (!state) return { ok: false, why: 'ainda não há mapa do mestre' };
+    const token = M.tokenById(state, tokenId);
+    if (!token) return { ok: false, why: 'token não encontrado' };
+    if (!api.selfId() || token.owner !== api.selfId()) return { ok: false, why: 'esse token não é seu' };
+    if (mine.size >= MAX_PENDING) return { ok: false, why: 'espere a resposta dos pedidos anteriores' };
+    const dry = M.apply(state, { k: 'token-level', id: tokenId, z });
+    if (!dry.ok) return { ok: false, why: dry.error };
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 16);
+    const timer = setTimeout(() => { mine.delete(id); if (api.onAnswer) api.onAnswer({ id, ok: false, reason: 'o mestre não respondeu', tokenId, timeout: true }); changed(); }, ttl() + 5000);
+    mine.set(id, { tokenId, to: [token.x, token.y], timer });
+    api.send(api.master(), { t: 'prop-new', id, kind: 'level', tokenId, params: { z }, baseVersion: state.version });
+    changed();
+    return { ok: true, id };
+  }
+
+  async function onAnswer(data) {
       const entry = mine.get(data.id);
       if (!entry || typeof data.ok !== 'boolean') return;
       const reason = typeof data.reason === 'string' ? data.reason.slice(0, 200) : '';
@@ -96,6 +114,20 @@
       if (seen.size > SEEN) seen.delete(seen.keys().next().value);
       if (!allowRate(peer)) return;
       const no = (why) => answer(peer, data.id, false, why);
+      if (data.kind === 'level') {
+        const tk = typeof data.tokenId === 'string' ? M.tokenById(state, data.tokenId) : null;
+        if (!tk) return no('token não encontrado');
+        if (tk.owner !== peer) return no('esse token não é seu');
+        if (data.baseVersion !== state.version) return no('o mapa mudou enquanto você pedia: tente de novo');
+        if (Array.from(cards.values()).filter((c) => c.peer === peer).length >= MAX_PENDING) return no('muitos pedidos pendentes');
+        const z = data.params && data.params.z;
+        const dry = M.apply(state, { k: 'token-level', id: tk.id, z });
+        if (!dry.ok) return no(dry.error);
+        const card = { id: data.id, peer, who: api.peerName(peer), tokenId: tk.id, name: tk.name, kind: 'level', z, from: [tk.x, tk.y], to: [tk.x, tk.y], path: { cost: 1, meters: state.grid.cell, alerts: [], cells: [] }, say: '', at: now(), timer: setTimeout(() => expire(data.id), ttl()) };
+        cards.set(data.id, card);
+        changed();
+        return;
+      }
       if (data.kind !== 'move' || !data.params || !Array.isArray(data.params.to) || data.params.to.length !== 2 || !isInt(data.params.to[0]) || !isInt(data.params.to[1])) return no('pedido inválido');
       const token = typeof data.tokenId === 'string' ? M.tokenById(state, data.tokenId) : null;
       if (!token) return no('token não encontrado');
@@ -128,6 +160,15 @@
     async function approve(id, to) {
       const card = cards.get(id);
       if (!card || !api.isMaster()) return { ok: false, why: 'pedido não encontrado' };
+      if (card.kind === 'level') {
+        const res = api.applyLevel(card.tokenId, card.z);
+        if (!res.ok) return { ok: false, why: res.error };
+        cards.delete(id); clearTimeout(card.timer);
+        if (api.notice) api.notice(card.name + ' (' + card.who + ') ' + (card.z ? 'subiu ao segundo andar.' : 'desceu ao térreo.'));
+        await answer(card.peer, id, true, '');
+        changed();
+        return { ok: true, path: card.path };
+      }
       const state = api.state();
       const token = M.tokenById(state, card.tokenId);
       if (!token) return { ok: false, why: 'o token não existe mais' };
@@ -203,7 +244,7 @@
       seen.clear(); rate.clear();
     }
 
-    return { propose, approve, refuse, ask, undoLast, peerGone, receive, reset, cards, mine, audit, TTL };
+    return { propose, proposeLevel, approve, refuse, ask, undoLast, peerGone, receive, reset, cards, mine, audit, TTL };
   }
 
   T.Proposals = { TTL, MAX_PENDING, create };

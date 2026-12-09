@@ -20,6 +20,7 @@
     grid: 'rgba(255,255,255,0.09)', wall: '#d9cdb8', door: '#c98a3b', doorOpen: '#7fae6a',
     path: '#ffd966', bad: '#e0554b', select: '#ffffff',
   };
+  const WINDOW_COLOR = { janela: '#7fd0ff', janela2: '#b9a3ff' };
   const TERRAIN_COLOR = { '.': COLORS.floor, '#': COLORS.blocked, '~': COLORS.water, ',': COLORS.rough };
 
   // ---------- projeção de cima (pura) ----------
@@ -258,9 +259,11 @@
       ctx.lineCap = 'round';
       for (const w of state.walls) {
         if (w[2] < v.x0 || w[0] > v.x1 || w[3] < v.y0 || w[1] > v.y1) continue;
-        ctx.strokeStyle = w[4] === 'parede' ? COLORS.wall : w[4] === 'porta' ? COLORS.door : COLORS.doorOpen;
+        ctx.strokeStyle = WINDOW_COLOR[w[4]] || (w[4] === 'parede' ? COLORS.wall : w[4] === 'porta' ? COLORS.door : COLORS.doorOpen);
         ctx.lineWidth = Math.max(2, s * (w[4] === 'parede' ? 0.14 : 0.2));
-        if (w[4] === 'porta-aberta') ctx.setLineDash([s * 0.2, s * 0.2]); else ctx.setLineDash([]);
+        if (WINDOW_COLOR[w[4]]) ctx.setLineDash([s * 0.3, s * 0.12]);
+        else if (w[4] === 'porta-aberta') ctx.setLineDash([s * 0.2, s * 0.2]);
+        else ctx.setLineDash([]);
         line(w[0], w[1], w[2], w[3]);
       }
       ctx.setLineDash([]);
@@ -277,6 +280,8 @@
         ctx.lineWidth = o.id === overlay.struct ? 3 : 1.5;
         ctx.strokeStyle = o.id === overlay.struct ? COLORS.select : 'rgba(0,0,0,0.55)';
         ctx.strokeRect(px + 1, py + 1, o.w * s - 2, o.h * s - 2);
+        if (o.upper && !o.stairs) { ctx.save(); ctx.setLineDash([s * 0.25, s * 0.2]); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5; ctx.strokeRect(px + s * 0.1, py + s * 0.1, o.w * s - s * 0.2, o.h * s - s * 0.2); ctx.restore(); }
+        if (o.stairs) { ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5; const steps = Math.max(o.w, o.h) * 3; for (let i = 1; i < steps; i++) { ctx.beginPath(); if (o.h >= o.w) { const yy = py + (o.h * s * i) / steps; ctx.moveTo(px + 2, yy); ctx.lineTo(px + o.w * s - 2, yy); } else { const xx = px + (o.w * s * i) / steps; ctx.moveTo(xx, py + 2); ctx.lineTo(xx, py + o.h * s - 2); } ctx.stroke(); } ctx.restore(); }
         if (s >= 18) {
           ctx.fillStyle = '#fff'; ctx.font = '700 ' + Math.round(Math.min(s * 0.4, 16)) + 'px system-ui, sans-serif';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -341,6 +346,7 @@
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(Array.from(t.name)[0].toUpperCase(), px + d / 2, py + d / 2 + 1);
         }
+        if (t.z === 1 && s >= 14) { ctx.fillStyle = '#ffd966'; ctx.font = `700 ${Math.round(Math.min(s * 0.32, 12))}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('2º', px + d - s * 0.12, py + s * 0.14); }
         if (s >= 28) {
           ctx.font = `600 ${Math.round(Math.min(s * 0.32, 13))}px system-ui, sans-serif`;
           ctx.textBaseline = 'top';
@@ -396,7 +402,8 @@
     const tokenBody = (t) => { // centro e raio do corpo do token na tela
       const a = camera.scale;
       const [cx, cy] = iso(camera).toPixel(t.x + t.size / 2, t.y + t.size / 2);
-      return { cx, cy: cy - a * 0.3, r: Math.max(4, a * 0.34 * t.size), base: cy };
+      const lift = t.z === 1 ? a * ISO_WALL : 0; // no 2º andar: em cima do piso superior
+      return { cx, cy: cy - a * 0.3 - lift, r: Math.max(4, a * 0.34 * t.size), base: cy - lift };
     };
     function tokenHit(px, py) {
       if (!state) return null;
@@ -472,9 +479,15 @@
           poly(top, '#2a2430', 'rgba(255,255,255,0.08)');
         } else if (it.k === 'struct') {
           const o = it.s;
-          const lift = o.height * a * 0.35;
+          const lift = o.upper && !o.stairs ? a * ISO_WALL : o.height * a * 0.35;
           const A = p.toPixel(o.x, o.y), B = p.toPixel(o.x + o.w, o.y), C = p.toPixel(o.x + o.w, o.y + o.h), D = p.toPixel(o.x, o.y + o.h);
           const up = (q) => [q[0], q[1] - lift];
+          if (o.upper && !o.stairs) { // piso do 2º andar: só a lâmina, translúcida, para não esconder quem está lá dentro
+            ctx.globalAlpha = 0.4;
+            poly([up(A), up(B), up(C), up(D)], shade(o.color, 1.1), o.id === overlay.struct ? COLORS.select : 'rgba(0,0,0,0.4)');
+            ctx.globalAlpha = 1;
+            continue;
+          }
           ctx.globalAlpha = o.blocks ? 1 : 0.6;
           poly([D, C, up(C), up(D)], shade(o.color, 0.7), 'rgba(0,0,0,0.4)');
           poly([B, C, up(C), up(B)], shade(o.color, 0.85), 'rgba(0,0,0,0.4)');
@@ -485,8 +498,19 @@
           const A = p.toPixel(w[0], w[1]);
           const B = p.toPixel(w[2], w[3]);
           const open = w[4] === 'porta-aberta';
+          const glass = !!WINDOW_COLOR[w[4]];
           const h = open ? L * 0.12 : (w[4] === 'porta' ? L * 0.85 : L);
-          const col = w[4] === 'parede' ? COLORS.wall : w[4] === 'porta' ? COLORS.door : COLORS.doorOpen;
+          const col = glass ? WINDOW_COLOR[w[4]] : (w[4] === 'parede' ? COLORS.wall : w[4] === 'porta' ? COLORS.door : COLORS.doorOpen);
+          if (glass) { // janela: parede com um vidro translúcido no meio (a de cima mostra que serve ao 2º andar)
+            const wall = COLORS.wall;
+            const low = [A, B, [B[0], B[1] - h * 0.3], [A[0], A[1] - h * 0.3]];
+            poly(low, shade(wall, 0.8), 'rgba(0,0,0,0.35)');
+            ctx.globalAlpha = 0.55;
+            poly([[A[0], A[1] - h * 0.3], [B[0], B[1] - h * 0.3], [B[0], B[1] - h * 0.85], [A[0], A[1] - h * 0.85]], col, 'rgba(0,0,0,0.4)');
+            ctx.globalAlpha = 1;
+            poly([[A[0], A[1] - h * 0.85], [B[0], B[1] - h * 0.85], [B[0], B[1] - h], [A[0], A[1] - h]], shade(wall, 0.95), 'rgba(0,0,0,0.35)');
+            continue;
+          }
           const face = [A, B, [B[0], B[1] - h], [A[0], A[1] - h]];
           poly(face, shade(col, w[1] === w[3] ? 0.78 : 0.95), 'rgba(0,0,0,0.35)');
           ctx.strokeStyle = shade(col, 1.15); ctx.lineWidth = Math.max(1.5, a * 0.06);
