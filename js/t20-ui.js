@@ -260,7 +260,8 @@
           select([['dano', 'Dano'], ['cura', 'Cura'], ['outro', 'Outra']], m.tipo, (v) => { m.tipo = v; changed(); }, 'Tipo da magia'),
           field(() => m.dados, (v) => { m.dados = v; }, { max: 60, ph: 'Dados (2d6+1d8)', cls: 't20-m-dados', label: 'Dados da magia' }),
           field(() => m.porPm, (v) => { m.porPm = v; }, { max: 20, ph: '+ por PM (1d6)', cls: 't20-m-por', title: 'Dados somados por cada PM extra', label: 'Dados por PM extra' }),
-          field(() => m.alcance, (v) => { m.alcance = v; }, { max: 40, ph: 'Alcance', cls: 't20-a-alc', label: 'Alcance' }));
+          field(() => m.alcance, (v) => { m.alcance = v; }, { max: 40, ph: 'Alcance', cls: 't20-a-alc', label: 'Alcance' }),
+          field(() => m.tags || '', (v) => { m.tags = v; }, { max: 60, ph: 'Tags (fogo, gelo)', cls: 't20-m-tags', title: 'Palavras para os modificadores de magia reconhecerem (ex.: fogo)', label: 'Tags da magia' }));
         const extra = el('input', 't20-n'); extra.type = 'number'; extra.min = '0'; extra.max = '20'; extra.value = '0'; extra.title = 'PM extras gastos (cada um soma os dados "+ por PM")'; extra.setAttribute('aria-label', 'PM extras');
         const go = el('button', 'btn small primary', 'Conjurar'); go.type = 'button'; go.addEventListener('click', () => conjurar(m, Math.max(0, Math.min(20, Number(extra.value) || 0))));
         const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Apagar esta magia'; del.addEventListener('click', () => { t.magias.splice(i, 1); render(); changed(); });
@@ -271,10 +272,78 @@
       refresh();
     };
     const add = el('button', 'btn small', '+ Magia'); add.type = 'button';
-    add.addEventListener('click', () => { if (t.magias.length < X.LIM.magias) { t.magias.push({ nome: '', pm: 1, tipo: 'dano', dados: '', porPm: '', alcance: '', descricao: '' }); render(); changed(); } });
+    add.addEventListener('click', () => { if (t.magias.length < X.LIM.magias) { t.magias.push({ nome: '', pm: 1, tipo: 'dano', dados: '', porPm: '', tags: '', alcance: '', descricao: '' }); render(); changed(); } });
     render();
-    wrap.append(top, list, add);
+    wrap.append(top, list, add, modsMagia());
     return wrap;
+  }
+
+  // Modificadores de magia: anel que soma dano em magias de fogo, item que gasta PM extra...
+  function modsMagia() {
+    const b = box('Modificadores de magia (anéis, itens)', 't20-mods');
+    b.append(el('p', 't20-hint', 'Ligados, somam os dados e o custo em PM ao conjurar. "Vale para" aceita palavras separadas por vírgula (ex.: fogo); vazio vale para toda magia. A palavra é procurada no nome, nas tags e na descrição da magia.'));
+    const list = el('div', 't20-mod-list');
+    const render = () => {
+      list.textContent = '';
+      t.bonusMagia.forEach((m, i) => {
+        const r = el('div', 't20-mod-row');
+        const on = el('input'); on.type = 'checkbox'; on.checked = m.ativo; on.title = 'Ligado'; on.setAttribute('aria-label', 'Modificador ligado'); on.addEventListener('change', () => { m.ativo = on.checked; changed(); });
+        const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Apagar'; del.addEventListener('click', () => { t.bonusMagia.splice(i, 1); render(); changed(); });
+        r.append(on, field(() => m.nome, (v) => { m.nome = v; }, { max: 80, ph: 'Anel de fogo', cls: 't20-m-nome', label: 'Nome do modificador' }),
+          field(() => m.filtro, (v) => { m.filtro = v; }, { max: 40, ph: 'Vale para: fogo', cls: 't20-m-tags', label: 'Vale para magias com' }),
+          field(() => m.dados, (v) => { m.dados = v; }, { max: 40, ph: '+dados (1d8)', cls: 't20-m-dados', label: 'Dados somados' }),
+          labeled('+PM', field(() => m.pm, (v) => { m.pm = Math.max(0, Math.min(20, v)); }, { type: 'number', min: 0, max: 20, cls: 't20-n', title: 'PM a mais por conjuração', label: 'PM a mais' })), del);
+        list.append(r);
+      });
+    };
+    const add = el('button', 'btn small', '+ Modificador'); add.type = 'button';
+    add.addEventListener('click', () => { if (t.bonusMagia.length < X.LIM.mods) { t.bonusMagia.push({ nome: '', ativo: true, dados: '', pm: 0, filtro: '' }); render(); changed(); } });
+    render();
+    b.append(list, add);
+    return b;
+  }
+
+  // Bônus de defesa temporários (anel com +1d4 por dia...): "Usar" rola, gasta um uso e soma na Defesa até "Encerrar".
+  function bonusDefesaBox() {
+    const b = box('Bônus de defesa temporários', 't20-mods');
+    const list = el('div', 't20-mod-list');
+    const render = () => {
+      list.textContent = '';
+      t.bonusDefesa.forEach((m, i) => {
+        const r = el('div', 't20-mod-row');
+        const usar = el('button', 'btn small primary', 'Usar'); usar.type = 'button';
+        usar.addEventListener('click', async () => {
+          if (m.usosMax && m.usos <= 0) { msg('Acabaram os usos de "' + (m.nome || 'bônus') + '" (use "Novo dia").'); return; }
+          const txtB = String(m.bonus || '').trim();
+          let valor = Number(txtB.replace(',', '.'));
+          if (!Number.isFinite(valor)) {
+            const spec = X.parseDados(txtB);
+            if (!spec) { msg('Não entendi o bônus "' + txtB + '". Use um número (2) ou dados (1d4).'); return; }
+            const rr = await rolar(spec, m.nome || 'Bônus de defesa');
+            if (!rr) return;
+            valor = rr.total;
+          }
+          if (!X.usaBonusDefesa(t, i, valor)) { msg('Acabaram os usos.'); return; }
+          api.say('🛡 ' + (t.nome || 'Personagem') + ' usou ' + (m.nome || 'um bônus') + ': +' + m.rolado + ' na Defesa (agora ' + X.defesa(t) + ').');
+          render(); changed();
+        });
+        const fim = el('button', 'btn small', 'Encerrar'); fim.type = 'button'; fim.title = 'Termina o efeito (some da Defesa)'; fim.addEventListener('click', () => { m.ativo = false; m.rolado = 0; render(); changed(); });
+        const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Apagar'; del.addEventListener('click', () => { t.bonusDefesa.splice(i, 1); render(); changed(); });
+        const estado = el('span', 't20-mod-estado', (m.ativo ? 'ligado: +' + m.rolado : 'desligado') + (m.usosMax ? ' · restam ' + m.usos + '/' + m.usosMax : ''));
+        r.append(field(() => m.nome, (v) => { m.nome = v; }, { max: 80, ph: 'Anel de proteção', cls: 't20-m-nome', label: 'Nome do bônus' }),
+          field(() => m.bonus, (v) => { m.bonus = v; }, { max: 20, ph: '1d4 ou 2', cls: 't20-n', title: 'Número fixo ou dados', label: 'Bônus' }),
+          labeled('Usos/dia', field(() => m.usosMax, (v) => { m.usosMax = Math.max(0, Math.min(99, v)); m.usos = Math.min(m.usos, m.usosMax) || (m.usos === 0 && m.usosMax && !m.ativo ? m.usosMax : m.usos); }, { type: 'number', min: 0, max: 99, cls: 't20-n', title: '0 = sem limite', label: 'Usos por dia' })),
+          usar, fim, estado, del);
+        list.append(r);
+      });
+    };
+    const novo = el('button', 'btn small', '+ Bônus'); novo.type = 'button';
+    novo.addEventListener('click', () => { if (t.bonusDefesa.length < X.LIM.mods) { t.bonusDefesa.push({ nome: '', bonus: '1d4', usosMax: 1, usos: 1, ativo: false, rolado: 0 }); render(); changed(); } });
+    const dia = el('button', 'btn small', 'Novo dia'); dia.type = 'button'; dia.title = 'Recupera os usos e encerra os efeitos';
+    dia.addEventListener('click', () => { X.novoDia(t); render(); changed(); });
+    render();
+    b.append(list, novo, dia);
+    return b;
   }
 
   // ---------- rolagens e efeitos ----------
@@ -338,16 +407,17 @@
     if (r) showResult('pericia', r);
   }
   async function conjurar(m, extra) {
-    const gasto = m.pm + extra;
+    const mods = X.modsDaMagia(t, m);
+    const gasto = X.custoMagia(m, extra, mods);
     const novo = X.gastaPm(t, gasto);
     if (!novo) { msg('PM insuficiente: você tem ' + t.pm.cur + ' e a magia custa ' + gasto + '.'); return; }
-    const spec = m.tipo === 'outro' && !m.dados ? null : X.magiaSpec(m, extra);
+    const spec = m.tipo === 'outro' && !m.dados ? null : X.magiaSpec(m, extra, mods);
     if (m.tipo !== 'outro' && !spec) { msg('Esta magia não tem dados que eu entenda. Preencha o campo "Dados" (ex.: 2d6+1d8).'); return; }
     t.pm.cur = novo.pm.cur;
     changed();
-    const aviso = '✨ ' + (t.nome || 'Personagem') + ' conjurou ' + m.nome + ' (−' + gasto + ' PM, restam ' + t.pm.cur + ').';
+    const aviso = '✨ ' + (t.nome || 'Personagem') + ' conjurou ' + m.nome + ' (−' + gasto + ' PM, restam ' + t.pm.cur + ')' + (mods.length ? ' com ' + mods.map((x) => x.nome || 'modificador').join(', ') : '') + '.';
     if (!spec) { api.say(aviso); const box = $('t20-roll'); box.hidden = false; box.textContent = aviso; return; } // sem dados: só gasta PM e avisa a mesa
-    const r = await rolar(spec, m.nome + (extra ? ' (+' + extra + ' PM)' : ''));
+    const r = await rolar(spec, m.nome + (extra ? ' (+' + extra + ' PM)' : '') + (mods.length ? ' [' + mods.map((x) => x.nome || 'mod.').join(', ') + ']' : ''));
     if (!r) { t.pm.cur += gasto; changed(); return; } // a rolagem não saiu: devolve o PM
     api.say(aviso);
     showResult(m.tipo === 'cura' ? 'cura' : 'dano', r, { titulo: m.nome });
@@ -385,7 +455,7 @@
     const cols = el('div', 't20-cols');
     const left = el('div', 't20-left'); const right = el('div', 't20-right');
     const pvpm = el('div', 't20-pvpm'); pvpm.append(medidor('Pontos de vida', 'pv', '#3ccf5a'), medidor('Pontos de mana', 'pm', '#4aa3ff'));
-    left.append(pvpm, ataques(), defesaBox(), tamanhoBox());
+    left.append(pvpm, ataques(), defesaBox(), bonusDefesaBox(), tamanhoBox());
     const prof = box('Proficiências'); prof.append(area(() => t.proficiencias, (v) => { t.proficiencias = v.slice(0, 600); }, 3));
     left.append(prof);
     right.append(pericias());
@@ -397,10 +467,10 @@
     const p = el('div', 't20-page t20-page2');
     const cols = el('div', 't20-cols2');
     const l = el('div', 't20-left');
-    const mk = (titulo, key) => { const b = box(titulo); b.append(area(() => t.textos[key], (v) => { t.textos[key] = v; }, 8)); return b; };
-    l.append(mk('Descrição', 'descricao'), mk('Habilidades de raça e origem', 'racaOrigem'), mk('Habilidades de classe e poderes', 'classePoderes'));
+    const mk = (titulo, key, linhas) => { const b = box(titulo); b.append(area(() => t.textos[key], (v) => { t.textos[key] = v; }, linhas || 8)); return b; };
+    l.append(mk('Descrição', 'descricao'), mk('Habilidades de raça e origem', 'racaOrigem'), mk('Habilidades de classe e poderes', 'classePoderes'), mk('Anotações', 'anotacoes', 14));
     const r = el('div', 't20-right');
-    r.append(magias(), mk('Anotações', 'anotacoes'));
+    r.append(magias());
     cols.append(l, r);
     p.append(cols);
     return p;

@@ -654,3 +654,13 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 }
 .livro [hidden] { display: none !important; }
 .livro .livro-tools input[type=search] { flex: 1 1 120px; min-width: 120px; width: auto; }
+/* Modificadores de magia e bônus de defesa da ficha T20 */
+.t20-mod-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end; margin-bottom: 6px; }
+.t20-m-tags { width: 130px; }
+.t20-hint { margin: 0 0 6px; font-size: .85em; color: #5b524a; }
+.t20-mod-estado { align-self: center; font-size: .85em; color: #5b524a; }
+@media (max-width: 720px) {
+  .t20-mod-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .t20-mod-row input:not([type=checkbox]):not(.t20-n) { width: 100% !important; }
+  .t20-mod-row .t20-m-nome, .t20-mod-row .t20-mod-estado { grid-column: 1 / -1; }
+}
