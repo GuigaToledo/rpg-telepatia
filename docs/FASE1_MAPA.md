@@ -87,7 +87,11 @@ dentro do mapa.
 **Pronto quando:** os testes passam; um estado inválido ou grande demais é recusado; aplicar e desfazer devolve o
 estado igual ao de antes.
 
-### 1.2 Movimento: no mesmo módulo ou em `js/map-move.js`
+### 1.2 Movimento: `js/map-move.js` (feito)
+Feito: `T.MapMove` com `check`, `cost`, `path` (A*) e `distance`, 25 testes em `tools/movimento.test.js`. Água passa por
+padrão (`opts.water: 'block'` bloqueia), token de outro bloqueia (hidden também), token grande só passa onde todo o
+corpo cabe, 200×200 em ~130 ms. Ainda sem tag `<script>` (entra na 1.3).
+
 Distância com a regra de diagonal da D7, caminho mais curto (A*) que respeita parede, porta fechada, célula bloqueada
 e outros tokens, e a conferência de um caminho proposto.
 **Testes:** atravessar parede é recusado; porta aberta passa e porta fechada não; a diagonal não "corta" o canto
