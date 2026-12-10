@@ -503,8 +503,9 @@
     const s = state();
     if (!s) return;
     const roll = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 20);
-    const t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() })));
+    let t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() })));
     if (!t.order.length) { status('Ponha tokens no mapa para começar o combate.'); return; }
+    s.tokens.filter((x) => x.down).forEach((x) => { t = T.Turns.setOut(t, x.id, true); }); // quem já está caído não entra na fila
     setTurns(t);
     if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Combate iniciado. Vez de ' + T.Turns.current(t).name + '.');
   }
