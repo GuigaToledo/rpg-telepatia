@@ -80,7 +80,7 @@ documentação para jogadores. **Pronto quando:** checklist de `SEGURANCA_E_TEST
 |---|---|
 | F1 mapa (1.1 a 1.7) | feita e testada no Node e no Chrome; falta o teste com 3 abas/aparelhos reais |
 | F2 | turnos com tela e sincronizados pelo mestre (dado extra assinado `map-aux`); núcleos testados: fichas com tela (`sheets.js`, `sheets-ui.js`; o jogador edita a dele e o mestre vê as cópias, só leitura), linha de visão e alcance (`los.js`); **faltam** camadas/altura (2.1), imagem de fundo (2.2) e versões do mapa (2.3) |
-| F3 | neblina ligada: o mestre filtra e assina o mapa de cada jogador (só o que os tokens dele veem; teste inspeciona a rede), com escurecimento na tela; falta luz com raio e camada só do mestre |
+| F3 | neblina ligada: o mestre filtra e assina o mapa de cada jogador (só o que os tokens dele veem; teste inspeciona a rede), com escurecimento na tela; luz com raio feita (modo "Escuro": só se vê o iluminado ou colado no token; luzes fixas ou presas a um token, guardadas só no aparelho do mestre); falta camada só do mestre |
 | F4 | `intent.js` (≥ 60 frases), `voice.js` (voz do navegador ou digitar) e ligação à proposta; falta o spike em Windows/APK |
 | F5 | só a parte sem custo: `mapgen.js` (masmorra, floresta, taverna) ligado ao editor. **IA externa não foi feita**: exige conta e chave do dono em plano gratuito |
 | F6 | motor testado + tela do mestre (`combat-ui.js`): pacote vazio de Tormenta 20 ou importado, cadastro de armas, ataque com Aplicar/Descartar e PV guardados; faltam magias e condições na tela, e usar o sorteio justo entre aparelhos |

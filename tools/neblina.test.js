@@ -71,3 +71,49 @@ test('dois tokens do mesmo jogador somam a visão', () => {
   assert.ok(f.state.terrain.includes('~'));
 });
 console.log('\n' + passed + ' testes passaram.');
+
+// ---- Luz com raio (cena escura) ----
+function escuro() {
+  let s = M.create({ id: 'e', name: 'Caverna', w: 30, h: 20 });
+  const run = (op) => { const r = M.apply(s, op); assert.ok(r.ok, JSON.stringify(op) + r.error); s = r.state; };
+  run({ k: 'token-add', token: { id: 'heroi', name: 'Heroi', x: 3, y: 3, owner: 'p1' } });
+  run({ k: 'token-add', token: { id: 'perto', name: 'Rato', x: 4, y: 3 } });
+  run({ k: 'token-add', token: { id: 'tocha', name: 'Goblin', x: 8, y: 3 } });
+  run({ k: 'token-add', token: { id: 'escuro', name: 'Orc', x: 7, y: 8 } });
+  return s;
+}
+const vis = (f, x, y, w) => f.visible[y * w + x] === '1';
+
+test('escuro sem luz: só se vê colado no token', () => {
+  const s = escuro();
+  const f = F.filterFor(s, ['heroi'], { radius: 8, dark: true, lights: [] });
+  assert.ok(vis(f, 4, 3, 30) && vis(f, 3, 3, 30), 'ao lado');
+  assert.ok(!vis(f, 8, 3, 30), 'longe e sem luz não se vê');
+  assert.deepStrictEqual(f.state.tokens.map((t) => t.id).sort(), ['heroi', 'perto']);
+});
+
+test('uma luz acende a área do raio, só o que está na linha de visão dela e do jogador', () => {
+  const s = escuro();
+  const f = F.filterFor(s, ['heroi'], { radius: 8, dark: true, lights: [{ x: 8, y: 3, r: 2 }] });
+  assert.ok(vis(f, 8, 3, 30) && vis(f, 7, 3, 30) && vis(f, 9, 3, 30));
+  assert.ok(!vis(f, 12, 3, 30), 'fora do raio da luz');
+  assert.ok(f.state.tokens.some((t) => t.id === 'tocha'), 'token iluminado aparece');
+  assert.ok(!f.state.tokens.some((t) => t.id === 'escuro'), 'token no escuro continua escondido');
+});
+
+test('luz não atravessa parede nem ilumina o que o jogador não alcança com a visão', () => {
+  let s = escuro();
+  for (let y = 0; y < 8; y++) { const r = M.apply(s, { k: 'wall', x1: 6, y1: y, x2: 6, y2: y + 1, v: 'parede' }); s = r.state; }
+  const f = F.filterFor(s, ['heroi'], { radius: 8, dark: true, lights: [{ x: 8, y: 3, r: 4 }] });
+  assert.ok(!vis(f, 8, 3, 30), 'luz atrás da parede não é vista');
+  const g = F.filterFor(s, ['heroi'], { radius: 3, dark: true, lights: [{ x: 5, y: 3, r: 10 }] });
+  assert.ok(!vis(g, 9, 3, 30), 'além do alcance de visão do jogador');
+});
+
+test('escuro não vaza: o que está no escuro não aparece na rede, e sem escuro tudo segue como antes', () => {
+  const s = escuro();
+  const f = F.filterFor(s, ['heroi'], { radius: 8, dark: true, lights: [] });
+  assert.ok(!JSON.stringify(f).includes('Orc') && !JSON.stringify(f).includes('Goblin'));
+  const claro = F.filterFor(s, ['heroi'], { radius: 8 });
+  assert.ok(claro.state.tokens.some((t) => t.id === 'tocha'), 'sem dark a visão normal vale');
+});

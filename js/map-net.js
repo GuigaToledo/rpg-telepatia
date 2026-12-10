@@ -31,7 +31,7 @@
       lastAt: 0,               // `at` do último mapa aceito
       master: null,            // { pub, fp, peer } conhecido por este aparelho
       identity: null,          // só no mestre: { priv, pub, fp }
-      fog: { on: false, radius: 8 }, // mestre: neblina por jogador
+      fog: { on: false, radius: 8, dark: false, lights: [] }, // mestre: neblina por jogador (luzes só no aparelho do mestre)
       fogMask: '',             // jogador: o que ele vê agora ('1' à vista), vem assinado
     };
     let sentVersion = -1;      // versão que os outros já têm (no mestre)
@@ -186,7 +186,7 @@
         let body = state, fog;
         if (net.fog.on) {
           const viewers = state.tokens.filter((t) => t.owner === p).map((t) => t.id);
-          const f = T.Fog.filterFor(state, viewers, { radius: net.fog.radius, explored: explored.get(p) });
+          const f = T.Fog.filterFor(state, viewers, { radius: net.fog.radius, explored: explored.get(p), dark: net.fog.dark, lights: lightsNow(state) });
           explored.set(p, f.explored);
           body = f.state; fog = T.Fog.packMask(f.visible);
         }
@@ -200,10 +200,30 @@
       if (all) sentVersion = state.version;
     }
 
+    // Luzes do mestre: {x,y,r} fixas ou {tok,r} presas a um token (seguem o token). Nunca saem deste aparelho.
+    const lightsNow = (state) => (net.fog.lights || []).map((l) => {
+      if (!l.tok) return l;
+      const t = state.tokens.find((x) => x.id === l.tok);
+      return t ? { x: t.x, y: t.y, r: l.r, z: t.z | 0 } : null;
+    }).filter(Boolean);
+    async function setLights(list, dark) {
+      if (net.role !== 'master') return false;
+      const clean = (Array.isArray(list) ? list : []).slice(0, 60).map((l) => {
+        const r = Number.isInteger(l && l.r) && l.r >= 1 && l.r <= 30 ? l.r : 0;
+        if (!r) return null;
+        if (l.tok && typeof l.tok === 'string') return { tok: l.tok, r };
+        return Number.isInteger(l.x) && Number.isInteger(l.y) ? { x: l.x, y: l.y, r } : null;
+      }).filter(Boolean);
+      net.fog = Object.assign({}, net.fog, { lights: clean, dark: dark === undefined ? net.fog.dark : !!dark });
+      forceFull = true; pending = [];
+      if (net.fog.on && net.state) await flush();
+      return true;
+    }
+
     // Liga/desliga a neblina (só o mestre). Reenvia o mapa a todos já filtrado (ou inteiro, se desligou).
     async function setFog(on, radius) {
       if (net.role !== 'master') return false;
-      net.fog = { on: !!on, radius: Number.isInteger(radius) && radius >= 1 && radius <= 30 ? radius : net.fog.radius };
+      net.fog = Object.assign({}, net.fog, { on: !!on, radius: Number.isInteger(radius) && radius >= 1 && radius <= 30 ? radius : net.fog.radius });
       if (!on) explored.clear();
       forceFull = true;
       pending = [];
@@ -379,7 +399,7 @@
       assembling.clear(); served.clear(); noticed.clear();
       pending = []; sentVersion = -1; forceFull = false;
       Object.keys(auxSent).forEach((k) => delete auxSent[k]); Object.keys(auxAt).forEach((k) => delete auxAt[k]);
-      net.role = 'none'; net.state = null; net.lastAt = 0; net.master = null; net.fog = { on: false, radius: 8 }; net.fogMask = ''; explored.clear(); bgSent = null; bgMeta = null; bgParts = null; bgEarly = null; bgDone = '';
+      net.role = 'none'; net.state = null; net.lastAt = 0; net.master = null; net.fog = { on: false, radius: 8, dark: false, lights: [] }; net.fogMask = ''; explored.clear(); bgSent = null; bgMeta = null; bgParts = null; bgEarly = null; bgDone = '';
     }
 
     // Assinatura e conferência para outras mensagens do mestre (respostas às propostas).
@@ -394,7 +414,7 @@
     // Quem está na mesa agora, para o mestre escolher o dono de cada token.
     const peerList = () => api.peers().map((id) => ({ id, name: api.peerName(id) }));
 
-    return Object.assign(net, { sendBackground, onBackground: (fn) => bgListeners.push(fn), setFog, sendAux, onAux: (fn) => auxListeners.push(fn), selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
+    return Object.assign(net, { setLights, sendBackground, onBackground: (fn) => bgListeners.push(fn), setFog, sendAux, onAux: (fn) => auxListeners.push(fn), selfId: () => api.selfId(), peerList, signAs, verifyMaster, becomeMaster, stopMaster, publish, flush, peerJoined, peerGone, want, receive, reset, onChange: (fn) => listeners.push(fn) });
   }
 
   T.MapNet = { PART, MAX_PARTS, MAX_OPS, create };

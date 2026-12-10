@@ -4,6 +4,8 @@
 //
 // filterFor(state, viewers, opts) -> { state, visible, explored }
 //   viewers: ids dos tokens que o jogador controla (a visão é a soma da visão deles)
+//   opts.dark: cena escura (só se vê o que está iluminado ou colado no token); opts.lights: [{x,y,r}] luzes (r em células);
+//   opts.night: alcance da visão no escuro em células (padrão 1)
 //   opts.radius: alcance de visão em células (padrão 8); opts.explored: máscara do que ele já viu antes ('0'/'1' por célula)
 //   state:    cópia do mapa sem tokens fora de vista, sem tokens escondidos (hidden) e com chão '.' e sem paredes
 //             onde ele nunca viu
@@ -31,6 +33,21 @@
       for (let dy = 0; dy < t.size; dy++) for (let dx = 0; dx < t.size; dx++) {
         T.Los.fov(state, [t.x + dx, t.y + dy], radius, idx, t.z | 0).forEach((k) => seen.add(k));
       }
+    }
+    if (o.dark) {
+      // escuro: além de estar na linha de visão, a célula precisa estar iluminada por alguma luz (que também a enxerga)
+      // ou ao alcance curto do próprio token
+      const lit = new Set();
+      for (const l of o.lights || []) {
+        if (!(l.r >= 1) || l.x < 0 || l.y < 0 || l.x >= g.w || l.y >= g.h) continue;
+        T.Los.fov(state, [l.x, l.y], l.r, idx, l.z | 0).forEach((k) => lit.add(k));
+      }
+      const night = o.night === undefined ? 1 : o.night;
+      const near = (k) => {
+        const [x, y] = k.split(',').map(Number);
+        return mine.some((t) => x >= t.x - night && x <= t.x + t.size - 1 + night && y >= t.y - night && y <= t.y + t.size - 1 + night);
+      };
+      for (const k of Array.from(seen)) if (!lit.has(k) && !near(k)) seen.delete(k);
     }
     const visible = maskOf(n, seen, g.w);
     const before = typeof o.explored === 'string' && o.explored.length === n ? o.explored : '0'.repeat(n);
