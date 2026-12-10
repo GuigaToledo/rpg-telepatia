@@ -458,6 +458,7 @@
     const master = r === 'master';
     box.hidden = !(master || turns);
     $('map-fog-row').hidden = !master;
+    $('map-light-row').hidden = !master;
     $('map-fx-row').hidden = !master;
     $('map-turn-start').hidden = !(master && !turns);
     $('map-turn-next').hidden = !(master && turns);
@@ -1020,6 +1021,21 @@
     $('open-map').addEventListener('click', () => ($('map-panel').hidden ? open() : close()));
     $('map-master').addEventListener('click', declareMaster);
     $('map-fog').addEventListener('change', async (e) => { await net().setFog(e.target.checked, 8); status(e.target.checked ? 'Neblina ligada: cada jogador vê só o que os tokens dele enxergam (raio 8). Você continua vendo tudo.' : 'Neblina desligada.'); });
+    // Luz com raio (cena escura): as luzes ficam só no aparelho do mestre; os jogadores recebem apenas o resultado filtrado.
+    let lights = [];
+    const lightText = () => { $('map-light-n').textContent = lights.length ? lights.length + (lights.length === 1 ? ' luz' : ' luzes') : ''; };
+    const lightsApply = (dark) => net().setLights(lights, dark);
+    $('map-dark').addEventListener('change', async (e) => { await lightsApply(e.target.checked); status(e.target.checked ? 'Escuro: os jogadores só veem o que está iluminado ou colado no token deles. Ligue a Neblina para valer.' : 'Escuro desligado.'); });
+    $('map-light-add').addEventListener('click', () => {
+      const r = Number($('map-light-r').value);
+      pickCell(async (cell) => {
+        const on = tokenAt(editor.state, cell);
+        lights = lights.concat(on ? { tok: on.id, r } : { x: cell[0], y: cell[1], r });
+        await lightsApply(); lightText();
+        status(on ? 'Luz de ' + r + ' quadrados presa a ' + on.name + ' (acompanha o token).' : 'Luz de ' + r + ' quadrados em (' + cell[0] + ', ' + cell[1] + ').');
+      });
+    });
+    $('map-light-clear').addEventListener('click', async () => { lights = []; await lightsApply(); lightText(); status('Luzes apagadas.'); });
     T.Fx.NAMES.forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = FX_LABEL[n] || n; $('map-fx-kind').appendChild(o); });
     $('map-fx-go').addEventListener('click', () => { fxPending = $('map-fx-kind').value; $('map-fx-go').classList.add('active'); status('Toque no mapa onde o efeito deve aparecer.' + (fxPending === 'projetil' ? ' (Escolha antes o token de onde ele sai.)' : '')); });
     $('map-turn-undo').addEventListener('click', () => { if (turnHistory.length) { setTurns(turnHistory.pop(), true); status('Turno desfeito.'); } });
@@ -1115,6 +1131,7 @@
     cancelPick();
     if (fx) fx.clear();
     if (view) view.setFog('');
+    if ($('map-light-clear')) { $('map-light-clear').click(); $('map-dark').checked = false; }
     if (remote) { editor = null; remote = false; } // da próxima vez, volta aos mapas deste aparelho
     if (view) paintRole();
   }
