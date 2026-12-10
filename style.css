@@ -692,3 +692,9 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 .manual-texto details { border-bottom: 1px solid #ffffff14; padding: 6px 0; }
 .manual-texto summary { cursor: pointer; font-weight: 700; color: var(--accent); padding: 4px 0; }
 .manual-texto ol, .manual-texto ul { padding-left: 20px; margin: 6px 0; }
+
+/* em janelas pequenas (app de Windows) os controles do mestre não podem espremer o mapa */
+#map-turns { flex-wrap: wrap; row-gap: 4px; max-height: 26vh; overflow-y: auto; }
+#map-turn-label { flex: 1 1 100%; order: -1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-stage { min-height: 240px; }
+@media (max-height: 520px) { .map-stage { min-height: 40vh; } }

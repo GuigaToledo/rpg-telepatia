@@ -61,6 +61,12 @@
     const st = T.combatUi.getStats(tokenId) || {};
     const redo = () => { cur = normalize(T.combatUi.getStats(tokenId)); paint(); };
     pod.append(numField('PV temporários', () => (T.combatUi.getStats(tokenId) || {}).temp || 0, (v) => T.combatUi.setStats(tokenId, { temp: Math.max(0, v) }), 0, 999));
+    // o mestre pode ensinar qualquer poder a qualquer token (magia nova que ainda não está na ficha)
+    const novo = el('select'); novo.setAttribute('aria-label', 'Adicionar magia ou poder');
+    const nada = el('option', '', '+ Adicionar magia ou poder…'); nada.value = ''; novo.append(nada);
+    P.PODERES.filter((p) => !(st.poderes || []).includes(p.id)).forEach((p) => { const o = el('option', '', (p.rotulo || p.nome) + ' — ' + p.dica); o.value = p.id; novo.append(o); });
+    novo.addEventListener('change', () => { if (!novo.value) return; T.combatUi.setStats(tokenId, { poderes: ((T.combatUi.getStats(tokenId) || {}).poderes || []).concat(novo.value), nivel: st.nivel || 5 }); redo(); });
+    pod.append(novo);
     const meus = P.PODERES.filter((p) => (st.poderes || []).includes(p.id));
     if (meus.length) {
       const m = T.mapUi.state();
