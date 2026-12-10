@@ -40,7 +40,7 @@ test('o tamanho desenhado acompanha o bicho: rato pequeno, dragão grande, tudo 
   const u = 40;
   assert.ok(T.Skins.heightFor('rato', u) < T.Skins.heightFor('heroi', u));
   assert.ok(T.Skins.heightFor('dragao', u) > T.Skins.heightFor('heroi', u));
-  for (const id of T.Skins.ids()) { const h = T.Skins.heightFor(id, u); assert.ok(h >= u * 1.25 * 0.5 - 1e-9 && h <= u * 1.25 * 2.2 + 1e-9, id); }
+  for (const id of T.Skins.ids()) { const h = T.Skins.heightFor(id, u); assert.ok(h >= u * 1.25 * 0.6 - 1e-9 && h <= u * 1.25 * 1.35 + 1e-9, id); }
 });
 
 test('o mapa guarda o skin do token, limpa valores inválidos e o muda por token-set', () => {
