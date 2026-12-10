@@ -118,6 +118,7 @@
       const fp = await net().becomeMaster(editor.state);
       paintRole();
       T.campaignUi.onMaster();
+      if (bgUrl) net().sendBackground(bgUrl, bgCalLast || bgCal()); else restoreBg();
       status('Você é o mestre. Chave ' + fp + '. O link de convite copiado agora leva essa chave; quem entra por ele só aceita você.');
       if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Você agora é o mestre do mapa desta mesa (chave ' + fp + ').');
     } catch (err) { status('Não deu para virar mestre: ' + (err.message || err)); }
@@ -374,11 +375,12 @@
   }
 
   // "X ataca Y" dito pelo mestre: usa o primeiro ataque guardado em X (Editar status) e rola acerto e dano pelos dados.
-  function attackByVoice(p) {
+  async function attackByVoice(p) {
     const st = T.combatUi && T.combatUi.getStats ? T.combatUi.getStats(p.id) : null;
     const atk = st && Array.isArray(st.ataques) && st.ataques[0];
     if (!atk) { status(p.name + ' não tem ataque cadastrado: abra "Editar status…" no token e adicione um ataque.'); return; }
-    const r = T.acaoUi.atacarComToken(p.id, atk, p.targetId);
+    status('Rolando os dados…');
+    const r = await T.acaoUi.atacarComToken(p.id, atk, p.targetId);
     status(r.ok ? (r.linhas || []).join(' ') : 'Não deu: ' + r.why + '.');
   }
 
@@ -503,27 +505,34 @@
     const s = state();
     if (!s) return;
     const roll = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 20);
-    let t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() })));
+    const bonus = (id) => ((T.combatUi && T.combatUi.getStats(id)) || {}).iniciativa || 0; // Iniciativa da ficha
+    let t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() + bonus(x.id) })));
     if (!t.order.length) { status('Ponha tokens no mapa para começar o combate.'); return; }
-    s.tokens.filter((x) => x.down).forEach((x) => { t = T.Turns.setOut(t, x.id, true); }); // quem já está caído não entra na fila
+    // quem já está caído não entra na fila (menos o personagem que ainda está morrendo: ele testa a morte na vez dele)
+    s.tokens.filter((x) => x.down && !(T.acaoUi && T.acaoUi.estaMorrendo(x.id))).forEach((x) => { t = T.Turns.setOut(t, x.id, true); });
     setTurns(t);
     if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Combate iniciado. Vez de ' + T.Turns.current(t).name + '.');
+    if (T.Poderes && turns && T.Turns.current(turns)) T.Poderes.inicioDoTurno(T.Turns.current(turns).id);
   }
   // Quem chegou a 0 PV sai da fila de iniciativa (continua listado, mas é pulado; "voltar ao combate" desfaz).
-  function setDown(id, down) {
+  function setDown(id, down, ficaNaFila) {
     if (role() === 'player' || !editor) return;
     const tok = M.tokenById(editor.state, id);
     if (!down && !(tok && tok.down)) return; // cura em quem não estava caído não mexe na fila
     if (tok && !!tok.down !== down) { editor.run({ k: 'token-set', id, set: { down } }); refresh(); }
     if (!turns) return;
     const e = turns.order.find((x) => x.id === id);
-    if (e && !!e.out !== down) setTurns(T.Turns.setOut(turns, id, down));
+    if (e && !!e.out !== (down && !ficaNaFila)) setTurns(T.Turns.setOut(turns, id, down && !ficaNaFila));
   }
   function nextTurn() {
     if (!turns) return;
+    const antes = T.Turns.current(turns);
+    if (T.Poderes && antes) T.Poderes.fimDoTurno(antes.id);
     setTurns(T.Turns.next(turns));
     const cur = T.Turns.current(turns);
+    if (T.Poderes && cur) T.Poderes.inicioDoTurno(cur.id);
     if (cur && T.chatUi && T.chatUi.notice) T.chatUi.notice('Rodada ' + turns.round + ': vez de ' + cur.name + '.');
+    if (cur && T.acaoUi && T.acaoUi.estaMorrendo(cur.id)) T.acaoUi.testeDeMorte(cur.id);
   }
   // Resultado de um ataque ou magia, mostrado a todos: área atingida, dano em cada alvo, efeito visual e o texto no chat.
   let blastTimer = null;
@@ -961,8 +970,25 @@
     bgCalLast = cal || null;
     if (!url) { bgImg = null; bgUrl = ''; if (view) view.setBackground(null); $('map-bg-ctl').hidden = true; return; }
     const img = new Image();
-    img.onload = () => { bgImg = img; bgUrl = url; if (view) view.setBackground(img, cal); };
+    img.onload = () => { bgImg = img; bgUrl = url; if (view) view.setBackground(img, cal); keepBg(); };
     img.src = url;
+  }
+  // A imagem de fundo fica guardada por mapa no aparelho do mestre: volta ao recarregar ou ao trocar de mapa.
+  const BG_KEY = (id) => 'rpg-telepatia-fundo:' + id;
+  function keepBg() {
+    if (role() === 'player' || !bgUrl || !bgMapId) return;
+    try { localStorage.setItem(BG_KEY(bgMapId), JSON.stringify({ url: bgUrl, cal: bgCalLast || bgCal() })); } catch (_) { /* sem espaço: vale só agora */ }
+  }
+  function restoreBg() {
+    if (role() === 'player' || !editor) return;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(BG_KEY(editor.state.id)) || 'null'); } catch (_) { /* guardado estragado */ }
+    if (!saved || typeof saved.url !== 'string' || saved.url.indexOf('data:image/') !== 0 || !saved.cal) return;
+    bgMapId = editor.state.id;
+    $('map-bg-ctl').hidden = false;
+    $('map-bg-cell').value = saved.cal.cellPx; $('map-bg-ox').value = saved.cal.ox; $('map-bg-oy').value = saved.cal.oy;
+    showBg(saved.url, saved.cal);
+    if (role() === 'master') net().sendBackground(saved.url, saved.cal);
   }
   const bgCal = () => ({ cellPx: Number($('map-bg-cell').value), ox: Number($('map-bg-ox').value) || 0, oy: Number($('map-bg-oy').value) || 0 });
   // Reduz a imagem para caber na mesa (até ~300 mil letras): lado maior 1400 px, JPEG com qualidade decrescente.
@@ -1011,13 +1037,14 @@
     img.onerror = () => { URL.revokeObjectURL(src); status('Não consegui abrir essa imagem.'); };
     img.src = src;
   }
-  function previewBg() { if (bgImg && view) { bgCalLast = bgCal(); view.setBackground(bgImg, bgCalLast); } }
+  function previewBg() { if (bgImg && view) { bgCalLast = bgCal(); view.setBackground(bgImg, bgCalLast); keepBg(); } }
   async function sendBg() {
     if (!bgUrl) return;
     const r = await net().sendBackground(bgUrl, bgCal());
     status(r.ok ? 'Fundo enviado aos jogadores.' : 'Não deu: ' + r.why + '.');
   }
-  function removeBg() {
+  function removeBg(apagar) {
+    if (apagar && bgMapId) { try { localStorage.removeItem(BG_KEY(bgMapId)); } catch (_) { /* ok */ } }
     showBg(null);
     if (role() === 'master') net().sendBackground(null);
   }
@@ -1084,13 +1111,22 @@
     try { const id = localStorage.getItem(LAST); if (id) state = await store.load(id); } catch (_) { /* sem armazenamento */ }
     editor = T.MapEditor.create(state || demo());
     editor.onChange((state, op) => {
-      if (op && op.k === 'load' && bgImg && role() !== 'player' && state.id !== bgMapId) removeBg(); // o fundo era de outro mapa
+      if (op && op.k === 'load' && role() !== 'player' && state.id !== bgMapId) { if (bgImg) removeBg(); setTimeout(restoreBg, 100); } // cada mapa com o seu fundo
       if (op && op.k === 'load') { structSel = null; askPath = null; hover = null; if (view) { view.setOverlay({ selected: null }); view.fit(); setTimeout(() => view && view.fit(), 150); } } // mapa novo: câmera, seleção e caminhos recomeçam ajustados a ele
       if (role() === 'master') net().publish(state, op);
       if (view) refresh();
       scheduleSave();
+      if (op && op.k === 'token-move' && role() !== 'player' && T.Poderes && turns) { // andar na própria vez gasta o movimento
+        const vez = T.Turns.current(turns);
+        if (vez && vez.id === op.id) { const r = T.Poderes.gastarAcao(op.id, 'mov', true); if (!r.ok) status(vez.name + ' ' + r.why + '.'); }
+      }
+      if (op && op.k === 'token-move' && role() !== 'player' && T.combatUi) { // quem está montado anda junto com a montaria
+        state.tokens.filter((t) => t.id !== op.id && (T.combatUi.getStats(t.id) || {}).montaria === op.id && (t.x !== op.x || t.y !== op.y))
+          .forEach((t) => setTimeout(() => editor.run({ k: 'token-move', id: t.id, x: op.x, y: op.y }), 0));
+      }
     });
     await refreshList();
+    setTimeout(restoreBg, 200);
   }
 
   const enabled = () => localStorage.getItem(FLAG) !== '0'; // ligado por padrão; só some se a pessoa desmarcar
@@ -1188,7 +1224,7 @@
     ['map-bg-cell', 'map-bg-ox', 'map-bg-oy'].forEach((i) => $(i).addEventListener('input', previewBg));
     $('map-bg-fit').addEventListener('click', fitGridToImage);
     $('map-bg-apply').addEventListener('click', sendBg);
-    $('map-bg-del').addEventListener('click', removeBg);
+    $('map-bg-del').addEventListener('click', () => removeBg(true));
     net().onBackground((url, cal) => { if (role() === 'player') showBg(url, cal); });
     $('map-edit-toggle').addEventListener('click', () => foldTools(!$('map-edit').classList.contains('collapsed')));
     $('map-ver-save').addEventListener('click', () => editor && saveVersion());
@@ -1254,5 +1290,5 @@
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pickPending) { e.stopPropagation(); cancelPick(); } }, true);
-  T.mapUi = { downed: (id) => setDown(id, true), revived: (id) => setDown(id, false), pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, setSkin: (id, skin) => { if (!editor || role() === 'player') return false; const r = editor.run({ k: 'token-set', id, set: { skin: T.Skins ? T.Skins.clean(skin) : '' } }); if (r.ok) refresh(); return r.ok; }, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { removeById: (id) => { if (!editor || role() === 'player') return; editor.run({ k: 'token-del', id }); if (selected === id) selected = null; refresh(); }, setSize: (id, size) => { if (!editor || role() === 'player') return false; const r = editor.run({ k: 'token-set', id, set: { size } }); if (r.ok) refresh(); return r.ok; }, reveal: (id) => { if (!editor || role() === 'player') return; editor.run({ k: 'token-set', id, set: { hidden: false } }); refresh(); }, marksNear: (x, y, r) => { try { const l = (JSON.parse(localStorage.getItem('rpg-telepatia-marcadores') || '{}') || {})[editor.state.id] || []; return l.filter((m) => m.t && Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= r).map((m) => m.t); } catch (_) { return []; } }, turnKey: () => { const c = turns && T.Turns.current(turns); return c ? turns.round + ':' + c.id : ''; }, removeByName: (n) => { if (!editor || role() === 'player') return; editor.state.tokens.filter((t) => t.name === n).forEach((t) => editor.run({ k: 'token-del', id: t.id })); if (selected && !M.tokenById(editor.state, selected)) selected = null; refresh(); }, morrendo: (id) => setDown(id, true, true), downed: (id) => setDown(id, true), revived: (id) => setDown(id, false), pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, setSkin: (id, skin) => { if (!editor || role() === 'player') return false; const r = editor.run({ k: 'token-set', id, set: { skin: T.Skins ? T.Skins.clean(skin) : '' } }); if (r.ok) refresh(); return r.ok; }, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();

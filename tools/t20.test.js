@@ -194,3 +194,37 @@ test('limpeza dos modificadores: lixo vira lista válida e limites são respeita
 });
 
 console.log('\n' + passed + ' testes passaram.');
+
+// ---- crítico escrito como nas fichas ----
+{
+  const a4 = require('assert');
+  const X = globalThis.Telepatia.T20;
+  for (const [texto, margem, mult] of [['19x2', 19, 2], ['19 - x3', 19, 3], ['19/x3', 19, 3], ['x3', 20, 3], ['19', 19, 2], ['', 20, 2], ['18/x4', 18, 4], ['20', 20, 2]]) {
+    a4.deepStrictEqual(X.parseCritico(texto), { margem, mult }, texto);
+  }
+  console.log('ok   crítico: 19x2, 19 - x3, x3');
+}
+
+// ---- magias sem "N PM |" não se perdem ----
+{
+  const a6 = require('assert');
+  const X = globalThis.Telepatia.T20;
+  const m = X.parseMagias('Amedrontar\r\n  O alvo é envolvido por sombras.\r\n  +2 PM: mais rodadas.\r\n  \r\n  Abusar dos Fracos:\r\n  Quando ataca com medo.\r\n  \r\n  Escuridão\r\n  Área com 6m de raio.');
+  a6.deepStrictEqual(m.map((x) => x.nome), ['Amedrontar', 'Abusar dos Fracos', 'Escuridão']);
+  a6.strictEqual(X.parseMagias('1 PM | Curar Ferimentos - Recupera 2d8+2')[0].nome, 'Curar Ferimentos');
+  a6.deepStrictEqual(X.parseMagias(''), []);
+  console.log('ok   magias sem custo escrito viram blocos');
+}
+
+// ---- custo por círculo e adicionais ----
+{
+  const a7 = require('assert');
+  const X = globalThis.Telepatia.T20;
+  a7.deepStrictEqual([1, 2, 3, 4, 5].map(X.custoBase), [1, 2, 3, 4, 5]);
+  const desc = 'Dano de trevas.\n+2 PM: aumenta o dano em +1d8+1.\n+2 PM: aumenta o número de alvos em +1.\n+1 PM | Cura +1d8+1 por pm gasto';
+  const l = X.aprimoramentos(desc);
+  a7.deepStrictEqual(l.map((x) => [x.pm, x.dados]), [[2, '1d8+1'], [2, ''], [1, '1d8+1']]);
+  a7.deepStrictEqual(X.comAprimoramentos({ descricao: desc }, [2, 1, 0]), { pm: 6, dados: '+1d8+1+1d8+1' });
+  a7.strictEqual(X.aprimoramentos('+1 PM | deslocamento +3m   //+1 PM | mudar tipo de dano').length, 2);
+  console.log('ok   custo = círculo; adicionais somam PM e dados');
+}

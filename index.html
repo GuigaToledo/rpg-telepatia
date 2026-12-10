@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
-<meta name="numero" content="1.15.0.18">
-<meta name="versao" content="8f7d4e7a22b3">
+<meta name="numero" content="1.15.0.38">
+<meta name="versao" content="0be963ef60e9">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=8f7d4e7a22b3">
+<link rel="stylesheet" href="style.css?v=0be963ef60e9">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -107,6 +107,7 @@
         </label>
         <button type="submit" class="btn primary big">Entrar na mesa</button>
         <button type="button" class="btn ghost" data-act="settings">Testar microfone, fone e câmera</button>
+        <button type="button" class="btn ghost" id="manual-open">📖 Como usar o app (manual)</button>
         <p class="muted-text">Quem tiver o código ou o link entra na mesa. Compartilhe só com seus amigos.</p>
         <p id="lobby-error" class="error" role="alert"></p>
         <p id="ios-hint" class="hint" hidden><strong>Instalar no iPhone:</strong> no Safari, toque em <em>Compartilhar</em> e depois em <em>Adicionar à Tela de Início</em>.</p>
@@ -639,7 +640,7 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=8f7d4e7a22b3"></script>
+<script src="vendor/mqtt.min.js?v=0be963ef60e9"></script>
 <div id="t20-modal" class="t20" hidden role="dialog" aria-modal="true" aria-label="Ficha de Tormenta 20">
   <div class="t20-top">
     <strong class="t20-title">Ficha de Tormenta 20</strong>
@@ -711,60 +712,171 @@
   </div>
   <div class="t20-foot"><p id="livro-msg" class="t20-msg" role="status"></p></div>
 </div>
-<script src="js/logs.js?v=8f7d4e7a22b3"></script>
-<script src="js/config.js?v=8f7d4e7a22b3"></script>
-<script src="js/login.js?v=8f7d4e7a22b3"></script>
-<script src="js/media.js?v=8f7d4e7a22b3"></script>
-<script src="js/quality.js?v=8f7d4e7a22b3"></script>
-<script src="js/net.js?v=8f7d4e7a22b3"></script>
-<script src="js/dice.js?v=8f7d4e7a22b3"></script>
-<script src="js/chat.js?v=8f7d4e7a22b3"></script>
-<script src="js/chat-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/music.js?v=8f7d4e7a22b3"></script>
-<script src="js/recovery.js?v=8f7d4e7a22b3"></script>
-<script src="js/appaudio.js?v=8f7d4e7a22b3"></script>
-<script src="js/update.js?v=8f7d4e7a22b3"></script>
-<script src="js/fallback.js?v=8f7d4e7a22b3"></script>
-<script src="js/dice-net.js?v=8f7d4e7a22b3"></script>
-<script src="js/dice-anim.js?v=8f7d4e7a22b3"></script>
-<script src="js/map-model.js?v=8f7d4e7a22b3"></script>
-<script src="js/los.js?v=8f7d4e7a22b3"></script>
-<script src="js/fog.js?v=8f7d4e7a22b3"></script>
-<script src="js/session.js?v=8f7d4e7a22b3"></script>
-<script src="js/map-net.js?v=8f7d4e7a22b3"></script>
-<script src="js/mapgen.js?v=8f7d4e7a22b3"></script>
-<script src="js/campaign.js?v=8f7d4e7a22b3"></script>
-<script src="js/campaign-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/fx.js?v=8f7d4e7a22b3"></script>
-<script src="js/map-versions.js?v=8f7d4e7a22b3"></script>
-<script src="js/turns.js?v=8f7d4e7a22b3"></script>
-<script src="js/sheets.js?v=8f7d4e7a22b3"></script>
-<script src="js/sheet-import.js?v=8f7d4e7a22b3"></script>
-<script src="js/pdf-read.js?v=8f7d4e7a22b3"></script>
-<script src="js/sheets-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/t20-sheet.js?v=8f7d4e7a22b3"></script>
-<script src="js/t20-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/acao.js?v=8f7d4e7a22b3"></script>
-<script src="js/acao-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/presets.js?v=8f7d4e7a22b3"></script>
-<script src="js/token-edit.js?v=8f7d4e7a22b3"></script>
-<script src="js/livro-t20.js?v=8f7d4e7a22b3"></script>
-<script src="js/livro-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/rules.js?v=8f7d4e7a22b3"></script>
-<script src="js/rules-t20.js?v=8f7d4e7a22b3"></script>
-<script src="js/ai.js?v=8f7d4e7a22b3"></script>
-<script src="js/combat-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/proposals.js?v=8f7d4e7a22b3"></script>
-<script src="js/intent.js?v=8f7d4e7a22b3"></script>
-<script src="js/voice.js?v=8f7d4e7a22b3"></script>
-<script src="js/map-move.js?v=8f7d4e7a22b3"></script>
-<script src="js/map-editor.js?v=8f7d4e7a22b3"></script>
-<script src="js/map-store.js?v=8f7d4e7a22b3"></script>
-<script src="js/skins-data.js?v=8f7d4e7a22b3"></script>
-<script src="js/skins.js?v=8f7d4e7a22b3"></script>
-<script src="js/map-view.js?v=8f7d4e7a22b3"></script>
-<script src="js/map-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/dice-ui.js?v=8f7d4e7a22b3"></script>
-<script src="js/app.js?v=8f7d4e7a22b3"></script>
+<div id="manual-modal" hidden role="dialog" aria-modal="true" aria-labelledby="manual-titulo">
+  <div class="manual-box">
+    <header><h2 id="manual-titulo">Como usar o Rpg Telepatia</h2><button type="button" class="btn small" id="manual-close" aria-label="Fechar">✕</button></header>
+    <div class="manual-texto">
+    <details open>
+      <summary>1. Entrar numa mesa</summary>
+      <ol>
+        <li>Escreva o <b>seu nome</b>.</li>
+        <li>Clique em <b>Criar</b> para uma mesa nova, ou cole o código que um amigo mandou.</li>
+        <li>Clique em <b>Entrar na mesa</b> e permita o microfone.</li>
+        <li>Para convidar, use o botão de <b>copiar o link</b> ao lado do nome da mesa.</li>
+      </ol>
+      <p>Na barra de baixo: microfone, fone, câmera, compartilhar tela, música, <b>mapa</b>, <b>dados</b>, chat e configurações.</p>
+    </details>
+    <details>
+      <summary>2. Dados</summary>
+      <ul>
+        <li>Botão do dado na barra de baixo: escolha o dado, a quantidade e o modificador, e clique em <b>Rolar dados</b>.</li>
+        <li>Todos veem a rolagem num cartão no canto direito. Com o <b>Histórico de rolagens</b> aberto, o cartão não aparece.</li>
+        <li><b>Rolagem oculta</b>: só você vê o resultado e pode revelar depois.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>3. Mapa (mestre)</summary>
+      <ol>
+        <li>Abra o mapa e clique em <b>Sou o mestre</b>. Quem é mestre manda no mapa.</li>
+        <li>Em <b>Editar</b>: paredes, portas, janelas, água, casas, objetos e <b>+ Token</b>. <b>+ Monstro</b> usa seus presets.</li>
+        <li>Clique num token para mudar nome, cor, <b>dono</b> (qual jogador controla), <b>aparência</b> e escondê-lo.</li>
+        <li><b>Fundo</b>: use uma foto ou desenho como chão e ajuste a grade. A imagem fica guardada.</li>
+        <li><b>Neblina</b>: cada jogador vê só o que o personagem dele enxerga. <b>Escuro</b> + <b>+ Luz</b>: só se vê o que está iluminado.</li>
+        <li><b>+ Marcador</b>: anotação no mapa que só o mestre vê.</li>
+        <li><b>Efeito</b>: escolha fogo, tornado, raízes etc. e toque no mapa.</li>
+        <li><b>Gerar</b> cria uma masmorra, floresta ou taverna. <b>Exportar</b>/<b>Importar</b> guarda o mapa em arquivo.</li>
+      </ol>
+    </details>
+    <details>
+      <summary>4. Mapa (jogador)</summary>
+      <ul>
+        <li>Toque no seu token e depois no destino: aparece o caminho. Clique em <b>Pedir ao mestre para mover</b>.</li>
+        <li>Também dá para escrever ou falar: <i>“ando 3 quadrados para o norte”</i>.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>5. Comandos por texto ou voz (mestre)</summary>
+      <p>Na caixa embaixo do mapa, escreva e clique em <b>Entender</b>:</p>
+      <ul>
+        <li><i>Aldric anda 2 quadrados para o leste</i></li>
+        <li><i>Goblin ataca a Brisa</i> (usa o primeiro ataque cadastrado no token)</li>
+        <li><i>cria um token Orc em 12,12</i></li>
+        <li><i>esconde o Lobo</i> · <i>mostra o Lobo</i> · <i>apaga o Rato</i></li>
+        <li><i>inicia o combate</i> · <i>próximo turno</i> · <i>encerra o combate</i></li>
+        <li><i>gera uma floresta 30x20</i></li>
+      </ul>
+      <p>Esses comandos funcionam sem IA e sem internet extra.</p>
+    </details>
+    <details>
+      <summary>6. Fichas de Tormenta 20</summary>
+      <ul>
+        <li>No mapa, <b>Ficha T20</b>. Use <b>Importar</b> com a ficha em PDF editável (versão multiversos) ou preencha na tela.</li>
+        <li><b>Atacar</b> e <b>Conjurar</b> rolam os dados na mesa. Depois escolha <b>Atacar alvo no mapa</b> ou <b>Lançar no mapa</b>.</li>
+        <li>Nas magias, marque os <b>adicionais</b> (+PM) que quiser comprar.</li>
+        <li><b>Criar token</b> põe o personagem no mapa com vida, mana, defesa, ataques, poderes, defesas e formas.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>7. Biblioteca (livro básico)</summary>
+      <p>No mapa, <b>Biblioteca T20</b> → importe o <b>seu</b> PDF do Livro Básico. Monstros, magias e itens ficam só no seu aparelho. Em um monstro, <b>Criar token no mapa</b> já leva os ataques e o sopro.</p>
+    </details>
+    <details>
+      <summary>8. Combate e regras</summary>
+      <ul>
+        <li><b>Iniciar combate</b> sorteia a ordem (com a Iniciativa da ficha). <b>Próximo turno</b> avança.</li>
+        <li>Por turno, cada personagem tem <b>uma ação de movimento</b> (andar, sacar a arma, levantar) e <b>uma magia ou ataque</b>.</li>
+        <li><b>Mana:</b> a magia custa o número do círculo, os adicionais custam à parte, e o total do turno não passa do seu nível (dá para mudar o limite).</li>
+        <li><b>Ataque:</b> 20 natural sempre acerta, 1 sempre erra. Arma corpo a corpo precisa estar ao lado. Flanquear dá +2.</li>
+        <li><b>Cair com 0 PV:</b> o personagem rola 1d20 ao cair e a cada turno. <b>11 ou mais</b> resiste; <b>10 ou menos</b> morre. Qualquer cura o levanta.</li>
+        <li><b>Derrubado:</b> para levantar, 11 ou mais no d20, gastando o movimento.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>9. Editar status e usar poderes (mestre)</summary>
+      <p>Clique no token → <b>Editar status…</b></p>
+      <ul>
+        <li>Vida, mana, defesa, resistências, itens, ataques (com alcance e crítico) e anotações.</li>
+        <li><b>Defesas contra dano</b>: <i>fogo cura</i>, <i>veneno imune</i>, <i>corte 5</i>, <i>cura fere</i> (morto-vivo).</li>
+        <li><b>Poderes e condições</b>: escolha o alvo e toque no poder. Condições (atordoado, enredado, caído…) mudam os números e acabam sozinhas.</li>
+        <li><b>Formas</b> (druida), <b>Conjurar monstro</b> (arcanista) e montaria aparecem para quem tem na ficha.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>10. Chave da IA (opcional e gratuita)</summary>
+      <p>O app funciona sem IA. Ela só serve para entender frases que os comandos normais não entendem.</p>
+      <ol>
+        <li>Abra <b>https://aistudio.google.com/apikey</b> e entre com a sua conta Google.</li>
+        <li>Clique em <b>Criar chave de API</b> e copie a chave.</li>
+        <li>No app: entre na mesa → abra o <b>mapa</b> → <b>Regras</b> → <b>IA opcional</b>.</li>
+        <li>Marque <b>Ligar a IA</b>, deixe o provedor <b>Gemini</b>, cole a chave e clique em <b>Guardar</b>.</li>
+        <li>No campo ao lado do modelo, escolha o limite de chamadas por dia (para 4 horas de jogo, 200 sobra).</li>
+        <li><b>Testar (1 chamada)</b> confere se funcionou.</li>
+      </ol>
+      <p><b>Para não pagar nada:</b> use o nível gratuito e <b>não ative faturamento</b> no Google. A chave fica só no seu aparelho; não mande para ninguém.</p>
+    </details>
+    <details>
+      <summary>11. Atualizações</summary>
+      <p>As novidades chegam sozinhas quando o app é aberto. Quando houver instalador novo, o app avisa.</p>
+    </details>
+    </div>
+  </div>
+</div>
+<script src="js/logs.js?v=0be963ef60e9"></script>
+<script src="js/config.js?v=0be963ef60e9"></script>
+<script src="js/login.js?v=0be963ef60e9"></script>
+<script src="js/media.js?v=0be963ef60e9"></script>
+<script src="js/quality.js?v=0be963ef60e9"></script>
+<script src="js/net.js?v=0be963ef60e9"></script>
+<script src="js/dice.js?v=0be963ef60e9"></script>
+<script src="js/chat.js?v=0be963ef60e9"></script>
+<script src="js/chat-ui.js?v=0be963ef60e9"></script>
+<script src="js/music.js?v=0be963ef60e9"></script>
+<script src="js/recovery.js?v=0be963ef60e9"></script>
+<script src="js/appaudio.js?v=0be963ef60e9"></script>
+<script src="js/update.js?v=0be963ef60e9"></script>
+<script src="js/fallback.js?v=0be963ef60e9"></script>
+<script src="js/dice-net.js?v=0be963ef60e9"></script>
+<script src="js/dice-anim.js?v=0be963ef60e9"></script>
+<script src="js/map-model.js?v=0be963ef60e9"></script>
+<script src="js/los.js?v=0be963ef60e9"></script>
+<script src="js/fog.js?v=0be963ef60e9"></script>
+<script src="js/session.js?v=0be963ef60e9"></script>
+<script src="js/map-net.js?v=0be963ef60e9"></script>
+<script src="js/mapgen.js?v=0be963ef60e9"></script>
+<script src="js/campaign.js?v=0be963ef60e9"></script>
+<script src="js/campaign-ui.js?v=0be963ef60e9"></script>
+<script src="js/fx.js?v=0be963ef60e9"></script>
+<script src="js/map-versions.js?v=0be963ef60e9"></script>
+<script src="js/turns.js?v=0be963ef60e9"></script>
+<script src="js/sheets.js?v=0be963ef60e9"></script>
+<script src="js/sheet-import.js?v=0be963ef60e9"></script>
+<script src="js/pdf-read.js?v=0be963ef60e9"></script>
+<script src="js/sheets-ui.js?v=0be963ef60e9"></script>
+<script src="js/t20-sheet.js?v=0be963ef60e9"></script>
+<script src="js/t20-ui.js?v=0be963ef60e9"></script>
+<script src="js/acao.js?v=0be963ef60e9"></script>
+<script src="js/acao-ui.js?v=0be963ef60e9"></script>
+<script src="js/poderes.js?v=0be963ef60e9"></script>
+<script src="js/presets.js?v=0be963ef60e9"></script>
+<script src="js/token-edit.js?v=0be963ef60e9"></script>
+<script src="js/livro-t20.js?v=0be963ef60e9"></script>
+<script src="js/livro-ui.js?v=0be963ef60e9"></script>
+<script src="js/rules.js?v=0be963ef60e9"></script>
+<script src="js/rules-t20.js?v=0be963ef60e9"></script>
+<script src="js/ai.js?v=0be963ef60e9"></script>
+<script src="js/combat-ui.js?v=0be963ef60e9"></script>
+<script src="js/proposals.js?v=0be963ef60e9"></script>
+<script src="js/intent.js?v=0be963ef60e9"></script>
+<script src="js/voice.js?v=0be963ef60e9"></script>
+<script src="js/map-move.js?v=0be963ef60e9"></script>
+<script src="js/map-editor.js?v=0be963ef60e9"></script>
+<script src="js/map-store.js?v=0be963ef60e9"></script>
+<script src="js/skins-data.js?v=0be963ef60e9"></script>
+<script src="js/skins.js?v=0be963ef60e9"></script>
+<script src="js/map-view.js?v=0be963ef60e9"></script>
+<script src="js/map-ui.js?v=0be963ef60e9"></script>
+<script src="js/dice-ui.js?v=0be963ef60e9"></script>
+<script src="js/app.js?v=0be963ef60e9"></script>
+<script src="js/manual.js?v=0be963ef60e9"></script>
 </body>
 </html>

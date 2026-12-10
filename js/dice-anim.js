@@ -215,6 +215,8 @@
     if (current === track) current = null;
   }
 
+  const historicoAberto = () => !!($('dice-panel') && !$('dice-panel').hidden && $('dice-history-tab') && !$('dice-history-tab').hidden);
+
   async function pump() {
     if (playing) return;
     playing = true;
@@ -228,6 +230,8 @@
         const view = queue.shift();
         // Fora da tela das câmeras (no chat ou na janelinha): só o chat mostra a rolagem.
         if (!$('call') || $('call').hidden || document.body.classList.contains('mini')) continue;
+        // Com o histórico aberto a rolagem já aparece na aba: não precisa do cartão por cima.
+        if (historicoAberto()) continue;
         try { await show(view); } catch (err) { console.warn('dados', err); if (current) cleanup(current); }
       }
     } finally {

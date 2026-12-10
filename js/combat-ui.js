@@ -260,7 +260,15 @@
       defense: Number.isFinite(s.defense) ? s.defense : prev.defense, attrs: Object.assign({}, prev.attrs, s.attrs || {}), conditions: Array.isArray(s.conditions) ? s.conditions : (prev.conditions || []),
       items: Array.isArray(s.items) ? s.items : prev.items, notes: typeof s.notes === 'string' ? s.notes : prev.notes, fichaId: typeof s.fichaId === 'string' ? s.fichaId : prev.fichaId,
       saves: s.saves && typeof s.saves === 'object' ? s.saves : prev.saves, ataques: Array.isArray(s.ataques) ? s.ataques : prev.ataques,
+      defesas: s.defesas && typeof s.defesas === 'object' ? s.defesas : (prev.defesas || {}), // { fogo: 'cura', veneno: 'imune', corte: 5 }
+      pc: typeof s.pc === 'boolean' ? s.pc : !!prev.pc,           // personagem de jogador: testa a morte ao cair
+      morto: typeof s.morto === 'boolean' ? s.morto : !!prev.morto,
+      formas: Array.isArray(s.formas) ? s.formas : (prev.formas || []), forma: typeof s.forma === 'string' ? s.forma : (prev.forma || ''),
+      base: s.base !== undefined ? s.base : (prev.base || null), // ataques e aparência de antes da transformação
+      invoca: Number.isInteger(s.invoca) ? s.invoca : (prev.invoca || 0), // nível de quem sabe Conjurar Monstro (0 = não sabe)
     };
+    // poderes, condições e bônus (js/poderes.js): guardados como vierem
+    ['temp', 'efeitos', 'estados', 'poderes', 'nivel', 'car', 'cdMagia', 'iniciativa', 'usados', 'acoes', 'cura', 'pmTurno', 'montaria', 'intangivel', 'limitePm', 'evasao', 'panache', 'abusar', 'semMedo', 'aliado'].forEach((k) => { const v = s[k] !== undefined ? s[k] : prev[k]; if (v !== undefined) stats[tokenId][k] = v; });
     saveStats();
     if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw(); // os medidores do mapa acompanham
     return true;
@@ -273,6 +281,10 @@
     if (!t) return null;
     const a = actorOf(t);
     const max = a.hp.max;
+    if (T.Poderes && stats[t.id] && stats[t.id].temp > 0 && delta < 0) { // PV temporários levam o dano primeiro
+      const r = T.Poderes.comTemporarios(stats[t.id].temp, Math.round(delta));
+      stats[t.id].temp = r.temp; delta = r.delta;
+    }
     const cur = Math.max(0, Math.min(max, a.hp.cur + Math.round(delta)));
     setStats(t.id, { hp: { cur, max } });
     if (t.owner && T.sheetsUi && T.sheetsUi.pushEffect) T.sheetsUi.pushEffect(t.owner, { pv: Math.round(delta), why: why || '' });

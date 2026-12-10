@@ -19,7 +19,7 @@
   // Ataques guardados no token: { nome, bonus, dados, critico }.
   function cleanAtaques(arr) {
     return (Array.isArray(arr) ? arr : []).slice(0, 8).map((a) => (a && typeof a === 'object'
-      ? { nome: String(a.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60), bonus: num(a.bonus, -99, 99, 0), dados: String(a.dados || '').slice(0, 40), critico: String(a.critico || '').slice(0, 12) } : null)).filter((a) => a && a.nome);
+      ? { nome: String(a.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60), bonus: num(a.bonus, -99, 99, 0), dados: String(a.dados || '').slice(0, 40), critico: String(a.critico || '').slice(0, 12), alcance: String(a.alcance || '').slice(0, 40), tipo: String(a.tipo || '').slice(0, 24), auto: a.auto === true } : null)).filter((a) => a && a.nome);
   }
   // Números de um token, com padrões e limites (o que a tela mostra e guarda).
   function normalize(st) {
@@ -54,6 +54,51 @@
   }
   const box = (title) => { const b = el('section', 't20-box'); b.append(el('h3', '', title)); return b; };
 
+  // Poderes da ficha, PV temporários, bônus ligados e condições.
+  function paintPoderes(pod) {
+    const P = T.Poderes;
+    if (!P) return;
+    const st = T.combatUi.getStats(tokenId) || {};
+    const redo = () => { cur = normalize(T.combatUi.getStats(tokenId)); paint(); };
+    pod.append(numField('PV temporários', () => (T.combatUi.getStats(tokenId) || {}).temp || 0, (v) => T.combatUi.setStats(tokenId, { temp: Math.max(0, v) }), 0, 999));
+    const meus = P.PODERES.filter((p) => (st.poderes || []).includes(p.id));
+    if (meus.length) {
+      const m = T.mapUi.state();
+      const alvo = el('select'); alvo.setAttribute('aria-label', 'Alvo do poder');
+      (m ? m.tokens : []).forEach((k) => { const o = el('option', '', k.name); o.value = k.id; alvo.append(o); });
+      const l = el('label', 't20-lab'); l.append(el('span', '', 'Alvo'), alvo); pod.append(l);
+      const vz = el('input', 't20-n'); vz.type = 'number'; vz.min = '0'; vz.max = '10'; vz.value = '0'; vz.setAttribute('aria-label', 'Adicionais');
+      const lv = el('label', 't20-lab'); lv.append(el('span', '', 'Adicionais (+dano/+cura)'), vz); pod.append(lv);
+      const g = el('div', 'tok-conds');
+      meus.forEach((p) => {
+        const b = el('button', 'btn small', (p.rotulo || p.nome) + (p.pm ? ' (' + p.pm + ' PM)' : '')); b.type = 'button'; b.title = p.dica;
+        b.addEventListener('click', async () => { b.disabled = true; const r = await P.usar(tokenId, p.id, alvo.value, Number(vz.value) || 0); if (r.ok) redo(); else { b.disabled = false; say('Não deu: ' + r.why + '.'); } });
+        g.append(b);
+      });
+      pod.append(g);
+    }
+    if ((st.estados || []).some((e) => e.id === 'caido')) {
+      const lv = el('button', 'btn small primary', 'Levantar (1d20: 11+)'); lv.type = 'button'; lv.title = 'Gasta a ação de movimento';
+      lv.addEventListener('click', async () => { lv.disabled = true; const r = await P.levantar(tokenId); if (r.ok) { redo(); say(r.levantou ? 'Levantou.' : 'Não conseguiu levantar.'); } else { lv.disabled = false; say('Não deu: ' + r.why + '.'); } });
+      pod.append(lv);
+    }
+    const ac = st.acoes && T.mapUi.turnKey && st.acoes.chave === T.mapUi.turnKey() ? st.acoes : null;
+    if (ac) {
+      const lib = el('button', 'btn small', 'Neste turno: movimento ' + (ac.mov ? 'usado' : 'livre') + ', magia/ataque ' + (ac.padrao ? 'usado' : 'livre') + ' (liberar)'); lib.type = 'button';
+      lib.addEventListener('click', () => { T.combatUi.setStats(tokenId, { acoes: null, pmTurno: null }); redo(); });
+      pod.append(lib);
+    }
+    const ativos = el('div', 'tok-conds');
+    (st.efeitos || []).forEach((e) => { const b = el('button', 'btn small', e.nome + ' ×'); b.type = 'button'; b.title = 'Desligar'; b.addEventListener('click', () => { P.tiraEfeito(tokenId, e.nome); redo(); }); ativos.append(b); });
+    (st.estados || []).forEach((e) => { const c = P.CONDICOES[e.id]; if (!c) return; const b = el('button', 'btn small', c.nome + (e.rodadas ? ' (' + e.rodadas + ')' : '') + ' ×'); b.type = 'button'; b.title = 'Tirar'; b.addEventListener('click', () => { P.tiraEstado(tokenId, e.id); redo(); }); ativos.append(b); });
+    pod.append(ativos);
+    const add = el('select'); add.setAttribute('aria-label', 'Pôr condição');
+    const vazio = el('option', '', '+ Pôr condição…'); vazio.value = ''; add.append(vazio);
+    Object.keys(P.CONDICOES).filter((k) => k !== 'julgado').forEach((k) => { const o = el('option', '', P.CONDICOES[k].nome); o.value = k; add.append(o); });
+    add.addEventListener('change', () => { if (add.value) { P.porEstado(tokenId, { id: add.value }); redo(); } });
+    pod.append(add);
+  }
+
   function paint() {
     const body = $('tok-body');
     body.textContent = '';
@@ -67,8 +112,40 @@
       numField('PV máx.', () => cur.hp.max, (v) => { cur.hp.max = Math.max(1, v); }, 1, 9999),
       numField('PM atuais', () => cur.pm.cur, (v) => { cur.pm.cur = Math.max(0, v); }, 0, 9999),
       numField('PM máx.', () => cur.pm.max, (v) => { cur.pm.max = Math.max(0, v); }, 0, 9999),
+      numField('Limite de PM por turno (0 = nível)', () => (T.combatUi.getStats(tokenId) || {}).limitePm || 0, (v) => T.combatUi.setStats(tokenId, { limitePm: Math.max(0, Math.min(99, v)) }), 0, 99),
       numField('Defesa', () => cur.defense, (v) => { cur.defense = Math.max(0, Math.min(99, v)); }, 0, 99));
     nums.append(g);
+    const st = T.combatUi.getStats(tokenId) || {};
+    const fl = el('label', 't20-lab');
+    const defIn = el('input'); defIn.type = 'text'; defIn.maxLength = 160; defIn.placeholder = 'fogo cura, veneno imune, corte 5, cura fere'; defIn.setAttribute('aria-label', 'Defesas contra dano');
+    defIn.value = T.Acao.textoDefesas(st.defesas);
+    defIn.title = 'Tipos: fogo, veneno, frio, eletricidade, acido, trevas, corte, perfuracao, impacto. Valores: imune, cura (metade), absorve (tudo) ou um número de redução. "cura fere" = morto-vivo: cura causa dano.';
+    defIn.addEventListener('change', () => { const d = T.Acao.lerDefesas(defIn.value); T.combatUi.setStats(tokenId, { defesas: d }); defIn.value = T.Acao.textoDefesas(d); });
+    fl.append(el('span', '', 'Defesas contra dano'), defIn);
+    const pl = el('label', 'check');
+    const pc = el('input'); pc.type = 'checkbox'; pc.checked = !!st.pc;
+    pc.addEventListener('change', () => T.combatUi.setStats(tokenId, { pc: pc.checked }));
+    pl.append(pc, document.createTextNode(' Personagem de jogador (ao cair, rola 1d20: 11+ resiste)'));
+    nums.append(fl, pl);
+    (st.formas || []).forEach((fm) => {
+      const b = el('button', 'btn small' + (st.forma === fm.nome ? ' primary' : ''), 'Virar ' + fm.nome + ' (3 PM)'); b.type = 'button';
+      b.title = fm.ataques.map((x) => x.nome + ' ' + x.dados).join(', ');
+      b.addEventListener('click', () => { const r = T.acaoUi.mudarForma(tokenId, fm.nome); if (r.ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); } else say('Não deu: ' + r.why + '.'); });
+      nums.append(b);
+    });
+    if (st.forma) { const v = el('button', 'btn small', 'Voltar ao normal'); v.type = 'button'; v.addEventListener('click', () => { if (T.acaoUi.mudarForma(tokenId, '').ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); } }); nums.append(v); }
+    if (st.invoca) ['pequeno', 'medio', 'grande'].forEach((tam) => {
+      const m = T.Acao.MONSTROS[tam];
+      const pode = T.Acao.invocacao(tam, st.invoca, st.pm ? st.pm.cur : 0, st.limitePm);
+      const b = el('button', 'btn small', 'Conjurar monstro ' + m.nome + ' (' + m.pm + ' PM)'); b.type = 'button'; b.disabled = !pode.ok;
+      b.title = pode.ok ? m.pv + ' PV, golpe ' + m.dados : pode.why;
+      b.addEventListener('click', () => { const r = T.acaoUi.invocar(tokenId, tam); if (r.ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); say('Monstro conjurado ao lado.'); } else say('Não deu: ' + r.why + '.'); });
+      nums.append(b);
+    });
+    if (st.morto) { const rev = el('button', 'btn small', 'Ressuscitar'); rev.type = 'button'; rev.addEventListener('click', () => { T.combatUi.setStats(tokenId, { morto: false }); rev.remove(); }); nums.append(rev); }
+
+    const pod = box('Poderes e condições');
+    paintPoderes(pod);
 
     const at = box('Atributos (modificadores)');
     const ga = el('div', 'tok-grid');
@@ -78,7 +155,7 @@
     const gr = el('div', 'tok-grid');
     [['fortitude', 'Fortitude'], ['reflexos', 'Reflexos'], ['vontade', 'Vontade']].forEach(([k, nm]) => gr.append(numField(nm, () => (Number.isFinite(cur.saves[k]) ? cur.saves[k] : 0), (v) => { cur.saves[k] = Math.max(-30, Math.min(60, v)); }, -30, 60)));
     rs.append(el('p', 't20-hint', 'Usados quando uma magia pede teste de resistência. Sem número, vale o modificador do atributo.'), gr);
-    row.append(nums, at, rs);
+    row.append(nums, at, rs, pod);
 
     const cond = box('Condições');
     const lista = T.combatUi.conditionList();
@@ -127,13 +204,15 @@
         const r = el('div', 'tok-item');
         const f = (val, ph, w, set, type) => { const x = el('input', w); x.type = type || 'text'; x.value = val; x.placeholder = ph; x.setAttribute('aria-label', ph); x.addEventListener('input', () => { set(x.value); save(); }); return x; };
         const go = el('button', 'btn small primary', 'Atacar'); go.type = 'button';
-        go.addEventListener('click', () => {
+        go.addEventListener('click', async () => {
           if (!alvoSel.value) { say('Ponha outro token no mapa para ser o alvo.'); return; }
-          const res = T.acaoUi.atacarComToken(tokenId, a, alvoSel.value);
+          go.disabled = true; say('Rolando os dados…');
+          const res = await T.acaoUi.atacarComToken(tokenId, a, alvoSel.value);
+          go.disabled = false;
           say(res.ok ? 'Ataque resolvido: todos veem o resultado no mapa e no chat.' : 'Não deu: ' + res.why + '.');
         });
         const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Tirar o ataque'; del.addEventListener('click', () => { cur.ataques.splice(i, 1); save(); renderA(); });
-        r.append(f(a.nome, 'Ataque', '', (v) => { a.nome = v; }), f(a.bonus, 'Bônus', 't20-n', (v) => { a.bonus = num(v, -99, 99, 0); }, 'number'), f(a.dados, 'Dano (1d6+4)', '', (v) => { a.dados = v; }), f(a.critico, 'Crít. (19, x3)', 't20-n', (v) => { a.critico = v; }), go, del);
+        r.append(f(a.nome, 'Ataque', '', (v) => { a.nome = v; }), f(a.bonus, 'Bônus', 't20-n', (v) => { a.bonus = num(v, -99, 99, 0); }, 'number'), f(a.dados, 'Dano (1d6+4)', '', (v) => { a.dados = v; }), f(a.critico, 'Crít. (19, x3)', 't20-n', (v) => { a.critico = v; }), f(a.alcance || '', 'Alcance (curto, 9m, cone 6m cd 18)', '', (v) => { a.alcance = v; }), go, del);
         alist.append(r);
       });
     };

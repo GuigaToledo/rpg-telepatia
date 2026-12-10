@@ -67,7 +67,7 @@ const ctx = (nat, bonus) => ({ tokens, celulaM: 1.5, grade: { w: 40, h: 40 }, de
 test('ataque: acerta se o total alcança a Defesa; crítico só se acerta e o d20 passa da margem', () => {
   const r = A.resolver({ efeito: 'dano', alvos: ['a', 'b'], ataque: { total: 15, natural: 19, margem: 19 }, dano: 8, danoCrit: 16 }, ctx(10));
   assert.deepStrictEqual(r.alvos.map((x) => [x.id, x.acertou, x.crit, x.delta]), [['a', true, true, -16], ['b', true, true, -16]]);
-  const r2 = A.resolver({ efeito: 'dano', alvos: ['a'], ataque: { total: 14, natural: 20, margem: 19 }, dano: 8, danoCrit: 16 }, ctx(10));
+  const r2 = A.resolver({ efeito: 'dano', alvos: ['a'], ataque: { total: 14, natural: 19, margem: 19 }, dano: 8, danoCrit: 16 }, ctx(10));
   assert.deepStrictEqual([r2.alvos[0].acertou, r2.alvos[0].crit, r2.alvos[0].delta], [false, false, 0]); // errou: sem crítico nem dano
   assert.ok(/errou/.test(r2.alvos[0].linha));
 });
@@ -100,3 +100,74 @@ test('cura sobe PV; efeito sem dano só marca afetado; cone usa a origem', () =>
 });
 
 console.log(passed + ' testes ok');
+
+// ---- tipos de dano, defesas, 20/1 natural e morte ----
+{
+  const assert2 = require('assert');
+  const A = globalThis.Telepatia.Acao;
+  assert2.strictEqual(A.tipoDeDano('Bola de Fogo (+ Anel de Fogo)'), 'fogo');
+  assert2.strictEqual(A.tipoDeDano('Sopro de fogo'), 'fogo');
+  assert2.strictEqual(A.tipoDeDano('Mordida'), 'perfuracao');
+  assert2.strictEqual(A.tipoDeDano('Garra'), 'corte');
+  assert2.strictEqual(A.tipoDeDano('Mordida venenosa'), 'veneno');
+  assert2.strictEqual(A.tipoDeDano('Curar Ferimentos'), '');
+  assert2.deepStrictEqual(A.defesasDaFicha('Imunidade ao Fogo - Cura metade do dano de Fogo'), { fogo: 'cura' });
+  assert2.deepStrictEqual(A.defesasDaFicha('Veneno (Natureza Venenosa). Imunidade a Veneno. Olhar Atordoante.'), { veneno: 'imune' });
+  const osso = A.defesasDaFicha('Armadura Óssea. Você recebe redução de corte, frio e perfuração 5. Recebe visão no escuro e imunidade a efeitos de cansaço, metabólicos, de trevas e de veneno. Mas dano de trevas recupera seus PV.');
+  assert2.deepStrictEqual(osso, { veneno: 'imune', trevas: 'cura', corte: 5, frio: 5, perfuracao: 5 });
+  assert2.deepStrictEqual(A.defesasDaFicha('Você é uma criatura do tipo morto-vivo. Dano de trevas recupera seus PV.'), { trevas: 'cura', cura: 'fere' });
+  assert2.deepStrictEqual(A.defesasDaFicha('Reverenciar a não vida e os mortos-vivos.'), {});
+  assert2.deepStrictEqual(A.lerDefesas('trevas cura, cura fere'), { trevas: 'cura', cura: 'fere' });
+  assert2.strictEqual(A.comDefesas(14, '', { cura: 'fere' }).delta, -14, 'cura fere morto-vivo');
+  assert2.strictEqual(A.comDefesas(14, 'trevas', { cura: 'fere' }).delta, 14);
+  assert2.strictEqual(A.comDefesas(-12, 'trevas', { trevas: 'cura', cura: 'fere' }).delta, 6);
+  assert2.deepStrictEqual(A.lerDefesas('fogo cura, veneno imune; corte 5, banana imune'), { fogo: 'cura', veneno: 'imune', corte: 5 });
+  assert2.strictEqual(A.comDefesas(-17, 'fogo', { fogo: 'cura' }).delta, 8);
+  assert2.strictEqual(A.comDefesas(-17, 'veneno', { veneno: 'imune' }).delta, 0);
+  assert2.strictEqual(A.comDefesas(-12, 'corte', { corte: 5 }).delta, -7);
+  assert2.strictEqual(A.comDefesas(-3, 'corte', { corte: 5 }).delta, 0);
+  assert2.strictEqual(A.comDefesas(-10, 'trevas', { trevas: 'absorve' }).delta, 10);
+  assert2.strictEqual(A.comDefesas(-10, 'impacto', { corte: 5 }).delta, -10);
+  assert2.strictEqual(A.comDefesas(10, 'fogo', { fogo: 'cura' }).delta, 10);
+  const ctx = (nat) => ({ tokens: [{ id: 'a', name: 'A', x: 0, y: 0 }], defesaDe: () => 30, saveDe: () => 50, d20: () => nat, celulaM: 1.5 });
+  const atk = (natural, total) => A.resolver({ efeito: 'dano', alvos: ['a'], dano: 5, ataque: { total, natural, margem: 20 } }, ctx(10)).alvos[0].acertou;
+  assert2.strictEqual(atk(20, 21), true, '20 natural sempre acerta');
+  assert2.strictEqual(atk(1, 99), false, '1 natural sempre erra');
+  const save = (nat) => A.resolver({ efeito: 'dano', alvos: ['a'], dano: 10, cd: 15, resist: { pericia: 'reflexos', efeito: 'metade' } }, ctx(nat)).alvos[0].save.passou;
+  assert2.strictEqual(save(1), false, '1 natural falha a resistência');
+  assert2.strictEqual(save(10), true);
+  assert2.strictEqual(A.resisteAMorte(11), true);
+  assert2.strictEqual(A.resisteAMorte(10), false);
+  console.log('ok   defesas por tipo de dano, 20/1 natural e teste de morte');
+}
+
+// ---- crítico, alcance, área, sopro e formas ----
+{
+  const assert3 = require('assert');
+  const A = globalThis.Telepatia.Acao;
+  assert3.strictEqual(A.alcanceEmMetros('Corpo a Corpo', 'Espada'), 0);
+  assert3.strictEqual(A.alcanceEmMetros('Médio', 'Pistola'), 30);
+  assert3.strictEqual(A.alcanceEmMetros('Curto', ''), 9);
+  assert3.strictEqual(A.alcanceEmMetros('', 'Arco Longo'), 30);
+  assert3.strictEqual(A.alcanceEmMetros('', 'Mordida'), 0);
+  assert3.deepStrictEqual(A.areaDoAtaque('cone 6m reflexos cd 18'), { area: { forma: 'cone', metros: 6 }, resist: { pericia: 'reflexos', efeito: 'metade' }, cd: 18 });
+  assert3.strictEqual(A.areaDoAtaque('Curto'), null);
+  const ex = A.extrasDaCriatura('e duas garras +15 (1d6+5). Sopro (Padrão) Todas as criaturas em um cone de 6m sofrem 2d12 pontos de dano de fogo e ficam em chamas (Ref CD 18 reduz).');
+  assert3.deepStrictEqual(ex.map((a) => [a.nome, a.dados, a.alcance]), [['Garras', '1d6+5', 'corpo a corpo'], ['Sopro de fogo', '2d12', 'cone 6m reflexos cd 18']]);
+  const f = A.formasDaFicha('Companheiro.\n  \n  Forma de urso-coruja \n  Corpo a Corpo - Duas garras (1d6+5) - Mordida(1d8+5) \n  Agarrar Aprimorado (Livre) Se acertar.\n  Forma de Lobo\n   Mordida (1d6+5).\n  Derrubar (Livre) teste (+15).\n  \n  Teia \n  cria fibras.', 10);
+  assert3.deepStrictEqual(f.map((x) => [x.nome, x.ataques.map((a) => a.nome + ' ' + a.dados)]), [['Urso-coruja', ['Duas garras 1d6+5', 'Mordida 1d8+5']], ['Lobo', ['Mordida 1d6+5']]]);
+  console.log('ok   alcance, área, sopro do livro e formas da ficha');
+}
+
+// ---- Conjurar Monstro ----
+{
+  const assert5 = require('assert');
+  const A = globalThis.Telepatia.Acao;
+  assert5.strictEqual(A.invocacao('pequeno', 5, 10).pv, 20);
+  assert5.strictEqual(A.invocacao('medio', 5, 10).dados, '2d6+6');
+  assert5.ok(!A.invocacao('grande', 5, 30).ok, 'nível 5 não paga 6 PM numa magia');
+  assert5.ok(A.invocacao('grande', 6, 30).ok);
+  assert5.ok(!A.invocacao('medio', 5, 2).ok, 'sem PM');
+  assert5.ok(!A.invocacao('enorme', 10, 30).ok);
+  console.log('ok   conjurar monstro: tamanho, custo e limite de PM');
+}
