@@ -92,6 +92,7 @@
     const grid = new Uint8Array(state.grid.w * state.grid.h);
     for (const t of state.tokens) {
       if (t.id === selfId || (t.z | 0) !== (z | 0)) continue; // quem está em outro andar não atrapalha
+      if (t.down) continue; // quem caiu (0 PV) não bloqueia a passagem
       for (let j = 0; j < t.size; j++) for (let i = 0; i < t.size; i++) grid[(t.y + j) * state.grid.w + t.x + i] = 1;
     }
     return grid;

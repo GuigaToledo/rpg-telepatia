@@ -201,3 +201,16 @@ test('mapa 200x200 com paredes calcula em menos de 300 ms', () => {
 });
 
 console.log('\n' + passed + ' testes passaram.');
+
+// ---- token caído não bloqueia ----
+{
+  const MM = globalThis.Telepatia.MapModel, MV = globalThis.Telepatia.MapMove;
+  let s = MM.create({ id: 'cai', name: 'x', w: 10, h: 3 });
+  const run = (op) => { const r = MM.apply(s, op); assert.ok(r.ok, JSON.stringify(op)); s = r.state; };
+  run({ k: 'token-add', token: { id: 'a', name: 'A', x: 0, y: 1 } });
+  run({ k: 'token-add', token: { id: 'b', name: 'B', x: 3, y: 1 } });
+  assert.ok(!MV.path(s, 'a', [3, 1]).ok, 'token de pé bloqueia o destino');
+  run({ k: 'token-set', id: 'b', set: { down: true } });
+  assert.ok(MV.path(s, 'a', [3, 1]).ok, 'token caído não bloqueia');
+  console.log('ok   token caído não bloqueia a passagem');
+}

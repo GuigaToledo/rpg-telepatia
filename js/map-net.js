@@ -38,6 +38,7 @@
     let pending = [];          // operações ainda não enviadas (no mestre)
     let flushTimer = 0;
     let forceFull = false;
+    let hadHidden = false;   // o mapa enviado por último tinha token escondido filtrado
     const assembling = new Map();   // peer -> { id, n, parts, started }
     const served = new Map();       // peer -> hora do último pedido atendido
     const noticed = new Map();      // texto -> hora do último aviso
@@ -184,6 +185,8 @@
       for (const p of peers) {
         const at = stamp();
         let body = state, fog;
+        // token "Escondido" nunca sai do aparelho do mestre (só o dono dele o recebe), com ou sem neblina
+        if (!net.fog.on && state.tokens.some((t) => t.hidden && t.owner !== p)) body = Object.assign({}, state, { tokens: state.tokens.filter((t) => !t.hidden || t.owner === p) });
         if (net.fog.on) {
           const viewers = state.tokens.filter((t) => t.owner === p).map((t) => t.id);
           const f = T.Fog.filterFor(state, viewers, { radius: net.fog.radius, explored: explored.get(p), dark: net.fog.dark, lights: lightsNow(state) });
@@ -252,7 +255,11 @@
       pending = [];
       const peers = api.peers();
       if (!peers.length) { sentVersion = state.version; forceFull = false; return; }
-      if (net.fog.on || forceFull || sentVersion < 0 || ops.length === 0 || state.version - ops.length !== sentVersion) {
+      // com token escondido (ou logo depois de ele aparecer) o mapa vai inteiro e filtrado: as operações soltas o revelariam
+      const hid = state.tokens.some((t) => t.hidden);
+      const hidBefore = hadHidden;
+      hadHidden = hid;
+      if (net.fog.on || hid || hidBefore || forceFull || sentVersion < 0 || ops.length === 0 || state.version - ops.length !== sentVersion) {
         forceFull = false;
         await sendState(peers, true);
         return;

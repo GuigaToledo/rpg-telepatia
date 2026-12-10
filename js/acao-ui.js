@@ -37,6 +37,8 @@
       if (a.delta) {
         const res = T.combatUi.applyHp(a.id, a.delta, nome + ' · ' + plano.titulo);
         if (res) txt += ' (' + res.cur + '/' + res.max + ' PV)';
+        if (res && res.cur <= 0 && a.delta < 0) { txt += ' ☠ caiu!'; if (T.mapUi && T.mapUi.downed) T.mapUi.downed(a.id); }
+        else if (res && res.cur > 0 && a.delta > 0 && T.mapUi && T.mapUi.revived) T.mapUi.revived(a.id); // curado: levanta e volta à fila
       }
       linhas.push(txt);
       const t = s.tokens.find((x) => x.id === a.id);

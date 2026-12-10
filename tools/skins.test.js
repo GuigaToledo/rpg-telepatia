@@ -57,4 +57,15 @@ test('o mapa guarda o skin do token, limpa valores inválidos e o muda por token
   assert.ok(M.clean(JSON.parse(JSON.stringify(r.state))), 'estado com skin continua válido');
 });
 
+test('token caído (down) é guardado, vale só booleano e passa pela neblina e pelo desfazer', () => {
+  const M = T.MapModel;
+  let s = M.create({ id: 'd', name: 'x', w: 10, h: 10 });
+  let r = M.apply(s, { k: 'token-add', token: { id: 'a', name: 'A', x: 1, y: 1, owner: 'p1' } }); s = r.state;
+  assert.strictEqual(s.tokens[0].down, false);
+  r = M.apply(s, { k: 'token-set', id: 'a', set: { down: true } }); assert.ok(r.ok);
+  assert.strictEqual(r.state.tokens[0].down, true);
+  assert.ok(!M.apply(s, { k: 'token-set', id: 'a', set: { down: 'sim' } }).ok);
+  assert.strictEqual(M.apply(r.state, r.undo).state.tokens[0].down, false);
+});
+
 console.log('\n' + passed + ' testes passaram.');

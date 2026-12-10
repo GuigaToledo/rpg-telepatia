@@ -15,7 +15,7 @@
 //   { k: 'wall', x1, y1, x2, y2, v: 'parede' | 'porta' | 'porta-aberta' | null }   põe, troca ou tira (null)
 //   { k: 'token-add', token }   { k: 'token-del', id }
 //   { k: 'name', name }   renomeia o mapa
-//   { k: 'token-move', id, x, y }   { k: 'token-set', id, set: { name?, owner?, color?, hidden?, size?, skin? } }
+//   { k: 'token-move', id, x, y }   { k: 'token-set', id, set: { name?, owner?, color?, hidden?, size?, skin?, down? } }
 // Toda operação aplicada aumenta version em 1, inclusive a que desfaz: a versão nunca volta.
 (function () {
   const T = (window.Telepatia = window.Telepatia || {});
@@ -142,6 +142,7 @@
       color: isColor(raw.color) ? raw.color.toLowerCase() : DEFAULT_COLOR,
       hidden: raw.hidden === true,
       skin: typeof raw.skin === 'string' && /^[a-z0-9_]{1,32}$/.test(raw.skin) ? raw.skin : '', // aparência (js/skins.js); vazio = bolinha colorida
+      down: raw.down === true, // caído (0 PV): todos veem a caveira
       z: raw.z === 1 ? 1 : 0, // andar: 0 = térreo, 1 = segundo andar
     };
   }
@@ -268,6 +269,7 @@
     color: (v) => (isColor(v) ? v.toLowerCase() : undefined),
     hidden: (v) => (typeof v === 'boolean' ? v : undefined),
     skin: (v) => (typeof v === 'string' && /^[a-z0-9_]{0,32}$/.test(v) ? v : undefined),
+    down: (v) => (typeof v === 'boolean' ? v : undefined),
     size: (v) => (isInt(v, 1, LIMITS.maxSize) ? v : undefined),
   };
 
