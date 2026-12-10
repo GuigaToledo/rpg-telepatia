@@ -8,14 +8,14 @@
 //     grid: { w: 30, h: 20, cell: 1.5, diagonal: '1-2' },  // cell em metros; diagonal: '1' ou '1-2' (o mestre escolhe)
 //     terrain: '....#~,',      // w*h códigos, linha a linha: '.' chão, '#' bloqueado, '~' água, ',' difícil
 //     walls: [[x1, y1, x2, y2, 'parede' | 'porta' | 'porta-aberta']],  // bordas de uma célula, entre cantos da grade
-//     tokens: [{ id, name, owner, x, y, size, color, hidden }] }       // x, y = célula do canto de cima à esquerda
+//     tokens: [{ id, name, owner, x, y, size, color, hidden, skin }] }       // x, y = célula do canto de cima à esquerda
 //
 // Operações (T.MapModel.apply devolve um estado novo e a operação que desfaz):
 //   { k: 'cells', list: [[x, y, código], ...] }                 pinta células
 //   { k: 'wall', x1, y1, x2, y2, v: 'parede' | 'porta' | 'porta-aberta' | null }   põe, troca ou tira (null)
 //   { k: 'token-add', token }   { k: 'token-del', id }
 //   { k: 'name', name }   renomeia o mapa
-//   { k: 'token-move', id, x, y }   { k: 'token-set', id, set: { name?, owner?, color?, hidden?, size? } }
+//   { k: 'token-move', id, x, y }   { k: 'token-set', id, set: { name?, owner?, color?, hidden?, size?, skin? } }
 // Toda operação aplicada aumenta version em 1, inclusive a que desfaz: a versão nunca volta.
 (function () {
   const T = (window.Telepatia = window.Telepatia || {});
@@ -141,6 +141,7 @@
       size,
       color: isColor(raw.color) ? raw.color.toLowerCase() : DEFAULT_COLOR,
       hidden: raw.hidden === true,
+      skin: typeof raw.skin === 'string' && /^[a-z0-9_]{1,32}$/.test(raw.skin) ? raw.skin : '', // aparência (js/skins.js); vazio = bolinha colorida
       z: raw.z === 1 ? 1 : 0, // andar: 0 = térreo, 1 = segundo andar
     };
   }
@@ -266,6 +267,7 @@
     owner: (v) => (typeof v === 'string' && /^[\w-]{0,64}$/.test(v) ? v : undefined),
     color: (v) => (isColor(v) ? v.toLowerCase() : undefined),
     hidden: (v) => (typeof v === 'boolean' ? v : undefined),
+    skin: (v) => (typeof v === 'string' && /^[a-z0-9_]{0,32}$/.test(v) ? v : undefined),
     size: (v) => (isInt(v, 1, LIMITS.maxSize) ? v : undefined),
   };
 

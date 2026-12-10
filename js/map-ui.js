@@ -431,6 +431,20 @@
     if (from) { const [x2, y2] = view.cellCenter(from[0], from[1]); o.x = x2; o.y = y2; o.x2 = x; o.y2 = y; }
     fx.play(name, o);
   }
+  // Magia em área: o efeito se espalha por toda a área (até 5 pontos, o centro sempre), no tamanho do quadrado na tela.
+  function playFxArea(name, cells, centro) {
+    if (!view || !T.Fx || $('map-panel').hidden) return;
+    fx = fx || T.Fx.create($('map-fx'));
+    const scale = Math.max(0.5, Math.min(2.2, view.camera.scale / 38));
+    const pts = [centro];
+    const rest = cells.filter((c) => c[0] !== centro[0] || c[1] !== centro[1]);
+    const n = Math.min(4, rest.length);
+    for (let i = 0; i < n; i++) pts.push(rest[Math.floor((i + 0.5) * rest.length / n)]);
+    pts.forEach((c, i) => {
+      const [x, y] = view.cellCenter(c[0], c[1]);
+      setTimeout(() => { if (view && fx) fx.play(name, { x, y, scale: i === 0 ? scale * 1.25 : scale }); }, i * 90);
+    });
+  }
   function castFx(cell) {
     const name = fxPending;
     fxPending = null;
@@ -501,7 +515,9 @@
     view.setBlast({ cells: cells.concat(cells.length ? [] : extra), labels });
     clearTimeout(blastTimer);
     blastTimer = setTimeout(() => { if (view) view.setBlast(null); }, 6000);
-    if (typeof b.fx === 'string' && T.Fx.NAMES.includes(b.fx) && okPt(b.centro)) playFx(b.fx, b.centro, okPt(b.from) ? b.from : null);
+    if (typeof b.fx === 'string' && T.Fx.NAMES.includes(b.fx) && okPt(b.centro)) {
+      if (cells.length > 1 && !okPt(b.from)) playFxArea(b.fx, cells, b.centro); else playFx(b.fx, b.centro, okPt(b.from) ? b.from : null);
+    }
     if (!local && Array.isArray(b.lines) && T.chatUi && T.chatUi.notice) b.lines.slice(0, 14).forEach((l) => { if (typeof l === 'string') T.chatUi.notice(l.slice(0, 200)); });
   }
   function onAuxData(kind, data) {
@@ -543,6 +559,20 @@
     $('map-token-color').value = t.color;
     $('map-token-hidden').checked = t.hidden;
     fillOwners(t);
+    fillSkins(t);
+  }
+
+  // Aparência: bolinha colorida ou um dos desenhos do Arson (js/skins.js), agrupados por tipo.
+  function fillSkins(t) {
+    const sel = $('map-token-skin');
+    if (!sel.dataset.ready && T.Skins) {
+      sel.dataset.ready = '1';
+      const add = (parent, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; parent.appendChild(o); };
+      add(sel, '', 'Bolinha colorida');
+      let grupo = null, g = null;
+      T.Skins.ids().forEach((id) => { const i = T.Skins.info(id); if (i.grupo !== grupo) { grupo = i.grupo; g = document.createElement('optgroup'); g.label = grupo; sel.appendChild(g); } add(g, id, i.nome); });
+    }
+    sel.value = t.skin || '';
   }
 
   // Quem controla o token: ninguém, ou alguém que está na mesa agora (o dono é quem pode pedir para movê-lo).
@@ -1039,7 +1069,14 @@
       });
       if (!ok) status('Este aparelho não tem reconhecimento de voz: digite o comando.');
     });
-    $('map-token-owner').addEventListener('change', (e) => { if (selected) fail(editor.run({ k: 'token-set', id: selected, set: { owner: e.target.value } })); });
+    $('map-token-owner').addEventListener('change', (e) => {
+      if (!selected) return;
+      const t = M.tokenById(editor.state, selected);
+      const set = { owner: e.target.value };
+      if (e.target.value && t && !t.skin && T.Skins && T.Skins.info('heroi')) set.skin = 'heroi'; // jogador ganha a aparência de herói até escolher outra
+      fail(editor.run({ k: 'token-set', id: selected, set }));
+    });
+    $('map-token-skin').addEventListener('change', (e) => { if (selected) fail(editor.run({ k: 'token-set', id: selected, set: { skin: e.target.value } })); });
     net().onChange((state, info) => { onNet(state, info).catch((err) => console.warn('mapa', err)); });
     $('map-close').addEventListener('click', close);
     $('map-proj').addEventListener('click', () => {
@@ -1126,7 +1163,7 @@
     const cell = freeCellNear(s, s.grid.w >> 1, s.grid.h >> 1);
     if (!cell) return '';
     const id = 't' + Date.now().toString(36) + s.tokens.length + Math.floor(Math.random() * 99);
-    const ok = editor.run({ k: 'token-add', token: { id, name: String(name || 'Token').slice(0, 40), x: cell[0], y: cell[1], color: PALETTE[s.tokens.length % PALETTE.length], owner: '' } }).ok;
+    const ok = editor.run({ k: 'token-add', token: { id, name: String(name || 'Token').slice(0, 40), x: cell[0], y: cell[1], color: PALETTE[s.tokens.length % PALETTE.length], owner: '', skin: T.Skins ? T.Skins.forName(name) : '' } }).ok;
     if (ok) refresh();
     return ok ? id : '';
   }
@@ -1134,5 +1171,5 @@
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pickPending) { e.stopPropagation(); cancelPick(); } }, true);
-  T.mapUi = { pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, setSkin: (id, skin) => { if (!editor || role() === 'player') return false; const r = editor.run({ k: 'token-set', id, set: { skin: T.Skins ? T.Skins.clean(skin) : '' } }); if (r.ok) refresh(); return r.ok; }, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();
