@@ -300,24 +300,25 @@ body.theater.idle .screen-vol { opacity: 0; transition: opacity .3s; }
 .die.fumble .die-body { fill: #3d1518; stroke: #e0484e; }
 .die.fumble { filter: drop-shadow(0 0 10px #e0484e99); }
 
-#dice-overlay { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 6; padding: 12px; }
-.dice-show { position: absolute; width: min(460px, 94%); padding: 14px 18px 16px; border-radius: 16px; text-align: center;
+/* rolagem num cartão pequeno no canto de cima à direita: o mapa e as animações ficam à vista */
+#dice-overlay { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; justify-content: flex-end; pointer-events: none; z-index: 6; padding: 12px; }
+.dice-show { position: absolute; width: min(230px, 70%); padding: 7px 10px 8px; border-radius: 12px; text-align: center; font-size: 12px;
   background: radial-gradient(ellipse at 50% 0%, #33271aee, #16121be6 72%); border: 1px solid #e8a33d66;
   box-shadow: 0 12px 40px #000b, inset 0 0 28px #e8a33d14; }
 .dice-who { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
-.dice-who .avatar { width: 26px; height: 26px; font-size: 12px; }
-.dice-what { margin: 3px 0 6px; font-size: 13px; letter-spacing: .08em; color: var(--muted); }
+.dice-who .avatar { width: 18px; height: 18px; font-size: 10px; }
+.dice-what { margin: 1px 0 2px; font-size: 11px; color: var(--muted); }
 .dice-tag, .roll-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: #e8a33d22; color: var(--accent); font-size: 11px; letter-spacing: .02em; font-weight: 600; }
-.dice-tray { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; min-height: 80px; padding: 6px 0; perspective: 700px; }
-.dice-tray .die { --size: 62px; }
-.dice-tray .die.d20 { --size: 76px; }
+.dice-tray { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; min-height: 38px; padding: 2px 0; perspective: 700px; }
+.dice-tray .die { --size: 30px; }
+.dice-tray .die.d20 { --size: 38px; }
 .dice-more { color: var(--muted); font-weight: 700; }
-.dice-lines { font-size: 14px; display: grid; gap: 2px; }
+.dice-lines { font-size: 11px; display: grid; gap: 1px; }
 .dice-line b { color: var(--accent); margin-right: 2px; }
-.dice-line.muted { color: var(--muted); font-size: 12px; }
-.dice-final { margin-top: 6px; display: flex; align-items: baseline; justify-content: center; gap: 10px; min-height: 8px; }
-.dice-final span { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; color: var(--muted); }
-.dice-final strong { font-size: 42px; line-height: 1; color: #ffd98a; text-shadow: 0 0 18px #e8a33d88; font-variant-numeric: tabular-nums; }
+.dice-line.muted { color: var(--muted); font-size: 10px; }
+.dice-final { margin-top: 2px; display: flex; align-items: baseline; justify-content: center; gap: 6px; min-height: 4px; }
+.dice-final span { text-transform: uppercase; letter-spacing: .08em; font-size: 9px; color: var(--muted); }
+.dice-final strong { font-size: 22px; line-height: 1; color: #ffd98a; text-shadow: 0 0 18px #e8a33d88; font-variant-numeric: tabular-nums; }
 .dice-show.done .dice-final { animation: dice-pop .35s ease-out; }
 .dice-show.secret .dice-final span { font-size: 14px; color: var(--accent); }
 @keyframes dice-pop { from { transform: scale(.7); opacity: 0; } 70% { transform: scale(1.08); } to { transform: none; opacity: 1; } }
