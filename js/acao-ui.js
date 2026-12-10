@@ -66,7 +66,7 @@
       T.Poderes.gastarAcao(id, 'completa', true);
       T.combatUi.setStats(id, { ataques: f.ataques, forma: f.nome, base });
       const n = T.Acao.norm(f.nome);
-      T.mapUi.setSkin(id, /urso/.test(n) ? 'urso' : /felino|tigre|pantera/.test(n) ? 'felino' : /serpente|cobra/.test(n) ? 'cobra' : (T.Skins ? T.Skins.forName(f.nome) : ''));
+      T.mapUi.setSkin(id, /coruja/.test(n) ? 'urso_coruja' : /passaro|ave|aguia/.test(n) ? 'passaro' : /macaco/.test(n) ? 'macaco' : /urso/.test(n) ? 'urso' : /felino|tigre|pantera/.test(n) ? 'felino' : /serpente|cobra/.test(n) ? 'cobra' : (T.Skins ? T.Skins.forName(f.nome) : ''));
     }
     if (T.chatUi && T.chatUi.notice) T.chatUi.notice(forma ? '🐾 ' + t.name + ' assume a forma de ' + forma + '.' : '🐾 ' + t.name + ' volta à forma normal.');
     return { ok: true };

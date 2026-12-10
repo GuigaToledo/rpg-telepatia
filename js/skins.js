@@ -20,21 +20,38 @@
 
   // palavra do nome -> skin; as mais específicas vêm primeiro
   const KEYS = [
+    ['guerreiro de chifres', 'minotauro'], ['serpe', 'dragao'], ['capelao', 'cultista'], ['sangrento', 'cavaleiro'], ['colosso', 'golem'], ['falange', 'soldado'],
+    ['aparicao', 'fantasma'], ['engenhoqueiro', 'npc_ferreiro'], ['arauto de thwor', 'orc_xama'], ['mago de batalha', 'mago_negro'], ['devorador de medos', 'demonio'],
+    ['sombra de thwor', 'fantasma'], ['sucuri', 'cobra'], ['nagah', 'cobra'], ['lagash', 'troll_caverna'], ['ganchador', 'goblin_lanceiro'], ['tirano', 'demonio'],
+    ['lefou', 'demonio'], ['uktril', 'demonio'], ['geraktril', 'demonio'], ['otyugh', 'lula'], ['sacerdote', 'cultista'],
+    ['urso-coruja', 'urso_coruja'], ['urso coruja', 'urso_coruja'], ['golem de lava', 'golem_lava'], ['montaria sagrada', 'cavalo_sagrado'], ['cavalo sagrado', 'cavalo_sagrado'],
+    ['elemental de fogo', 'inv_fogo'], ['elemental de agua', 'inv_agua'], ['elemental de terra', 'inv_terra'], ['elemental de ar', 'inv_vento'], ['elemental', 'inv_raio'],
+    ['macaco', 'macaco'], ['gorila', 'macaco'], ['grifo', 'passaro'], ['harpia', 'passaro'], ['passaro', 'passaro'], ['aguia', 'passaro'], ['pombo', 'pombo'],
+    ['cavalo', 'cavalo'], ['corcel', 'cavalo'], ['centauro', 'cavalo'], ['trobo', 'burro'], ['burro', 'burro'], ['mimico', 'mimico'],
+    ['cachorro', 'cachorro'], ['cao', 'cachorro'], ['gato', 'gato'], ['veado', 'veado'], ['cervo', 'veado'], ['touro', 'touro'], ['sapo', 'sapo'],
+    ['vespa', 'vespa'], ['abelha', 'abelha'], ['enxame', 'abelha'], ['dinossauro', 'dinossauro'], ['velociraptor', 'dinossauro'], ['gorlogg', 'dinossauro'], ['kaatar', 'dinossauro'],
+    ['caranguejo', 'caranguejo'], ['sereia', 'peixe'], ['tritao', 'peixe'], ['peixe', 'peixe'], ['cogumelo', 'cogumelo'], ['fungo', 'cogumelo'], ['planta', 'planta'], ['arbusto', 'planta'],
+    ['centopeia', 'lagarta'], ['verme', 'verme'], ['kraken', 'lula'], ['polvo', 'lula'], ['medusa', 'medusa'], ['bardo', 'bardo'], ['ladino', 'ladino'], ['ladrao', 'ladino'],
+    ['bruxa', 'bruxa'], ['monge', 'monge'], ['ninja', 'ninja'], ['recruta', 'soldado'], ['campones', 'fazendeiro'], ['fazendeiro', 'fazendeiro'],
+    ['hobgoblin', 'orc'], ['kobold', 'goblin'], ['gnoll', 'lobo_chifre'], ['gorgon', 'medusa'], ['ogro', 'gigante'], ['basilisco', 'cobra'], ['hidra', 'cobra'], ['jiboia', 'cobra'], ['naja', 'cobra'], ['cascavel', 'cobra'],
+    ['quimera', 'felino'], ['manticora', 'felino'], ['mumia', 'zumbi'], ['vampiro', 'cultista'], ['necromante', 'lich'], ['escorpiao', 'aranha'], ['trog', 'peixe'], ['glop', 'slime'],
+    ['purista', 'npc_guarda'], ['sargento', 'npc_guarda'], ['chefe bandido', 'capitao'], ['salteador', 'bandido'], ['finntroll', 'troll'], ['sszzaazita', 'cobra'], ['wyvern', 'dragao'], ['golem', 'golem'],
     ['rei goblin', 'rei_goblin'], ['goblin xama', 'goblin_xama'], ['goblin lanceiro', 'goblin_lanceiro'], ['goblin', 'goblin'],
     ['orc xama', 'orc_xama'], ['orc', 'orc'], ['esqueleto arqueiro', 'esqueleto_arqueiro'], ['esqueleto guerreiro', 'esqueleto_guerreiro'],
     ['esqueleto', 'esqueleto'], ['lich', 'lich'], ['zumbi', 'zumbi'], ['morto-vivo', 'zumbi'], ['fantasma', 'fantasma'], ['espectro', 'fantasma'],
     ['dragao', 'dragao'], ['wyvern', 'dragao'], ['troll', 'troll'], ['golem de lava', 'golem_lava'], ['golem', 'golem'], ['ciclope', 'ciclope'],
-    ['minotauro', 'minotauro'], ['gigante', 'gigante'], ['ogro', 'gigante'], ['aranha', 'aranha'], ['cobra', 'cobra'], ['serpente', 'cobra'],
+    ['minotauro', 'minotauro'], ['ogro', 'gigante'], ['aranha', 'aranha'], ['cobra', 'cobra'], ['serpente', 'cobra'],
     ['rato', 'rato'], ['morcego', 'morcego'], ['lagarta', 'lagarta'], ['slime', 'slime'], ['gosma', 'slime'], ['lobo', 'lobo'], ['urso', 'urso'],
     ['yeti', 'yeti'], ['felino', 'felino'], ['leao', 'felino'], ['tigre', 'felino'], ['pantera', 'felino'], ['gargula', 'gargula'],
     ['demonio', 'demonio'], ['cao infernal', 'cao_infernal'], ['bandido', 'bandido'], ['cultista', 'cultista'], ['druida', 'druida'],
     ['mago negro', 'mago_negro'], ['capitao', 'capitao'], ['cavaleiro', 'cavaleiro'], ['tribal', 'tribal'], ['barbaro', 'tribal'],
     ['guarda', 'npc_guarda'], ['soldado', 'npc_guarda'], ['ferreiro', 'npc_ferreiro'], ['mercador', 'npc_mercador'], ['sacerdotisa', 'npc_sacerdotisa'],
-    ['taverneira', 'npc_taverneira'], ['rei', 'npc_rei'], ['viajante', 'npc_viajante'],
+    ['taverneira', 'npc_taverneira'], ['rei', 'npc_rei'], ['viajante', 'npc_viajante'], ['gigante', 'gigante'],
   ];
   function forName(nome) {
-    const n = ' ' + norm(nome).replace(/[^a-z0-9 -]+/g, ' ') + ' ';
-    for (const [k, id] of KEYS) if (n.indexOf(' ' + k + ' ') >= 0 || n.indexOf(' ' + k) >= 0) return info(id) ? id : '';
+    const n = ' ' + norm(nome).replace(/[^a-z0-9]+/g, ' ') + ' '; // hífen vira espaço ("Lobo-das-Cavernas")
+    // palavra inteira (ou no plural): "vermelho" não é verme. Pula o que não tiver desenho carregado.
+    for (const [k, id] of KEYS) if ((n.indexOf(' ' + k + ' ') >= 0 || n.indexOf(' ' + k + 's ') >= 0 || n.indexOf(' ' + k + 'es ') >= 0) && info(id)) return id;
     return '';
   }
 

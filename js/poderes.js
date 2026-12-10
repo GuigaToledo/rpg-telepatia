@@ -419,7 +419,7 @@
       avisa('🎲 ' + eu.name + ' tirou ' + meu.total + '. Segredo do mestre (não conte antes da escolha): ' + d20() + '.');
     } else if (p.id === 'macaco') {
       poeEfeito(id, { nome: 'Forma de Macaco', macaco: true, skinAntes: eu.skin || '' });
-      T.mapUi.setSkin(id, 'felino');
+      T.mapUi.setSkin(id, 'macaco');
       avisa('🐒 ' + eu.name + ' vira um macaquinho (acaba se atacar ou levar dano).');
     } else if (p.id === 'melodia') {
       const alvos = mapa().tokens.filter((t) => mesmoLado(t.id, id) && distancia(t, eu) <= 6 && !st(t.id).morto && st(t.id).hp && st(t.id).hp.cur < st(t.id).hp.max && (st(t.id).defesas || {}).cura !== 'fere').map((t) => t.id);
