@@ -224,6 +224,12 @@
     }).filter((f) => f.ataques.length).slice(0, 6);
   }
 
+  // Forma Selvagem escrita sem os ataques: usa os mesmos da druida da mesa.
+  const formasPadrao = (bonus) => [
+    { nome: 'Lobo', ataques: [{ nome: 'Mordida', bonus: bonus | 0, dados: '1d6+5', critico: '', alcance: 'corpo a corpo' }] },
+    { nome: 'Urso-coruja', ataques: [{ nome: 'Duas garras', bonus: bonus | 0, dados: '1d6+5', critico: '', alcance: 'corpo a corpo' }, { nome: 'Mordida', bonus: bonus | 0, dados: '1d8+5', critico: '', alcance: 'corpo a corpo' }] },
+  ];
+
   // ---------- Conjurar Monstro ----------
   // Números por tamanho. circulo = nível mínimo do arcanista para o círculo exigido.
   const MONSTROS = {
@@ -246,5 +252,5 @@
   // Teste de morte (regra da mesa): quem zera os PV rola 1d20; mais que 10 resiste mais um turno.
   const resisteAMorte = (total) => total > 10;
 
-  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, tipoDeDano, lerDefesas, textoDefesas, defesasDaFicha, comDefesas, resisteAMorte, alcanceEmMetros, areaDoAtaque, extrasDaCriatura, formasDaFicha, MONSTROS, invocacao };
+  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, tipoDeDano, lerDefesas, textoDefesas, defesasDaFicha, comDefesas, resisteAMorte, alcanceEmMetros, areaDoAtaque, extrasDaCriatura, formasDaFicha, formasPadrao, MONSTROS, invocacao };
 })();

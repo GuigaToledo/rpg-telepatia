@@ -124,3 +124,21 @@ console.log('\n' + passed + ' testes passaram.');
   c1.ok(P.usarAcao(dois.conta, '', 'padrao').ok, 'fora de combate não conta');
   console.log('ok   uma ação de movimento e uma magia por turno');
 }
+
+// ---- Katharine, Sombra Baixa e Kor'Vash ----
+{
+  const d1 = require('assert');
+  const kat = P.daTexto(['Forma Selvagem', 'Adaga Mental: (Gastando 3pm)', 'Salto Dimencional:', 'Curar Ferimentos'], 'Armadura de Allihana:\n - Gasta\nComandar:\n- Gasta\n2 PM |  Raio do enfraquecimento\n1 PM | Controlar Plantas: (usar)');
+  ['allihanna', 'comandar', 'adaga', 'enfraquecer', 'plantas', 'salto', 'curar'].forEach((id) => d1.ok(kat.poderes.includes(id), 'katharine ' + id));
+  const som = P.daTexto(['Emboscar.', 'Ataque Furtivo.', 'Oportunismo.', 'Rolamento Defensivo.', 'Forma de Macaco (Hyninn)'], 'Veneno Potente.\n A CD\nEvasão. \n Quando\n1 PM | Apostar com o Trapaceiro (Hyninn)');
+  ['emboscar', 'oportunismo', 'rolamento', 'macaco', 'peconha', 'apostar'].forEach((id) => d1.ok(som.poderes.includes(id), 'sombra ' + id));
+  d1.ok(som.furtivo && som.evasao);
+  const kv = P.daTexto([], 'Inspiração +2\nMagia de Qareen (toque chocante) 0pm\nArmadura Arcana - 1pm - +4 defesa -\nConjurar monstro - 1pm\nSeta Infalivél de Talude - 1 pm\nNévoa - 1pm\nÁrea Escorregadia - 1pm\nDespedaçar* 1pm\nFascinar - 1pm\nMelodia Curativa - 1pm\nEscudo mágico +2 defesa quando casta\nSortudo +3 pm para rolar\nTorcida +2 em testes');
+  ['inspiracao', 'toque', 'armadura', 'seta', 'nevoa', 'escorrega', 'despedacar', 'fascinar', 'melodia', 'sortudo', 'torcida'].forEach((id) => d1.ok(kv.poderes.includes(id), 'korvash ' + id));
+  d1.strictEqual(kv.inspiracao, 2);
+  d1.strictEqual(kv.armaduraArcana, 4);
+  d1.ok(kv.escudoMagico);
+  d1.strictEqual(P.somaEstados([{ id: 'fatigado' }], true).def, -2);
+  d1.ok(P.somaEstados([{ id: 'fascinado' }], true).semAcao);
+  console.log('ok   poderes dos três personagens novos saem das fichas');
+}
