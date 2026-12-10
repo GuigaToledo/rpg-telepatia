@@ -402,14 +402,15 @@
         ctx.lineWidth = Math.max(1.5, s * 0.07);
         ctx.strokeStyle = t.id === overlay.selected ? COLORS.select : 'rgba(0,0,0,0.6)';
         ctx.stroke();
+        const skinned = t.skin && T.Skins && s >= 10 && T.Skins.draw(ctx, t.skin, px + d / 2, py + d / 2 + r * 0.7, d);
         ctx.globalAlpha = 1;
-        if (s >= 16) {
+        if (s >= 16 && !skinned) {
           ctx.fillStyle = '#fff';
           ctx.font = `700 ${Math.round(Math.min(d * 0.5, 22))}px system-ui, sans-serif`;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(Array.from(t.name)[0].toUpperCase(), px + d / 2, py + d / 2 + 1);
         }
-        if (s >= 14) drawBars(t, px + d / 2, py - Math.max(4, s * 0.12), d * 0.9);
+        if (s >= 14) drawBars(t, px + d / 2, (skinned ? py + d / 2 + r * 0.7 - T.Skins.heightFor(t.skin, d) : py) - Math.max(4, s * 0.12), d * 0.9);
         if (t.z === 1 && s >= 14) { ctx.fillStyle = '#ffd966'; ctx.font = `700 ${Math.round(Math.min(s * 0.32, 12))}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('2º', px + d - s * 0.12, py + s * 0.14); }
         if (s >= 28) {
           ctx.font = `600 ${Math.round(Math.min(s * 0.32, 13))}px system-ui, sans-serif`;
@@ -612,9 +613,10 @@
           ctx.lineWidth = Math.max(1.5, a * 0.07);
           ctx.strokeStyle = t.id === overlay.selected ? COLORS.select : 'rgba(0,0,0,0.6)';
           ctx.stroke();
+          const skinned = t.skin && T.Skins && a >= 10 && T.Skins.draw(ctx, t.skin, b.cx, b.base, b.r * 2);
           ctx.globalAlpha = 1;
-          if (a >= 14) drawBars(t, b.cx, b.cy - b.r - Math.max(8, a * 0.2), b.r * 2.2);
-          if (a >= 14) {
+          if (a >= 14) drawBars(t, b.cx, skinned ? b.base - T.Skins.heightFor(t.skin, b.r * 2) - Math.max(4, a * 0.1) : b.cy - b.r - Math.max(8, a * 0.2), b.r * 2.2);
+          if (a >= 14 && !skinned) {
             ctx.fillStyle = '#fff';
             ctx.font = '700 ' + Math.round(Math.min(b.r * 1.1, 22)) + 'px system-ui, sans-serif';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -630,6 +632,8 @@
         }
       }
     }
+
+    if (T.Skins) T.Skins.onLoad(() => invalidate());
 
     function setProjection(next) {
       next = next === 'iso' ? 'iso' : 'top';

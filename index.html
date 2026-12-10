@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e1a24">
-<meta name="numero" content="1.15.0.4">
-<meta name="versao" content="938c114c7a7e">
+<meta name="numero" content="1.15.0.5">
+<meta name="versao" content="de9b12b814da">
 <meta name="referrer" content="no-referrer">
 <!-- Scripts só do próprio site e dos players de música (YouTube, SoundCloud, Spotify):
      um script injetado por outro caminho não roda. 'unsafe-eval': o player do Spotify usa eval.
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=938c114c7a7e">
+<link rel="stylesheet" href="style.css?v=de9b12b814da">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -245,6 +245,7 @@
             <input id="map-token-name" type="text" maxlength="40" aria-label="Nome do token">
             <input id="map-token-color" type="color" aria-label="Cor do token">
             <select id="map-token-owner" aria-label="Quem controla este token" title="Quem pode pedir para mover este token"></select>
+            <select id="map-token-skin" aria-label="Aparência do token" title="Aparência do token (desenhos do jogo Arson)"></select>
             <label class="check"><input type="checkbox" id="map-token-hidden"> Escondido</label>
             <button type="button" class="btn small" id="map-token-level" title="Sobe ou desce a escada (o token precisa estar numa escada)">Subir escada</button>
             <button type="button" class="btn small" id="map-token-edit" title="Vida, PM, defesa, atributos, condições, itens e ficha deste token">Editar status…</button>
@@ -635,7 +636,7 @@
 
 <div id="toast" role="status"></div>
 
-<script src="vendor/mqtt.min.js?v=938c114c7a7e"></script>
+<script src="vendor/mqtt.min.js?v=de9b12b814da"></script>
 <div id="t20-modal" class="t20" hidden role="dialog" aria-modal="true" aria-label="Ficha de Tormenta 20">
   <div class="t20-top">
     <strong class="t20-title">Ficha de Tormenta 20</strong>
@@ -707,58 +708,60 @@
   </div>
   <div class="t20-foot"><p id="livro-msg" class="t20-msg" role="status"></p></div>
 </div>
-<script src="js/logs.js?v=938c114c7a7e"></script>
-<script src="js/config.js?v=938c114c7a7e"></script>
-<script src="js/login.js?v=938c114c7a7e"></script>
-<script src="js/media.js?v=938c114c7a7e"></script>
-<script src="js/quality.js?v=938c114c7a7e"></script>
-<script src="js/net.js?v=938c114c7a7e"></script>
-<script src="js/dice.js?v=938c114c7a7e"></script>
-<script src="js/chat.js?v=938c114c7a7e"></script>
-<script src="js/chat-ui.js?v=938c114c7a7e"></script>
-<script src="js/music.js?v=938c114c7a7e"></script>
-<script src="js/recovery.js?v=938c114c7a7e"></script>
-<script src="js/appaudio.js?v=938c114c7a7e"></script>
-<script src="js/update.js?v=938c114c7a7e"></script>
-<script src="js/fallback.js?v=938c114c7a7e"></script>
-<script src="js/dice-net.js?v=938c114c7a7e"></script>
-<script src="js/dice-anim.js?v=938c114c7a7e"></script>
-<script src="js/map-model.js?v=938c114c7a7e"></script>
-<script src="js/los.js?v=938c114c7a7e"></script>
-<script src="js/fog.js?v=938c114c7a7e"></script>
-<script src="js/session.js?v=938c114c7a7e"></script>
-<script src="js/map-net.js?v=938c114c7a7e"></script>
-<script src="js/mapgen.js?v=938c114c7a7e"></script>
-<script src="js/campaign.js?v=938c114c7a7e"></script>
-<script src="js/campaign-ui.js?v=938c114c7a7e"></script>
-<script src="js/fx.js?v=938c114c7a7e"></script>
-<script src="js/map-versions.js?v=938c114c7a7e"></script>
-<script src="js/turns.js?v=938c114c7a7e"></script>
-<script src="js/sheets.js?v=938c114c7a7e"></script>
-<script src="js/sheet-import.js?v=938c114c7a7e"></script>
-<script src="js/pdf-read.js?v=938c114c7a7e"></script>
-<script src="js/sheets-ui.js?v=938c114c7a7e"></script>
-<script src="js/t20-sheet.js?v=938c114c7a7e"></script>
-<script src="js/t20-ui.js?v=938c114c7a7e"></script>
-<script src="js/acao.js?v=938c114c7a7e"></script>
-<script src="js/acao-ui.js?v=938c114c7a7e"></script>
-<script src="js/presets.js?v=938c114c7a7e"></script>
-<script src="js/token-edit.js?v=938c114c7a7e"></script>
-<script src="js/livro-t20.js?v=938c114c7a7e"></script>
-<script src="js/livro-ui.js?v=938c114c7a7e"></script>
-<script src="js/rules.js?v=938c114c7a7e"></script>
-<script src="js/rules-t20.js?v=938c114c7a7e"></script>
-<script src="js/ai.js?v=938c114c7a7e"></script>
-<script src="js/combat-ui.js?v=938c114c7a7e"></script>
-<script src="js/proposals.js?v=938c114c7a7e"></script>
-<script src="js/intent.js?v=938c114c7a7e"></script>
-<script src="js/voice.js?v=938c114c7a7e"></script>
-<script src="js/map-move.js?v=938c114c7a7e"></script>
-<script src="js/map-editor.js?v=938c114c7a7e"></script>
-<script src="js/map-store.js?v=938c114c7a7e"></script>
-<script src="js/map-view.js?v=938c114c7a7e"></script>
-<script src="js/map-ui.js?v=938c114c7a7e"></script>
-<script src="js/dice-ui.js?v=938c114c7a7e"></script>
-<script src="js/app.js?v=938c114c7a7e"></script>
+<script src="js/logs.js?v=de9b12b814da"></script>
+<script src="js/config.js?v=de9b12b814da"></script>
+<script src="js/login.js?v=de9b12b814da"></script>
+<script src="js/media.js?v=de9b12b814da"></script>
+<script src="js/quality.js?v=de9b12b814da"></script>
+<script src="js/net.js?v=de9b12b814da"></script>
+<script src="js/dice.js?v=de9b12b814da"></script>
+<script src="js/chat.js?v=de9b12b814da"></script>
+<script src="js/chat-ui.js?v=de9b12b814da"></script>
+<script src="js/music.js?v=de9b12b814da"></script>
+<script src="js/recovery.js?v=de9b12b814da"></script>
+<script src="js/appaudio.js?v=de9b12b814da"></script>
+<script src="js/update.js?v=de9b12b814da"></script>
+<script src="js/fallback.js?v=de9b12b814da"></script>
+<script src="js/dice-net.js?v=de9b12b814da"></script>
+<script src="js/dice-anim.js?v=de9b12b814da"></script>
+<script src="js/map-model.js?v=de9b12b814da"></script>
+<script src="js/los.js?v=de9b12b814da"></script>
+<script src="js/fog.js?v=de9b12b814da"></script>
+<script src="js/session.js?v=de9b12b814da"></script>
+<script src="js/map-net.js?v=de9b12b814da"></script>
+<script src="js/mapgen.js?v=de9b12b814da"></script>
+<script src="js/campaign.js?v=de9b12b814da"></script>
+<script src="js/campaign-ui.js?v=de9b12b814da"></script>
+<script src="js/fx.js?v=de9b12b814da"></script>
+<script src="js/map-versions.js?v=de9b12b814da"></script>
+<script src="js/turns.js?v=de9b12b814da"></script>
+<script src="js/sheets.js?v=de9b12b814da"></script>
+<script src="js/sheet-import.js?v=de9b12b814da"></script>
+<script src="js/pdf-read.js?v=de9b12b814da"></script>
+<script src="js/sheets-ui.js?v=de9b12b814da"></script>
+<script src="js/t20-sheet.js?v=de9b12b814da"></script>
+<script src="js/t20-ui.js?v=de9b12b814da"></script>
+<script src="js/acao.js?v=de9b12b814da"></script>
+<script src="js/acao-ui.js?v=de9b12b814da"></script>
+<script src="js/presets.js?v=de9b12b814da"></script>
+<script src="js/token-edit.js?v=de9b12b814da"></script>
+<script src="js/livro-t20.js?v=de9b12b814da"></script>
+<script src="js/livro-ui.js?v=de9b12b814da"></script>
+<script src="js/rules.js?v=de9b12b814da"></script>
+<script src="js/rules-t20.js?v=de9b12b814da"></script>
+<script src="js/ai.js?v=de9b12b814da"></script>
+<script src="js/combat-ui.js?v=de9b12b814da"></script>
+<script src="js/proposals.js?v=de9b12b814da"></script>
+<script src="js/intent.js?v=de9b12b814da"></script>
+<script src="js/voice.js?v=de9b12b814da"></script>
+<script src="js/map-move.js?v=de9b12b814da"></script>
+<script src="js/map-editor.js?v=de9b12b814da"></script>
+<script src="js/map-store.js?v=de9b12b814da"></script>
+<script src="js/skins-data.js?v=de9b12b814da"></script>
+<script src="js/skins.js?v=de9b12b814da"></script>
+<script src="js/map-view.js?v=de9b12b814da"></script>
+<script src="js/map-ui.js?v=de9b12b814da"></script>
+<script src="js/dice-ui.js?v=de9b12b814da"></script>
+<script src="js/app.js?v=de9b12b814da"></script>
 </body>
 </html>
