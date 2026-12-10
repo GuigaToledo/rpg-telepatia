@@ -200,13 +200,18 @@
       if (who && who.ask) return out({ type: 'unclear', ask: who.ask, noAi: true });
       return out({ type: 'actions', actions: [{ do: 'andar', name: who ? who.token.name : '', z: climbUp ? 1 : 0 }] });
     }
-    const add = /^(?:novo token|adicion(?:a|ar)|cri(?:a|ar)|p[oô]e|coloc(?:a|ar))(?:\s+(?:um|uma))?(?:\s+token)?(?:\s+(?:chamado|de nome))?\s+([\p{L}\p{N}][\p{L}\p{N} ]{0,23})$/iu.exec(original.replace(/[.!]+$/, ''));
-    if (add && !/\b(combate|fila|turno|casa|objeto|parede)\b/.test(norm(add[1]))) return out({ type: 'actions', actions: [{ do: 'token', name: add[1].trim() }] });
-    if (/\b(iniciar|comecar|comeca|abrir)\b.*\b(combate|batalha|luta|iniciativa)\b/.test(text)) return out({ type: 'turn-start' });
+    const add = /^(?:novo token|adicion(?:a|ar|e)|cri(?:a|ar|e)|p[oô]e|ponha|coloc(?:a|ar)|coloque)(?:\s+(?:um|uma))?(?:\s+token)?(?:\s+(?:chamado|de nome))?\s+([\p{L}\p{N}][\p{L}\p{N} ]{0,23}?)(?:\s+(?:em|na|no)(?:\s+posi[cç][aã]o)?\s+(\d{1,2})(?:\s*(?:,|x|por)\s*|\s+)(\d{1,2}))?$/iu.exec(original.replace(/[.!]+$/, ''));
+    if (add && !/\b(combate|fila|turno|casa|objeto|parede)\b/.test(norm(add[1]))) return out({ type: 'actions', actions: [Object.assign({ do: 'token', name: add[1].trim() }, add[2] !== undefined ? { x: Number(add[2]), y: Number(add[3]) } : {})] });
+    if (/\b(iniciar|inicia|inicie|comecar|comeca|comece|abrir|abra)\b.*\b(combate|batalha|luta|iniciativa)\b/.test(text)) return out({ type: 'turn-start' });
     if (/\b(encerrar|acabar|terminar|fechar|fim d[eo])\b.*\b(combate|batalha|luta)\b/.test(text)) return out({ type: 'turn-end' });
     if (/\b(proximo turno|proximo|passa a vez|passar a vez|passa o turno|passar o turno|fim do turno|avanca o turno|proxima rodada)\b/.test(text)) return out({ type: 'turn-next' });
     const found = namesIn(text, tokens);
     const has = (re) => re.test(text);
+    // "o Goblin ataca a Brisa": o primeiro nome ataca o segundo com o primeiro ataque cadastrado dele (a tela rola os dados)
+    if (found.length >= 2 && /\b(ataca|atacar|ataque|golpeia|golpear|bate em|acerta)\b/.test(text)) {
+      const [a, b] = found;
+      return out({ type: 'attack', params: { id: a.token.id, name: a.token.name, targetId: b.token.id, targetName: b.token.name } });
+    }
     if (has(/\bdepois d[oae]s?\b/) && found.length >= 2) {
       return out({ type: 'turn-after', params: { id: found[0].token.id, name: found[0].token.name, targetId: found[1].token.id, targetName: found[1].token.name } });
     }

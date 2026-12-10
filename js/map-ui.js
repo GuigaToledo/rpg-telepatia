@@ -196,7 +196,8 @@
     const me = T.mapNet.selfId();
     const mineToken = role() === 'player' && token && me && token.owner === me;
     const direct = role() !== 'player' && !!token; // mestre (ou quem joga sozinho) move direto, sem pedir
-    $('map-ask').hidden = !(touch() && (mineToken || direct) && askPath && askPath.tokenId === selected);
+    // no celular o botão sempre confirma o destino; no computador ele aparece quando o destino veio de uma frase (voz/texto)
+    $('map-ask').hidden = !((touch() || (askPath && askPath.say)) && (mineToken || direct) && askPath && askPath.tokenId === selected);
     $('map-propose').textContent = direct ? 'Mover o token para cá' : 'Pedir ao mestre para mover';
   }
 
@@ -308,7 +309,7 @@
           const cell = freeCellNear(s, near[0], near[1]);
           if (!cell) { notes.push('sem lugar para ' + a.name); continue; }
           const id = 't' + Date.now().toString(36) + s.tokens.length + Math.floor(Math.random() * 99);
-          notes.push(editor.run({ k: 'token-add', token: { id, name: a.name, x: cell[0], y: cell[1], color: PALETTE[s.tokens.length % PALETTE.length], owner: '' } }).ok ? 'token ' + a.name + ' em (' + cell + ')' : 'não deu para pôr ' + a.name);
+          notes.push(editor.run({ k: 'token-add', token: { id, name: a.name, x: cell[0], y: cell[1], color: PALETTE[s.tokens.length % PALETTE.length], owner: '', skin: T.Skins ? T.Skins.forName(a.name) : '' } }).ok ? 'token ' + a.name + ' em (' + cell + ')' : 'não deu para pôr ' + a.name);
         } else if (a.do === 'apagar-token') {
           const found = tokensNamed(s, a.name);
           if (!found.length) { notes.push('não achei ' + a.name); continue; }
@@ -372,6 +373,15 @@
     status('Feito: ' + notes.join('; ') + '. (Desfazer volta o último passo.)');
   }
 
+  // "X ataca Y" dito pelo mestre: usa o primeiro ataque guardado em X (Editar status) e rola acerto e dano pelos dados.
+  function attackByVoice(p) {
+    const st = T.combatUi && T.combatUi.getStats ? T.combatUi.getStats(p.id) : null;
+    const atk = st && Array.isArray(st.ataques) && st.ataques[0];
+    if (!atk) { status(p.name + ' não tem ataque cadastrado: abra "Editar status…" no token e adicione um ataque.'); return; }
+    const r = T.acaoUi.atacarComToken(p.id, atk, p.targetId);
+    status(r.ok ? (r.linhas || []).join(' ') : 'Não deu: ' + r.why + '.');
+  }
+
   async function understand(text) {
     const s = state();
     const direct = role() !== 'player';
@@ -381,6 +391,7 @@
     let intent = direct ? T.Intent.parseMaster(text, ictx) : T.Intent.parse(text, ictx);
     if (direct && /^turn-/.test(intent.type)) { masterTurnCommand(intent); return; }
     if (direct && intent.type === 'actions') { await runActions(intent.actions); return; }
+    if (direct && intent.type === 'attack') { attackByVoice(intent.params); return; }
     // mestre/solo com IA ligada: o que as regras não entenderam vai para a IA, que devolve um PLANO de ações do vocabulário fechado
     if (direct && (intent.type === 'unclear' || intent.type === 'talk') && !intent.hostile && !intent.noAi && T.aiInstance && T.aiInstance.config().enabled && T.aiInstance.hasKey()) {
       status('Perguntando à IA…');

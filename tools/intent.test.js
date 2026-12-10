@@ -82,6 +82,20 @@ test('comandos do mestre: turnos e mover qualquer token pelo nome', () => {
   assert.deepStrictEqual([m.type, m.params.tokenId, m.params.steps, m.params.dy], ['move', 'o', 3, 1]);
   assert.strictEqual(P('mova a Brisa 2 casas para leste').params.dx, 1);
 });
+test('mestre: criar token com posição, iniciar combate com "inicia" e "X ataca Y"', () => {
+  const P = (t) => I.parseMaster(t, mctx);
+  assert.deepStrictEqual(P('cria um token Orc em 12,12').actions, [{ do: 'token', name: 'Orc', x: 12, y: 12 }]);
+  assert.deepStrictEqual(P('coloque um Orc na posição 3 4').actions, [{ do: 'token', name: 'Orc', x: 3, y: 4 }]);
+  assert.deepStrictEqual(P('adicione um token Lobo Atroz').actions, [{ do: 'token', name: 'Lobo Atroz' }]);
+  assert.strictEqual(P('inicia o combate').type, 'turn-start');
+  assert.strictEqual(P('inicie a batalha').type, 'turn-start');
+  const names = mctx.tokens.map((t) => t.name);
+  const a = P(names[0] + ' ataca o ' + names[1]);
+  assert.strictEqual(a.type, 'attack');
+  assert.strictEqual(a.params.name, names[0]);
+  assert.strictEqual(a.params.targetName, names[1]);
+  assert.notStrictEqual(P('quem ataca primeiro?').type, 'attack');
+});
 test('comandos do mestre: ambíguo pergunta, estranho não vira ação, conversa continua conversa', () => {
   const P = (t) => I.parseMaster(t, mctx);
   assert.strictEqual(P('o Goblin vai primeiro').type, 'unclear');
