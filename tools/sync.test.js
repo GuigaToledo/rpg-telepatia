@@ -363,6 +363,30 @@ test('neblina: cada jogador recebe só o que o personagem dele vê (inspeção d
   assert.ok(p1.net.state.tokens.some((t) => t.id === 'm2') && p1.net.fogMask === '');
 });
 
+test('token escondido nunca vai ao jogador, mesmo sem neblina; ao revelar ele aparece', async () => {
+  const m = mesa();
+  const mestre = m.add('mestre', { keyStore: memKey() }), p1 = m.add('p1');
+  const ed = E.create(M.create({ id: 'hid1', name: 'Emboscada', w: 20, h: 20 }));
+  ed.run({ k: 'token-add', token: { id: 'h1', name: 'Heroi', x: 2, y: 2, owner: 'p1' } });
+  ed.run({ k: 'token-add', token: { id: 'lobo', name: 'LoboSecreto', x: 8, y: 8, hidden: true } });
+  ed.onChange((s, op) => mestre.net.publish(s, op));
+  await mestre.net.becomeMaster(ed.state);
+  m.join(p1); await quiet();
+  const ids = () => p1.net.state.tokens.map((t) => t.id).sort();
+  assert.deepStrictEqual(ids(), ['h1']);
+  ed.run({ k: 'token-move', id: 'lobo', x: 9, y: 8 }); // mexer no escondido não vaza por operação solta
+  ed.run({ k: 'token-add', token: { id: 'rato', name: 'Rato', x: 5, y: 5 } });
+  await quiet();
+  assert.deepStrictEqual(ids(), ['h1', 'rato']);
+  assert.ok(!JSON.stringify(m.wire.filter((w) => w.to === 'p1').map((w) => w.data)).includes('LoboSecreto'), 'o nome do escondido vazou');
+  ed.run({ k: 'token-set', id: 'lobo', set: { hidden: false } }); // revelar
+  await quiet();
+  assert.deepStrictEqual(ids(), ['h1', 'lobo', 'rato']);
+  ed.run({ k: 'token-move', id: 'lobo', x: 10, y: 8 }); // agora é um token normal e acompanha por operação
+  await quiet();
+  assert.strictEqual(p1.net.state.tokens.find((t) => t.id === 'lobo').x, 10);
+});
+
 test('máscara da neblina: empacota, desempacota e recusa lixo', () => {
   const mask = '0001111100110';
   assert.strictEqual(T.Fog.unpackMask(T.Fog.packMask(mask), mask.length), mask);

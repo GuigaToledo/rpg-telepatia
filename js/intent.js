@@ -160,7 +160,10 @@
       const m = new RegExp('(^|\\s)' + name + '(\\s|$)').exec(text);
       if (m) out.push({ token: t, at: m.index });
     }
-    return out.sort((a, b) => a.at - b.at);
+    // "Goblin Xamã" também contém "Goblin": quando o nome maior foi dito, o menor não conta como outro alvo
+    const nm = (x) => norm(x.token.name).replace(/[^a-z0-9 ]/g, '');
+    const keep = out.filter((e) => !out.some((o) => o !== e && nm(o).length > nm(e).length && nm(o).indexOf(nm(e)) >= 0));
+    return keep.sort((a, b) => a.at - b.at);
   }
   // Um nome só (ou erro): devolve { token } ou { ask }.
   function oneToken(list, tokens, who) {

@@ -82,6 +82,13 @@ test('comandos do mestre: turnos e mover qualquer token pelo nome', () => {
   assert.deepStrictEqual([m.type, m.params.tokenId, m.params.steps, m.params.dy], ['move', 'o', 3, 1]);
   assert.strictEqual(P('mova a Brisa 2 casas para leste').params.dx, 1);
 });
+test('nome longo não vira o nome curto: "Goblin Xamã" não é "Goblin"', () => {
+  const ctx = { cell: 1.5, tokens: [{ id: 'g1', name: 'Goblin' }, { id: 'g2', name: 'Goblin' }, { id: 'x', name: 'Goblin Xamã' }] };
+  const r = I.parseMaster('apaga o Goblin Xamã', ctx);
+  assert.strictEqual(r.type, 'actions');
+  assert.strictEqual(r.actions[0].name, 'Goblin Xamã');
+  assert.strictEqual(I.parseMaster('apaga o Goblin', ctx).type, 'unclear'); // dois Goblins: pergunta
+});
 test('mestre: criar token com posição, iniciar combate com "inicia" e "X ataca Y"', () => {
   const P = (t) => I.parseMaster(t, mctx);
   assert.deepStrictEqual(P('cria um token Orc em 12,12').actions, [{ do: 'token', name: 'Orc', x: 12, y: 12 }]);
