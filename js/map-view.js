@@ -403,6 +403,7 @@
         ctx.strokeStyle = t.id === overlay.selected ? COLORS.select : 'rgba(0,0,0,0.6)';
         ctx.stroke();
         const skinned = t.skin && T.Skins && s >= 10 && T.Skins.draw(ctx, t.skin, px + d / 2, py + d / 2 + r * 0.7, d);
+        drawDown(t, px + d / 2, py + d / 2, r);
         ctx.globalAlpha = 1;
         if (s >= 16 && !skinned) {
           ctx.fillStyle = '#fff';
@@ -441,6 +442,19 @@
         if (m.t) { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(m.t, px, py - r * 3.4); ctx.fillStyle = '#fff'; ctx.fillText(m.t, px, py - r * 3.4); }
       }
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    }
+
+    // Token caído (PV 0 ou menos): escurece e ganha uma caveira.
+    function drawDown(t, cx, cy, r) {
+      const b = h.barsFor ? h.barsFor(t) : null;
+      const low = b && b.hp && b.hp.max > 0 && b.hp.cur <= 0;
+      if (!t.down && !low) return;
+      ctx.save();
+      ctx.globalAlpha = 0.55; ctx.fillStyle = '#000';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1; ctx.font = Math.max(12, Math.round(r * 1.3)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      ctx.fillText('\u2620', cx, cy + 1);
+      ctx.restore();
     }
 
     // Medidores de PV (e PM) acima do token. Quem usa a vista dá h.barsFor(token) -> { hp: {cur,max}, pm: {cur,max}|null } ou null.
@@ -634,6 +648,7 @@
           ctx.strokeStyle = t.id === overlay.selected ? COLORS.select : 'rgba(0,0,0,0.6)';
           ctx.stroke();
           const skinned = t.skin && T.Skins && a >= 10 && T.Skins.draw(ctx, t.skin, b.cx, b.base, b.r * 2);
+          drawDown(t, b.cx, b.cy, b.r);
           ctx.globalAlpha = 1;
           if (a >= 14) drawBars(t, b.cx, skinned ? b.base - T.Skins.heightFor(t.skin, b.r * 2) - Math.max(4, a * 0.1) : b.cy - b.r - Math.max(8, a * 0.2), b.r * 2.2);
           if (a >= 14 && !skinned) {

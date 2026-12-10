@@ -508,6 +508,16 @@
     setTurns(t);
     if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Combate iniciado. Vez de ' + T.Turns.current(t).name + '.');
   }
+  // Quem chegou a 0 PV sai da fila de iniciativa (continua listado, mas é pulado; "voltar ao combate" desfaz).
+  function setDown(id, down) {
+    if (role() === 'player' || !editor) return;
+    const tok = M.tokenById(editor.state, id);
+    if (!down && !(tok && tok.down)) return; // cura em quem não estava caído não mexe na fila
+    if (tok && !!tok.down !== down) { editor.run({ k: 'token-set', id, set: { down } }); refresh(); }
+    if (!turns) return;
+    const e = turns.order.find((x) => x.id === id);
+    if (e && !!e.out !== down) setTurns(T.Turns.setOut(turns, id, down));
+  }
   function nextTurn() {
     if (!turns) return;
     setTurns(T.Turns.next(turns));
@@ -1212,5 +1222,5 @@
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pickPending) { e.stopPropagation(); cancelPick(); } }, true);
-  T.mapUi = { pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, setSkin: (id, skin) => { if (!editor || role() === 'player') return false; const r = editor.run({ k: 'token-set', id, set: { skin: T.Skins ? T.Skins.clean(skin) : '' } }); if (r.ok) refresh(); return r.ok; }, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { downed: (id) => setDown(id, true), revived: (id) => setDown(id, false), pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, setSkin: (id, skin) => { if (!editor || role() === 'player') return false; const r = editor.run({ k: 'token-set', id, set: { skin: T.Skins ? T.Skins.clean(skin) : '' } }); if (r.ok) refresh(); return r.ok; }, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();
