@@ -195,7 +195,7 @@
       const uma = Object.assign({}, ataque, { nome: ataque.nome.replace(/^\s*2\s*x\s+/i, '') });
       const um = await atacarComToken(origemId, uma, alvoId, o);
       if (!um.ok) return um;
-      const dois = await atacarComToken(origemId, uma, alvoId, { semAcao: true });
+      const dois = await atacarComToken(origemId, uma, alvoId, { semAcao: true, semFurtivo: true }); // furtivo vale uma vez
       return dois.ok ? { ok: true, alvos: um.alvos.concat(dois.alvos), linhas: um.linhas.concat(dois.linhas) } : um;
     }
     const s = T.mapUi && T.mapUi.state();
@@ -253,7 +253,7 @@
     // Ataque Furtivo (ladino): alvo desprevenido ou flanqueado, uma vez por rodada
     const vez = T.mapUi.turnKey ? T.mapUi.turnKey() : '';
     const distraido = (dele.estados || []).some((e) => /^(desprevenido|atordoado|cego|agarrado|caido)$/.test(e.id));
-    if (acerta && meu.furtivo && (flanco || distraido) && T.Acao.alcanceEmMetros(ataque.alcance, ataque.nome) <= 9 && !(vez && meu.furtivoUsado === vez)) {
+    if (acerta && !o.semFurtivo && meu.furtivo && (flanco || distraido) && T.Acao.alcanceEmMetros(ataque.alcance, ataque.nome) <= 9 && !(vez && meu.furtivoUsado === vez)) {
       const furt = T.T20.parseDados(Math.ceil((meu.nivel || 1) / 2) + 'd6');
       total += (await rolar(furt, quem + ' (ataque furtivo)')).total;
       T.combatUi.setStats(origemId, { furtivoUsado: vez });
