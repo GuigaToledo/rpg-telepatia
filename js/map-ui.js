@@ -374,11 +374,12 @@
   }
 
   // "X ataca Y" dito pelo mestre: usa o primeiro ataque guardado em X (Editar status) e rola acerto e dano pelos dados.
-  function attackByVoice(p) {
+  async function attackByVoice(p) {
     const st = T.combatUi && T.combatUi.getStats ? T.combatUi.getStats(p.id) : null;
     const atk = st && Array.isArray(st.ataques) && st.ataques[0];
     if (!atk) { status(p.name + ' não tem ataque cadastrado: abra "Editar status…" no token e adicione um ataque.'); return; }
-    const r = T.acaoUi.atacarComToken(p.id, atk, p.targetId);
+    status('Rolando os dados…');
+    const r = await T.acaoUi.atacarComToken(p.id, atk, p.targetId);
     status(r.ok ? (r.linhas || []).join(' ') : 'Não deu: ' + r.why + '.');
   }
 

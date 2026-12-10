@@ -127,9 +127,11 @@
         const r = el('div', 'tok-item');
         const f = (val, ph, w, set, type) => { const x = el('input', w); x.type = type || 'text'; x.value = val; x.placeholder = ph; x.setAttribute('aria-label', ph); x.addEventListener('input', () => { set(x.value); save(); }); return x; };
         const go = el('button', 'btn small primary', 'Atacar'); go.type = 'button';
-        go.addEventListener('click', () => {
+        go.addEventListener('click', async () => {
           if (!alvoSel.value) { say('Ponha outro token no mapa para ser o alvo.'); return; }
-          const res = T.acaoUi.atacarComToken(tokenId, a, alvoSel.value);
+          go.disabled = true; say('Rolando os dados…');
+          const res = await T.acaoUi.atacarComToken(tokenId, a, alvoSel.value);
+          go.disabled = false;
           say(res.ok ? 'Ataque resolvido: todos veem o resultado no mapa e no chat.' : 'Não deu: ' + res.why + '.');
         });
         const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Tirar o ataque'; del.addEventListener('click', () => { cur.ataques.splice(i, 1); save(); renderA(); });

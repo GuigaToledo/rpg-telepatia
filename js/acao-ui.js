@@ -56,21 +56,40 @@
     return { ok: true, alvos: r.alvos, linhas };
   }
 
+  // Rolagem que todos veem (painel de dados e chat), com o título de quem rolou. Fora de uma mesa, rola aqui mesmo.
+  async function rolar(spec, titulo) {
+    const chat = T.chatUi && T.chatUi.chat;
+    if (chat && T.diceNet) {
+      try {
+        // o sorteio aceita uma rolagem por vez e com um intervalo mínimo: espera a vez
+        for (let i = 0; i < 40; i++) {
+          const id = await T.diceNet.roll(spec, { title: String(titulo).slice(0, 60) });
+          if (!id) { await new Promise((r) => setTimeout(r, 250)); continue; }
+          const m = chat.messages.get(id);
+          if (m && m.roll && m.roll.results) return { total: m.roll.total, info: T.Dice.d20Info(spec, m.roll.results) };
+          break;
+        }
+      } catch (err) { console.warn('rolagem', err); }
+    }
+    return T.combatUi.rollLocal(spec);
+  }
+
   // Um token (monstro/NPC) ataca outro com um dos ataques guardados dele: { nome, bonus, dados, critico }.
-  function atacarComToken(origemId, ataque, alvoId) {
+  async function atacarComToken(origemId, ataque, alvoId) {
     const s = T.mapUi && T.mapUi.state();
     const de = s && s.tokens.find((t) => t.id === origemId);
     if (!de || !ataque) return { ok: false, why: 'ataque não encontrado' };
     const crit = T.T20.parseCritico(ataque.critico);
     const D = T.Dice;
-    const atk = T.combatUi.rollLocal(D.normalize({ dice: [{ sides: 20, count: 1 }], mod: Math.max(-99, Math.min(99, ataque.bonus | 0)), crit: crit.margem }));
     const base = T.T20.parseDados(ataque.dados);
     if (!base) return { ok: false, why: 'dano "' + ataque.dados + '" inválido' };
-    const dano = T.combatUi.rollLocal(base);
-    const danoCrit = T.combatUi.rollLocal(D.normalize(Object.assign({}, base, { mult: crit.mult })));
+    const quem = de.name + ': ' + (ataque.nome || 'Ataque');
+    const atk = await rolar(D.normalize({ dice: [{ sides: 20, count: 1 }], mod: Math.max(-99, Math.min(99, ataque.bonus | 0)), crit: crit.margem }), quem + ' (ataque)');
+    const ameaca = !!(atk.info && atk.info.natural >= crit.margem);
+    const dano = await rolar(ameaca ? D.normalize(Object.assign({}, base, { mult: crit.mult })) : base, quem + (ameaca ? ' (dano crítico)' : ' (dano)'));
     return executar({ titulo: ataque.nome || 'Ataque', efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origemId, resist: null, cd: null,
-      ataque: { total: atk.total, natural: atk.info ? atk.info.natural : 0, margem: crit.margem }, dano: dano.total, danoCrit: danoCrit.total, fxTexto: ataque.nome || '' }, de.name);
+      ataque: { total: atk.total, natural: atk.info ? atk.info.natural : 0, margem: crit.margem }, dano: dano.total, danoCrit: dano.total, fxTexto: ataque.nome || '' }, de.name);
   }
 
-  T.acaoUi = { atacarComToken, executar, fxPara };
+  T.acaoUi = { atacarComToken, rolar, executar, fxPara };
 })();
