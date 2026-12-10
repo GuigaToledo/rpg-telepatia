@@ -15,6 +15,7 @@
 
   // O que vai aos jogadores, cortado para caber (as entradas mais novas primeiro).
   function payload() {
+    store = store || T.Campaign.createStore(); // o mestre pode não ter aberto o Diário nesta sessão
     const list = T.Campaign.forPlayers(store.list()).reverse();
     const out = [];
     let used = 2;

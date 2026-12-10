@@ -66,7 +66,7 @@
       T.Poderes.gastarAcao(id, 'completa', true);
       T.combatUi.setStats(id, { ataques: f.ataques, forma: f.nome, base });
       const n = T.Acao.norm(f.nome);
-      T.mapUi.setSkin(id, /urso/.test(n) ? 'urso' : /felino|tigre|pantera/.test(n) ? 'felino' : /serpente|cobra/.test(n) ? 'cobra' : (T.Skins ? T.Skins.forName(f.nome) : ''));
+      T.mapUi.setSkin(id, /coruja/.test(n) ? 'urso_coruja' : /passaro|ave|aguia/.test(n) ? 'passaro' : /macaco/.test(n) ? 'macaco' : /urso/.test(n) ? 'urso' : /felino|tigre|pantera/.test(n) ? 'felino' : /serpente|cobra/.test(n) ? 'cobra' : (T.Skins ? T.Skins.forName(f.nome) : ''));
     }
     if (T.chatUi && T.chatUi.notice) T.chatUi.notice(forma ? '🐾 ' + t.name + ' assume a forma de ' + forma + '.' : '🐾 ' + t.name + ' volta à forma normal.');
     return { ok: true };
@@ -125,6 +125,14 @@
       if (plano.ataque && a.acertou && a.delta < 0 && T.Poderes && T.Poderes.somaEstados(st.estados, true).falha && d20() <= T.Poderes.somaEstados(st.estados, true).falha) {
         a.acertou = false; a.delta = 0; txt += ' A camuflagem faz o golpe falhar.';
       }
+      if (a.delta < 0 && (st.efeitos || []).some((e) => e.rolamento) && st.pm && st.pm.cur >= 2) {
+        a.delta = -Math.floor(-a.delta / 2);
+        txt += ' Rolamento Defensivo: sofre a metade (2 PM) e cai.';
+        T.combatUi.setStats(a.id, { pm: { cur: st.pm.cur - 2, max: st.pm.max } });
+        T.Poderes.tiraEfeito(a.id, 'Rolamento Defensivo');
+        T.Poderes.porEstado(a.id, { id: 'caido' });
+      }
+      if (a.delta < 0 && T.Poderes) { T.Poderes.fimDoMacaco(a.id); if ((st.estados || []).some((e) => e.id === 'fascinado')) T.Poderes.tiraEstado(a.id, 'fascinado'); }
       if (st.intangivel && a.delta < 0) { a.delta = 0; txt += ' É uma ilusão: o golpe atravessa.'; }
       // solo consagrado: a cura vale o máximo
       if (a.delta > 0 && plano.curaMaxima > a.delta && T.Poderes && T.Poderes.emSolo(a.id)) { txt += ' Solo consagrado: cura máxima (' + plano.curaMaxima + ').'; a.delta = plano.curaMaxima; }
@@ -179,7 +187,17 @@
   }
 
   // Um token (monstro/NPC) ataca outro com um dos ataques guardados dele: { nome, bonus, dados, critico }.
-  async function atacarComToken(origemId, ataque, alvoId) {
+  // op: { semAcao } ataque extra que não gasta a ação do turno.
+  async function atacarComToken(origemId, ataque, alvoId, op) {
+    const o = op || {};
+    // "2 x Adaga": duas armas, dois ataques na mesma ação
+    if (ataque && /^\s*2\s*x\s+/i.test(ataque.nome || '')) {
+      const uma = Object.assign({}, ataque, { nome: ataque.nome.replace(/^\s*2\s*x\s+/i, '') });
+      const um = await atacarComToken(origemId, uma, alvoId, o);
+      if (!um.ok) return um;
+      const dois = await atacarComToken(origemId, uma, alvoId, { semAcao: true, semFurtivo: true }); // furtivo vale uma vez
+      return dois.ok ? { ok: true, alvos: um.alvos.concat(dois.alvos), linhas: um.linhas.concat(dois.linhas) } : um;
+    }
     const s = T.mapUi && T.mapUi.state();
     const de = s && s.tokens.find((t) => t.id === origemId);
     if (!de || !ataque) return { ok: false, why: 'ataque não encontrado' };
@@ -187,7 +205,7 @@
     const D = T.Dice;
     const base = T.T20.parseDados(ataque.dados);
     if (!base) return { ok: false, why: 'dano "' + ataque.dados + '" inválido' };
-    if (T.Poderes) { const g = T.Poderes.gastarAcao(origemId, 'padrao', false); if (!g.ok) return g; }
+    if (T.Poderes && !o.semAcao) { const g = T.Poderes.gastarAcao(origemId, 'padrao', false); if (!g.ok) return g; }
     const quem = de.name + ': ' + (ataque.nome || 'Ataque');
     const meu = T.combatUi.getStats(origemId) || {};
     if (T.Poderes && T.Poderes.somaEstados(meu.estados, true).semAcao) return { ok: false, why: de.name + ' está atordoado e não pode agir' };
@@ -195,13 +213,14 @@
     if (!alvo) return { ok: false, why: 'alvo não encontrado' };
     const emArea = T.Acao.areaDoAtaque(ataque.alcance);
     if (emArea) { // sopro e afins: sem teste de ataque, todos na área testam resistência
-      if (T.Poderes) T.Poderes.gastarAcao(origemId, 'padrao', true);
+      if (T.Poderes && !o.semAcao) T.Poderes.gastarAcao(origemId, 'padrao', true);
       const v = await rolar(base, quem + ' (dano)');
       return executar({ titulo: ataque.nome || 'Ataque', tipoDano: ataque.tipo || '', efeito: 'dano', alvos: [], area: emArea.area, centro: [alvo.x, alvo.y], origem: origemId, resist: emArea.resist, cd: emArea.cd, ataque: null, dano: v.total, danoCrit: 0, fxTexto: ataque.nome || '' }, de.name);
     }
     const pode = T.Los.attackCheck(s, de, alvo, T.Acao.alcanceEmMetros(ataque.alcance, ataque.nome));
     if (!pode.ok) return { ok: false, why: pode.why };
-    if (T.Poderes) T.Poderes.gastarAcao(origemId, 'padrao', true);
+    if (T.Poderes && !o.semAcao) T.Poderes.gastarAcao(origemId, 'padrao', true);
+    if (T.Poderes) T.Poderes.fimDoMacaco(origemId);
     if (ataque.auto) { // golpe de monstro conjurado: causa dano direto, sem teste de ataque
       const v = await rolar(base, quem + ' (dano)');
       return executar({ titulo: ataque.nome || 'Golpe', tipoDano: ataque.tipo || '', efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origemId, resist: null, cd: null, ataque: null, dano: v.total, danoCrit: 0, fxTexto: ataque.nome || '' }, de.name);
@@ -230,6 +249,14 @@
         const spec = T.T20.parseDados(e.extra);
         if (spec) total += (await rolar(spec, quem + ' (+ ' + e.nome + ')')).total;
       }
+    }
+    // Ataque Furtivo (ladino): alvo desprevenido ou flanqueado, uma vez por rodada
+    const vez = T.mapUi.turnKey ? T.mapUi.turnKey() : '';
+    const distraido = (dele.estados || []).some((e) => /^(desprevenido|atordoado|cego|agarrado|caido)$/.test(e.id));
+    if (acerta && !o.semFurtivo && meu.furtivo && (flanco || distraido) && T.Acao.alcanceEmMetros(ataque.alcance, ataque.nome) <= 9 && !(vez && meu.furtivoUsado === vez)) {
+      const furt = T.T20.parseDados(Math.ceil((meu.nivel || 1) / 2) + 'd6');
+      total += (await rolar(furt, quem + ' (ataque furtivo)')).total;
+      T.combatUi.setStats(origemId, { furtivoUsado: vez });
     }
     const antes = (T.combatUi.getStats(alvoId) || {}).hp;
     const r = executar({ titulo: ataque.nome || 'Ataque', tipoDano: ataque.tipo || '', corpo, efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origemId, resist: null, cd: null,

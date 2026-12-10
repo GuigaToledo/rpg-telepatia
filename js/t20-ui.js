@@ -141,7 +141,9 @@
       list.textContent = '';
       t.ataques.forEach((a, i) => {
         const r = el('div', 't20-atq-row');
-        r.append(field(() => a.nome, (v) => { a.nome = v; }, { max: 80, ph: 'Ataque', cls: 't20-a-nome', label: 'Nome do ataque' }));
+        const nomeAtk = field(() => a.nome, (v) => { a.nome = v; }, { max: 80, ph: 'Ataque', cls: 't20-a-nome', label: 'Nome do ataque' });
+        r.append(nomeAtk);
+        if (T.Itens) T.Itens.junto(nomeAtk);
         r.append(select(TESTES, a.teste, (v) => { a.teste = v; changed(); }, 'Teste de ataque'));
         r.append(field(() => a.bonus, (v) => { a.bonus = v; }, { type: 'number', min: -99, max: 99, cls: 't20-a-bonus', title: 'Bônus extra no ataque', label: 'Bônus extra' }));
         r.append(computed(() => 'ataque ' + sign(X.ataqueBonus(t, a)), 't20-calc t20-a-tot'));
@@ -227,7 +229,9 @@
       t.equipamento.forEach((e, i) => {
         const r = el('div', 't20-eq-row');
         const del = el('button', 'btn small', '×'); del.type = 'button'; del.addEventListener('click', () => { t.equipamento.splice(i, 1); render(); changed(); });
-        r.append(field(() => e.item, (v) => { e.item = v; }, { max: 80, ph: 'Item', cls: 't20-eq-item', label: 'Item' }), field(() => e.peso, (v) => { e.peso = Math.max(0, v); }, { type: 'number', min: 0, cls: 't20-n', title: 'Peso', label: 'Peso' }), del);
+        const nomeItem = field(() => e.item, (v) => { e.item = v; }, { max: 80, ph: 'Item', cls: 't20-eq-item', label: 'Item' });
+        if (T.Itens) T.Itens.junto(nomeItem);
+        r.append(nomeItem, field(() => e.peso, (v) => { e.peso = Math.max(0, v); }, { type: 'number', min: 0, cls: 't20-n', title: 'Peso', label: 'Peso' }), del);
         list.append(r);
       });
       refresh();
@@ -660,16 +664,20 @@
     // desenho do token: pelo nome (monstros) ou, para um personagem, pela classe
     if (T.Skins && T.mapUi.setSkin) {
       const classe = String(t.classe || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const porClasse = /arcanista|feiticeiro|mago/.test(classe) ? 'mago_negro' : /druida/.test(classe) ? 'druida' : /paladino|cavaleiro|guerreiro/.test(classe) ? 'cavaleiro' : 'heroi';
-      T.mapUi.setSkin(id, T.Skins.forName(t.nome) || porClasse);
+      const raca = String(t.raca || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const porRaca = /medusa/.test(raca) ? 'medusa' : /osteon|esqueleto/.test(raca) ? 'esqueleto' : /dahllan|elf/.test(raca) ? 'npc_elfa' : '';
+      const porClasse = /bardo/.test(classe) ? 'bardo' : /ladino/.test(classe) ? 'ladino' : /arcanista|feiticeiro|mago/.test(classe) ? 'mago_negro' : /druida/.test(classe) ? 'druida' : /paladino|cavaleiro|guerreiro/.test(classe) ? 'cavaleiro' : /bucaneiro/.test(classe) ? 'capitao' : 'heroi';
+      T.mapUi.setSkin(id, porRaca || porClasse);
     }
     const pod = T.Poderes ? T.Poderes.daFicha(t) : {};
-    const ataques = t.ataques.filter((a) => X.parseDados(a.dano) && !(/^gelo\b/i.test(a.nome) && /^\s*\+/.test(a.dano))).slice(0, 8).map((a) => ({ nome: a.nome, bonus: X.ataqueBonus(t, a), dados: a.dano.replace(/[()\s]/g, ''), critico: a.critico || '', alcance: a.alcance || '', tipo: a.tipo || '' }));
+    const ataques = t.ataques.filter((a) => !/^\s*(dano de|cd )/i.test(a.nome) && X.parseDados(a.dano) && !(/^gelo\b/i.test(a.nome) && /^\s*\+/.test(a.dano))).slice(0, 8).map((a) => ({ nome: a.nome, bonus: X.ataqueBonus(t, a), dados: a.dano.replace(/[()\s]/g, ''), critico: a.critico || '', alcance: a.alcance || '', tipo: a.tipo || '' }));
     const textos = Object.values(t.textos || {}).join('\n\n');
     const luta = t.ataques.length ? X.ataqueBonus(t, Object.assign({}, t.ataques[0], { teste: 'luta', bonus: 0 })) : 0;
     const invoca = t.magias.some((m) => /conjurar monstro/i.test(m.nome)) ? Math.max(1, Number(t.nivel) || 1) : 0;
     T.combatUi.setStats(id, pod);
-    T.combatUi.setStats(id, { invoca, ataques, formas: T.Acao.formasDaFicha(textos, luta), hp: s.hp, pm: s.pm, defense: s.defense, attrs: s.attrs, pc: true, defesas: T.Acao.defesasDaFicha(Object.values(t.textos || {}).join('. ')) });
+    let formas = T.Acao.formasDaFicha(textos, luta);
+    if (!formas.length && /forma selvagem/i.test(textos + ' ' + t.magias.map((m) => m.nome).join(' '))) formas = T.Acao.formasPadrao(luta);
+    T.combatUi.setStats(id, { invoca, ataques, formas, hp: s.hp, pm: s.pm, defense: s.defense, attrs: s.attrs, pc: true, defesas: T.Acao.defesasDaFicha(Object.values(t.textos || {}).join('. ')) });
     msg('Token criado com os números da ficha (PV, PM e defesa no combate).');
   }
 

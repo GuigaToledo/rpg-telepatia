@@ -19,6 +19,10 @@
     cobertura: { nome: 'Com cobertura', def: 5 },
     camuflado: { nome: 'Camuflado (20% de falha)', falha: 4 },
     julgado: { nome: 'Julgado pelo paladino' },
+    fatigado: { nome: 'Fatigado', def: -2, atk: -2 },
+    exausto: { nome: 'Exausto', def: -2, atk: -5 },
+    imovel: { nome: 'Imóvel' },
+    fascinado: { nome: 'Fascinado', semAcao: true },
   };
   const MEDO = ['abalado', 'apavorado'];
 
@@ -108,7 +112,7 @@
     return { ok: true, conta: c };
   }
   // O que cada poder gasta (o resto é a magia do turno).
-  const GASTA = { golpe: 'livre', verao: 'livre', aurasagrada: 'livre', bravata: 'livre', bravataok: 'livre', veneno: 'mov', olhar: 'mov', maos: 'mov', julgamento: 'mov', montar: 'mov' };
+  const GASTA = { allihanna: 'mov', comandar: 'mov', peconha: 'mov', rolamento: 'livre', oportunismo: 'livre', emboscar: 'livre', apostar: 'livre', macaco: 'completa', sortudo: 'livre', torcida: 'livre', golpe: 'livre', verao: 'livre', aurasagrada: 'livre', bravata: 'livre', bravataok: 'livre', veneno: 'mov', olhar: 'mov', maos: 'mov', julgamento: 'mov', montar: 'mov' };
 
   // ---------- catálogo dos poderes das fichas ----------
   // alvo: 'eu' (em si), 'aliado', 'inimigo'. pm pode depender do personagem. nome = como aparece na ficha.
@@ -140,6 +144,30 @@
     { id: 'inspiracao', nome: 'Inspiração', pm: 2, alvo: 'eu', dica: 'você e aliados em alcance curto: +1 nos ataques (um adicional de +2 PM: +2)', mais: { pm: 2, max: 1 } },
     { id: 'consagrar', nome: 'Consagrar', pm: 1, alvo: 'eu', dica: 'área de 9 m ao seu redor: toda cura ali vale o máximo, sem rolar' },
     { id: 'visao', nome: 'Visão Mística', pm: 1, alvo: 'eu', dica: 'revela seres invisíveis a até 9 m e aponta itens mágicos escondidos' },
+    // Katharine
+    { id: 'allihanna', nome: 'Armadura de Allihana', re: /armadura de allihan+a/, rotulo: 'Armadura de Allihanna', pm: 1, alvo: 'eu', dica: 'pele de casca de árvore: +2 na Defesa na cena' },
+    { id: 'comandar', nome: 'Comandar', pm: 1, alvo: 'eu', dica: 'aliados a até 9 m: +1 nos testes (ataque) na cena' },
+    { id: 'adaga', nome: 'Adaga Mental', pm: 1, alvo: 'inimigo', dica: '2d6 de dano mental (Vontade metade) e atordoa 1 rodada, uma vez por alvo. Cada adicional (+2 PM): +1d6', mais: { pm: 2, dados: '1d6' } },
+    { id: 'enfraquecer', nome: 'Raio do Enfraquecimento', pm: 2, alvo: 'inimigo', dica: 'Fortitude: falhou fica fatigado; passou fica vulnerável' },
+    { id: 'plantas', nome: 'Controlar Plantas', pm: 1, alvo: 'inimigo', dica: 'área de 9 m: Reflexos ou fica enredado. Um adicional (+1 PM): fica também imóvel', mais: { pm: 1, max: 1 } },
+    { id: 'salto', nome: 'Salto Dimen', re: /salto dimen[sc]ional/, rotulo: 'Salto Dimensional', pm: 3, alvo: 'eu', dica: 'depois de usar, toque no mapa no quadrado de destino' },
+    // Sombra Baixa
+    { id: 'peconha', nome: 'Veneno Potente', rotulo: 'Passar veneno na arma', pm: 0, alvo: 'eu', dica: 'o próximo acerto causa +1d12 de veneno' },
+    { id: 'rolamento', nome: 'Rolamento Defensivo', pm: 0, alvo: 'eu', dica: 'fica pronto: no próximo dano gasta 2 PM, sofre a metade e cai' },
+    { id: 'oportunismo', nome: 'Oportunismo', pm: 2, alvo: 'inimigo', dica: 'um ataque corpo a corpo extra contra quem um aliado feriu ao seu lado' },
+    { id: 'emboscar', nome: 'Emboscar', pm: 2, alvo: 'eu', dica: 'na primeira rodada: mais uma ação de ataque/magia' },
+    { id: 'apostar', nome: 'Apostar com o Trapaceiro', pm: 1, alvo: 'eu', dica: 'rola 1d20 seu e um secreto do mestre; escolha qual usar' },
+    { id: 'macaco', nome: 'Forma de Macaco', pm: 2, alvo: 'eu', dica: 'vira um macaquinho até atacar ou levar dano' },
+    // Kor'Vash
+    { id: 'melodia', nome: 'Melodia Curativa', pm: 1, alvo: 'eu', dica: 'cura 1d6 em você e nos aliados a até 9 m. Cada adicional (+2 PM): +1d6', mais: { pm: 2, dados: '1d6' } },
+    { id: 'seta', nome: 'Seta Infal', re: /seta infal/, rotulo: 'Seta Infalível de Talude', pm: 1, alvo: 'inimigo', dica: 'duas setas de 1d4+1 que não erram' },
+    { id: 'toque', nome: 'Toque Chocante', re: /toque chocante/, pm: 0, alvo: 'inimigo', toque: true, dica: 'toque: 2d8+2 de eletricidade (Fortitude metade). Cada adicional (+1 PM): +1d8+1', mais: { pm: 1, dados: '1d8+1' } },
+    { id: 'escorrega', nome: 'Área Escorregadia', pm: 1, alvo: 'inimigo', dica: 'quadrado de 3 m: Reflexos ou cai' },
+    { id: 'nevoa', nome: 'Névoa', pm: 1, alvo: 'inimigo', dica: 'nuvem de 6 m: todos dentro ficam camuflados' },
+    { id: 'despedacar', nome: 'Despedaçar', pm: 1, alvo: 'inimigo', dica: '1d8+2 de impacto (Fortitude metade); falhou, atordoado 1 rodada' },
+    { id: 'fascinar', nome: 'Fascinar', pm: 1, alvo: 'inimigo', dica: 'Vontade ou fica fascinado (não age até levar dano)' },
+    { id: 'sortudo', nome: 'Sortudo', re: /\bsortudo\b/, rotulo: 'Sortudo: rolar de novo', pm: 3, alvo: 'eu', dica: 'rola outro d20 para refazer um teste' },
+    { id: 'torcida', nome: 'Torcida', rotulo: 'Torcida a favor', pm: 0, alvo: 'eu', dica: '+2 na Defesa enquanto tiver a torcida' },
     { id: 'fogomover', nome: 'Controlar Fogo', rotulo: 'Controlar Fogo: passar nos inimigos', pm: 2, alvo: 'inimigo', dica: 'leva o fogo até o alvo: inimigos a 3 m testam Reflexos ou pegam fogo' },
     { id: 'fogoapagar', nome: 'Controlar Fogo', rotulo: 'Controlar Fogo: apagar', pm: 2, alvo: 'inimigo', dica: 'apaga as chamas de alguém, ou desfaz um elemental de fogo' },
   ];
@@ -152,13 +180,20 @@
   }
   // Tudo o que a ficha dá de poder, ativo ou passivo. magias: nomes; textos: texto livre da ficha.
   function daTexto(magias, textos) {
-    const ids = PODERES.filter((p) => temNaFicha(p.nome, magias, textos)).map((p) => p.id);
+    const tudo = norm((magias || []).join('\n') + '\n' + (textos || ''));
+    const ids = PODERES.filter((p) => (p.re ? p.re.test(tudo) : temNaFicha(p.nome, magias, textos))).map((p) => p.id);
+    const inspira = /inspiracao \+\s*(\d)/.exec(tudo);
+    const armadura = /armadura arcana[^\n]*?\+\s*(\d+)\s*(?:de |na )?defesa/.exec(tudo);
     return {
       poderes: ids,
       evasao: temNaFicha('Evasão', magias, textos),
       panache: temNaFicha('Panache', magias, textos),
       abusar: temNaFicha('Abusar dos Fracos', magias, textos),
       semMedo: temNaFicha('Coragem Total', magias, textos),
+      furtivo: temNaFicha('Ataque Furtivo', magias, textos),
+      escudoMagico: /escudo magico/.test(tudo),
+      inspiracao: inspira ? Number(inspira[1]) : 1,
+      armaduraArcana: armadura ? Number(armadura[1]) : 5,
     };
   }
   // Dados do Curar Ferimentos como estão escritos na ficha: base e o que cada adicional soma.
@@ -217,6 +252,15 @@
   const tiraEfeito = (id, nome) => set(id, { efeitos: (st(id).efeitos || []).filter((e) => e.nome !== nome) });
   function poeEfeito(id, efeito) {
     set(id, { efeitos: (st(id).efeitos || []).filter((e) => e.nome !== efeito.nome).concat(efeito) });
+  }
+
+  // A forma de macaco acaba ao atacar ou levar dano: volta o desenho de antes.
+  function fimDoMacaco(id) {
+    const e = (st(id).efeitos || []).find((x) => x.macaco);
+    if (!e) return;
+    tiraEfeito(id, e.nome);
+    T.mapUi.setSkin(id, e.skinAntes || '');
+    avisa(nomeDe(id) + ' volta à forma normal.');
   }
 
   // Ajustes na Defesa e nas resistências, usados na hora de resolver um ataque ou magia.
@@ -329,6 +373,8 @@
     if (p.id === 'zumbi' && !(alvo.down && distancia(eu, alvo) <= 1)) return { ok: false, why: 'precisa de um alvo caído ao seu lado' };
     const lobo = () => { const m = mapa(); return m ? m.tokens.find((t) => t.name === ('Lobo de ' + eu.name).slice(0, 40)) : null; };
     if (p.id === 'montar' && !lobo()) return { ok: false, why: 'chame o lobo primeiro' };
+    if (p.id === 'emboscar' && chaveDoTurno() && chaveDoTurno().indexOf('1:') !== 0) return { ok: false, why: 'só na primeira rodada' };
+    if (p.id === 'adaga' && (st(alvo.id).adagado || false) && !alvo) return { ok: false, why: '' };
     if (p.id === 'bravataok' && !(s.efeitos || []).some((e) => e.juramento)) return { ok: false, why: 'primeiro jure vencer' };
     const cd = s.cdMagia || 10 + Math.floor(nivel / 2);
     gastarPm(id, custo, true);
@@ -336,12 +382,60 @@
     if (p.umaVez) set(id, { usados: (st(id).usados || []).concat(p.id) });
     const nome = p.rotulo || p.nome;
     avisa('✨ ' + eu.name + ' usa ' + nome + (custo ? ' (' + custo + ' PM).' : '.'));
+    if (s.escudoMagico && custo > 0) poeEfeito(id, { nome: 'Escudo Mágico', def: 2, ateProximaVez: true });
     const executa = (pl) => T.acaoUi.executar(Object.assign({ origem: id }, pl), eu.name);
     const emArea = (centro, metros) => { const m = mapa(); const cells = new Set(T.Acao.areaCells({ forma: 'esfera', metros }, [eu.x, eu.y], centro, m.grid.cell || 1.5, m.grid).map((c) => c.join(','))); return m.tokens.filter((t) => cells.has(t.x + ',' + t.y) && !(st(t.id).hp && st(t.id).hp.cur <= 0)); };
 
     if (p.id === 'campo') { set(id, { temp: Math.max(s.temp || 0, 30) }); avisa('🛡 ' + eu.name + ' ganha 30 PV temporários.'); }
     else if (p.id === 'vitalidade') { const v = await rola('2d10' + reforco, eu.name + ': ' + nome); set(id, { temp: Math.max(st(id).temp || 0, v) }); avisa('🛡 ' + eu.name + ' ganha ' + v + ' PV temporários.'); }
-    else if (p.id === 'armadura') poeEfeito(id, { nome: 'Armadura Arcana', def: 5 });
+    else if (p.id === 'armadura') poeEfeito(id, { nome: 'Armadura Arcana', def: s.armaduraArcana || 5 });
+    else if (p.id === 'allihanna') poeEfeito(id, { nome: 'Armadura de Allihanna', def: 2 });
+    else if (p.id === 'comandar') mapa().tokens.filter((t) => t.id !== id && mesmoLado(t.id, id) && distancia(t, eu) <= 6).forEach((t) => poeEfeito(t.id, { nome: 'Comandar', atk: 1 }));
+    else if (p.id === 'adaga') {
+      const v = await rola('2d6' + reforco, eu.name + ': ' + nome);
+      const r = executa(plano('Adaga Mental', { alvos: [alvo.id], dano: v, resist: { pericia: 'vontade', efeito: 'metade' }, cd }));
+      const x = r.ok && r.alvos[0];
+      if (x && x.save && !x.save.passou && !st(alvo.id).adagado) { set(alvo.id, { adagado: true }); porEstado(alvo.id, { id: 'atordoado', rodadas: 1 }); }
+    } else if (p.id === 'enfraquecer') porEstado(alvo.id, { id: resiste(alvo.id, 'fortitude', cd) ? 'vulneravel' : 'fatigado' });
+    else if (p.id === 'plantas') emArea([alvo.x, alvo.y], 6).filter((t) => !mesmoLado(t.id, id)).forEach((t) => { if (!resiste(t.id, 'reflexos', cd)) { porEstado(t.id, { id: 'enredado' }); if (n) porEstado(t.id, { id: 'imovel' }); } });
+    else if (p.id === 'salto') {
+      const modal = typeof document !== 'undefined' && document.getElementById('tok-modal');
+      if (modal) modal.hidden = true;
+      avisa(eu.name + ' vai saltar: toque no mapa no destino.');
+      if (T.mapUi.pickCell) T.mapUi.pickCell((c) => { T.mapUi.applyMove(id, c[0], c[1]); avisa('✨ ' + eu.name + ' reaparece em outro lugar.'); });
+    } else if (p.id === 'peconha') poeEfeito(id, { nome: 'Peçonha na arma', extra: '1d12', tipo: 'veneno', umaVez: true });
+    else if (p.id === 'rolamento') poeEfeito(id, { nome: 'Rolamento Defensivo', rolamento: true });
+    else if (p.id === 'oportunismo') {
+      const arma = (s.ataques || []).find((a) => T.Acao.alcanceEmMetros(a.alcance, a.nome) <= 3);
+      if (!arma) return { ok: false, why: 'sem arma corpo a corpo' };
+      const r = await T.acaoUi.atacarComToken(id, arma, alvo.id, { semAcao: true });
+      if (!r.ok) return r;
+    } else if (p.id === 'emboscar') {
+      const a = st(id).acoes;
+      if (a) set(id, { acoes: Object.assign({}, a, { padrao: false }) });
+      avisa(eu.name + ' ganha mais uma ação neste turno.');
+    } else if (p.id === 'apostar') {
+      const meu = await T.acaoUi.rolar(T.Dice.normalize({ dice: [{ sides: 20, count: 1 }], mod: 0 }), eu.name + ': aposta com Hyninn');
+      avisa('🎲 ' + eu.name + ' tirou ' + meu.total + '. Segredo do mestre (não conte antes da escolha): ' + d20() + '.');
+    } else if (p.id === 'macaco') {
+      poeEfeito(id, { nome: 'Forma de Macaco', macaco: true, skinAntes: eu.skin || '' });
+      T.mapUi.setSkin(id, 'macaco');
+      avisa('🐒 ' + eu.name + ' vira um macaquinho (acaba se atacar ou levar dano).');
+    } else if (p.id === 'melodia') {
+      const alvos = mapa().tokens.filter((t) => mesmoLado(t.id, id) && distancia(t, eu) <= 6 && !st(t.id).morto && st(t.id).hp && st(t.id).hp.cur < st(t.id).hp.max && (st(t.id).defesas || {}).cura !== 'fere').map((t) => t.id);
+      const v = await rola('1d6' + reforco, eu.name + ': ' + nome);
+      if (alvos.length) executa(plano('Melodia Curativa', { efeito: 'cura', alvos, dano: v }));
+    } else if (p.id === 'seta') executa(plano('Seta Infalível', { alvos: [alvo.id], dano: await rola('2d4+2', eu.name + ': ' + nome) }));
+    else if (p.id === 'toque') executa(plano('Toque Chocante (eletricidade)', { alvos: [alvo.id], dano: await rola('2d8+2' + reforco, eu.name + ': ' + nome), resist: { pericia: 'fortitude', efeito: 'metade' }, cd }));
+    else if (p.id === 'escorrega') emArea([alvo.x, alvo.y], 3).forEach((t) => { if (!resiste(t.id, 'reflexos', cd)) porEstado(t.id, { id: 'caido' }); });
+    else if (p.id === 'nevoa') emArea([alvo.x, alvo.y], 6).forEach((t) => porEstado(t.id, { id: 'camuflado' }));
+    else if (p.id === 'despedacar') {
+      const r = executa(plano('Despedaçar (impacto)', { alvos: [alvo.id], dano: await rola('1d8+2', eu.name + ': ' + nome), resist: { pericia: 'fortitude', efeito: 'metade' }, cd }));
+      const x = r.ok && r.alvos[0];
+      if (x && x.save && !x.save.passou) porEstado(alvo.id, { id: 'atordoado', rodadas: 1 });
+    } else if (p.id === 'fascinar') { if (!resiste(alvo.id, 'vontade', cd)) porEstado(alvo.id, { id: 'fascinado' }); }
+    else if (p.id === 'sortudo') await T.acaoUi.rolar(T.Dice.normalize({ dice: [{ sides: 20, count: 1 }], mod: 0 }), eu.name + ': Sortudo (rolar de novo)');
+    else if (p.id === 'torcida') poeEfeito(id, { nome: 'Torcida a favor', def: 2 });
     else if (p.id === 'veneno') poeEfeito(id, { nome: 'Veneno na arma', extra: '1d12', tipo: 'veneno', umaVez: true });
     else if (p.id === 'verao') poeEfeito(id, { nome: 'Aspecto do Verão', extra: '1d6', tipo: 'fogo', pmAoAcertar: 1 });
     else if (p.id === 'golpe') poeEfeito(id, { nome: 'Golpe Divino', atk: s.car || 0, extra: custo >= 3 ? '2d8' : '1d8', tipo: 'luz', corpo: true, umaVez: true });
@@ -402,8 +496,9 @@
       tiraEfeito(id, 'Juramento (Bravata)'); tiraEstado(id, 'desprevenido');
       poeEfeito(id, { nome: 'Bravata cumprida', atk: 2, margem: 2, fixo: true });
     } else if (p.id === 'inspiracao') {
-      mapa().tokens.filter((t) => mesmoLado(t.id, id) && distancia(t, eu) <= 6).forEach((t) => poeEfeito(t.id, { nome: 'Inspiração', atk: 1 + n }));
-      avisa('🎵 Aliados por perto ganham +' + (1 + n) + ' nos ataques.');
+      const bonusIns = (s.inspiracao || 1) + n;
+      mapa().tokens.filter((t) => mesmoLado(t.id, id) && distancia(t, eu) <= 6).forEach((t) => poeEfeito(t.id, { nome: 'Inspiração', atk: bonusIns }));
+      avisa('🎵 Aliados por perto ganham +' + bonusIns + ' nos ataques.');
     } else if (p.id === 'consagrar') {
       poeEfeito(id, { nome: 'Consagrar', consagra: { x: eu.x, y: eu.y, r: 6 } });
       avisa('✨ Área consagrada: curas a até 9 m deste ponto valem o máximo.');
@@ -434,6 +529,7 @@
     const t = tok(id);
     const s = st(id);
     if (!t || s.morto) return;
+    if ((s.efeitos || []).some((e) => e.ateProximaVez)) set(id, { efeitos: s.efeitos.filter((e) => !e.ateProximaVez) });
     if (s.hp && s.hp.cur > 0) {
       const aura = (s.efeitos || []).find((e) => e.auraCura);
       if (aura) {
@@ -456,5 +552,5 @@
     r.acabou.forEach((e) => avisa(nomeDe(id) + ' não está mais ' + CONDICOES[e.id].nome.toLowerCase() + '.'));
   }
 
-  T.Poderes = { usarAcao, gastarAcao, levantar, dadosDaCura, maximoDosDados, consagrado, emSolo, limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
+  T.Poderes = { fimDoMacaco, usarAcao, gastarAcao, levantar, dadosDaCura, maximoDosDados, consagrado, emSolo, limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
 })();

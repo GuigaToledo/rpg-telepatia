@@ -3,7 +3,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 globalThis.window = globalThis;
-for (const f of ['map-model', 'skins-data', 'skins']) require(path.join(__dirname, '..', 'js', f + '.js'));
+for (const f of ['map-model', 'skins-data', 'skins-extra-data', 'skins']) require(path.join(__dirname, '..', 'js', f + '.js'));
 const T = globalThis.Telepatia;
 let passed = 0;
 const test = (name, fn) => { try { fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FALHOU', name, '\n     ', e.stack); process.exitCode = 1; } };
@@ -69,3 +69,23 @@ test('token caído (down) é guardado, vale só booleano e passa pela neblina e 
 });
 
 console.log('\n' + passed + ' testes passaram.');
+
+// ---- desenhos novos e ícones de itens ----
+{
+  const e1 = require('assert');
+  require(path.join(__dirname, '..', 'js', 'itens.js'));
+  for (const [nome, id] of [['Macaco', 'macaco'], ['Urso-coruja', 'urso_coruja'], ['Montaria Sagrada', 'cavalo_sagrado'], ['Cavalo de guerra', 'cavalo'], ['Mímico', 'mimico'], ['Medusa', 'medusa'], ['Dragão Vermelho', 'dragao'], ['Rato Gigante', 'rato'], ['Elemental de Fogo', 'inv_fogo'], ['Sapo Atroz', 'sapo'], ['Lobos', 'lobo']]) e1.strictEqual(T.Skins.forName(nome), id, nome);
+  const I = T.Itens;
+  for (const [nome, arq] of [['Espada Curta', 'espada.webp'], ['Arco Longo', 'arco.svg'], ['Pistola Bucaneira', 'pistola.svg'], ['2 x Adaga', 'adaga.webp'], ['Machado de Guerra', 'machado_grande.webp'], ['Escudo de Mimico', 'escudo_mimico.webp'], ['Escudo Leve', 'escudo_redondo.webp'], ['Corda 10m', 'corda.svg'], ['1 poção de sono.', 'pocao.svg'], ['violino', 'violino.svg'], ['Mochilao', 'mochila.svg'], ['Veneno Peçonha Comum', 'veneno.svg'], ['Armadura de Couro Batido', 'armadura.svg'], ['coisa esquisita', 'item.svg']]) e1.strictEqual(I.arquivo(nome), arq, nome);
+  e1.strictEqual(I.icone('Mordida'), '');
+  const pasta = path.join(__dirname, '..', 'img', 'items');
+  for (const [, arq] of I.MAPA) if (arq) e1.ok(fs.existsSync(path.join(pasta, arq)), 'falta o desenho ' + arq);
+  e1.ok(fs.existsSync(path.join(pasta, 'item.svg')));
+  console.log('ok   desenhos novos pelo nome e todo ícone de item existe');
+}
+
+{
+  const f1 = require('assert');
+  for (const [nome, id] of [['Lobo-das-Cavernas', 'lobo'], ['Dragão-Rei', 'dragao'], ['Centopeia-dragão', 'lagarta'], ['Guerreiro de Chifres', 'minotauro'], ['Sargento-mor', 'npc_guarda'], ['Nagah Mística', 'cobra'], ['Otyugh', 'lula'], ['Urso-coruja', 'urso_coruja']]) f1.strictEqual(T.Skins.forName(nome), id, nome);
+  console.log('ok   monstros do livro com nomes próprios também têm desenho');
+}

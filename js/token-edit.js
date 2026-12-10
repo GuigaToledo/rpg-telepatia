@@ -191,6 +191,7 @@
         const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Tirar o item'; del.addEventListener('click', () => { cur.items.splice(i, 1); save(); render(); });
         r.append(nome, q, del);
         list.append(r);
+        if (T.Itens) T.Itens.junto(nome);
       });
     };
     const add = el('button', 'btn small', '+ Item'); add.type = 'button';
