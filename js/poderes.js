@@ -42,10 +42,10 @@
   }
   // Soma dos bônus ativos (magias e habilidades ligadas).
   function somaEfeitos(efeitos, corpoACorpo) {
-    const r = { def: 0, atk: 0, saves: 0, extras: [] };
+    const r = { def: 0, atk: 0, saves: 0, margem: 0, extras: [] };
     (efeitos || []).forEach((e) => {
       if (e.corpo && !corpoACorpo) return;
-      r.def += e.def || 0; r.atk += e.atk || 0; r.saves += e.saves || 0;
+      r.def += e.def || 0; r.atk += e.atk || 0; r.saves += e.saves || 0; r.margem += e.margem || 0;
       if (e.extra) r.extras.push(e);
     });
     return r;
@@ -68,6 +68,15 @@
   }
   // Sobe um passo do dado de dano (1d6 -> 1d8), como "Abusar dos Fracos".
   const passoAcima = (dados) => String(dados || '').replace(/d(4|6|8|10)(?!\d)/, (m, n) => 'd' + ({ 4: 6, 6: 8, 8: 10, 10: 12 })[n]);
+  // Maior resultado possível de uma conta de dados ("2d8+2+1d8+1" -> 27): é o que a cura vale em área consagrada.
+  function maximoDosDados(texto) {
+    let total = 0;
+    String(texto || '').replace(/\s+/g, '').replace(/([+-]?)(\d+)(?:d(\d+))?/g, (m, sinal, n, lados) => { total += (sinal === '-' ? -1 : 1) * Number(n) * (lados ? Number(lados) : 1); return m; });
+    return total;
+  }
+  // A posição está dentro de alguma área consagrada? efeitos = os efeitos de todos os tokens.
+  const consagrado = (pos, efeitos) => (efeitos || []).some((e) => e.consagra && Math.max(Math.abs(pos.x - e.consagra.x), Math.abs(pos.y - e.consagra.y)) <= e.consagra.r);
+
   // Flanquear: um aliado do atacante está colado no alvo, do lado oposto.
   function flanqueia(atacante, alvo, aliados) {
     const dx = Math.sign(atacante.x - alvo.x), dy = Math.sign(atacante.y - alvo.y);
@@ -107,7 +116,17 @@
     { id: 'cranio', nome: 'Crânio Voador', pm: 2, alvo: 'inimigo', dica: '2º círculo. 4d8+4 de trevas (Fortitude metade); quem falhar fica abalado. Cada adicional (+2 PM): +1d8+1', mais: { pm: 2, dados: '1d8+1' } },
     { id: 'escuridao', nome: 'Escuridão', pm: 1, alvo: 'inimigo', dica: 'área de 6 m: todos dentro ficam camuflados' },
     { id: 'companheiro', nome: 'Companheiro Animal', rotulo: 'Chamar o Lobo Gigante', pm: 0, alvo: 'eu', dica: 'põe o companheiro no mapa (mordida 1d6+5)' },
-    { id: 'zumbi', nome: 'Zumbificar', pm: 3, alvo: 'inimigo', dica: 'reanima um alvo caído ao seu lado como parceiro' },
+    { id: 'zumbi', nome: 'Zumbificar', pm: 3, alvo: 'inimigo', dica: 'o alvo caído ao seu lado levanta como zumbi seu, com os PV e os ataques que tinha' },
+    { id: 'montar', nome: 'Companheiro Animal', rotulo: 'Montar / desmontar o lobo', pm: 0, alvo: 'aliado', dica: 'o alvo sobe no lobo (ou desce); quem monta anda junto' },
+    { id: 'duplicata', nome: 'Duplicata Ilusória', pm: 5, alvo: 'eu', dica: 'uma cópia sua que ataca com as suas armas; não usa magia e golpes a atravessam' },
+    { id: 'linguada', nome: 'Linguada', rotulo: 'Linguada do Mímico (agarra)', pm: 0, alvo: 'inimigo', dica: 'a língua do escudo agarra um alvo em alcance curto (teste de ataque)' },
+    { id: 'bravata', nome: 'Bravata Imprudente', rotulo: 'Bravata: jurar vencer', pm: 0, alvo: 'eu', dica: 'luta de guarda aberta (desprevenido) o combate todo; se vencer, use "Bravata cumprida"' },
+    { id: 'bravataok', nome: 'Bravata Imprudente', rotulo: 'Bravata cumprida', pm: 0, alvo: 'eu', dica: '+2 nos ataques e +2 na margem de ameaça até o fim da aventura' },
+    { id: 'inspiracao', nome: 'Inspiração', pm: 2, alvo: 'eu', dica: 'você e aliados em alcance curto: +1 nos ataques (um adicional de +2 PM: +2)', mais: { pm: 2, max: 1 } },
+    { id: 'consagrar', nome: 'Consagrar', pm: 1, alvo: 'eu', dica: 'área de 9 m ao seu redor: toda cura ali vale o máximo, sem rolar' },
+    { id: 'visao', nome: 'Visão Mística', pm: 1, alvo: 'eu', dica: 'revela seres invisíveis a até 9 m e aponta itens mágicos escondidos' },
+    { id: 'fogomover', nome: 'Controlar Fogo', rotulo: 'Controlar Fogo: passar nos inimigos', pm: 2, alvo: 'inimigo', dica: 'leva o fogo até o alvo: inimigos a 3 m testam Reflexos ou pegam fogo' },
+    { id: 'fogoapagar', nome: 'Controlar Fogo', rotulo: 'Controlar Fogo: apagar', pm: 2, alvo: 'inimigo', dica: 'apaga as chamas de alguém, ou desfaz um elemental de fogo' },
   ];
   const escapa = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // O poder está na ficha? Pelo nome de uma magia, ou escrito no começo de uma linha dos textos.
@@ -131,7 +150,7 @@
   function daFicha(sheet) {
     const X = T.T20;
     const textos = Object.values(sheet.textos || {}).join('\n');
-    const base = daTexto((sheet.magias || []).map((m) => m.nome), textos);
+    const base = daTexto((sheet.magias || []).map((m) => m.nome).concat((sheet.ataques || []).map((a) => a.nome)), textos);
     const mod = (a) => (sheet.atributos && sheet.atributos[a] ? sheet.atributos[a].mod | 0 : 0);
     const nivel = Math.max(1, Number(sheet.nivel) || 1);
     const efeitos = [];
@@ -186,6 +205,15 @@
     return v;
   }
 
+  const todosEfeitos = () => { const m = mapa(); return m ? m.tokens.reduce((l, t) => l.concat(st(t.id).efeitos || []), []) : []; };
+  const emSolo = (id) => { const t = tok(id); return !!t && consagrado(t, todosEfeitos()); };
+  // Cura: em área consagrada vale o máximo, sem rolar.
+  const rolaCura = async (dados, alvoId, titulo) => {
+    if (!emSolo(alvoId)) return rola(dados, titulo);
+    avisa('✨ Solo consagrado: a cura vale o máximo.');
+    return maximoDosDados(dados);
+  };
+
   const d20 = () => { const u = crypto.getRandomValues(new Uint32Array(1))[0]; return (u % 20) + 1; };
   const rola = async (dados, titulo) => (await T.acaoUi.rolar(T.T20.parseDados(dados), titulo)).total;
   const resiste = (id, pericia, cd) => {
@@ -198,17 +226,18 @@
   const plano = (titulo, extra) => Object.assign({ titulo, efeito: 'dano', alvos: [], area: null, centro: null, resist: null, cd: null, ataque: null, dano: 0, danoCrit: 0, fxTexto: titulo }, extra);
 
   // Chama um aliado (companheiro ou zumbi) para o mapa, ao lado do dono.
-  function chamar(donoId, nome, pv, ataque, skin) {
+  function chamar(donoId, nome, d) {
     T.mapUi.removeByName(nome);
     const novo = T.mapUi.addToken(nome);
-    if (!novo) return false;
+    if (!novo) return '';
     const dono = tok(donoId);
-    set(novo, { hp: { cur: pv, max: pv }, defense: st(donoId).defense || 12, ataques: [ataque], aliado: doGrupo(donoId) });
-    T.mapUi.setSkin(novo, skin);
+    set(novo, Object.assign({ hp: { cur: d.pv, max: d.pv }, defense: d.def || st(donoId).defense || 12, ataques: d.ataques, aliado: doGrupo(donoId), pc: false }, d.extra || {}));
+    T.mapUi.setSkin(novo, d.skin);
+    if (d.size > 1) T.mapUi.setSize(novo, d.size);
     for (const d of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [0, 2]]) {
       if (dono && T.mapUi.applyMove(novo, dono.x + d[0], dono.y + d[1]).ok) break;
     }
-    return true;
+    return novo;
   }
 
   const chaveDoTurno = () => (T.mapUi && T.mapUi.turnKey ? T.mapUi.turnKey() : '');
@@ -231,9 +260,9 @@
     if (somaEstados(s.estados, true).semAcao) return { ok: false, why: eu.name + ' está atordoado e não pode agir' };
     const nivel = s.nivel || 1;
     const pm = s.pm || { cur: 0, max: 0 };
-    const n = p.mais ? Math.max(0, Math.min(20, vezes | 0)) : 0; // adicionais comprados
+    const n = p.mais ? Math.max(0, Math.min(p.mais.max || 20, vezes | 0)) : 0; // adicionais comprados
     let custo = p.pm + (p.mais ? p.mais.pm * n : 0);
-    const reforco = p.mais ? ('+' + p.mais.dados).repeat(n) : '';
+    const reforco = p.mais && p.mais.dados ? ('+' + p.mais.dados).repeat(n) : '';
     if (p.id === 'golpe' && nivel >= 5) custo = Math.min(3, pm.cur) < 3 ? 2 : 3;
     const cabe = gastarPm(id, custo, false);
     if (!cabe.ok) return cabe;
@@ -246,6 +275,9 @@
       if (!ve.ok) return { ok: false, why: ve.why };
     }
     if (p.id === 'zumbi' && !(alvo.down && distancia(eu, alvo) <= 1)) return { ok: false, why: 'precisa de um alvo caído ao seu lado' };
+    const lobo = () => { const m = mapa(); return m ? m.tokens.find((t) => t.name === ('Lobo de ' + eu.name).slice(0, 40)) : null; };
+    if (p.id === 'montar' && !lobo()) return { ok: false, why: 'chame o lobo primeiro' };
+    if (p.id === 'bravataok' && !(s.efeitos || []).some((e) => e.juramento)) return { ok: false, why: 'primeiro jure vencer' };
     const cd = s.cdMagia || 10 + Math.floor(nivel / 2);
     gastarPm(id, custo, true);
     if (p.umaVez) set(id, { usados: (st(id).usados || []).concat(p.id) });
@@ -263,8 +295,8 @@
     else if (p.id === 'julgamento') porEstado(alvo.id, { id: 'julgado', por: id });
     else if (p.id === 'auracura') poeEfeito(id, { nome: 'Aura de Cura', auraCura: 5 + (s.car || 0) });
     else if (p.id === 'aurasagrada') poeEfeito(id, { nome: 'Aura Sagrada', auraSaves: s.car || 0 });
-    else if (p.id === 'maos') executa(plano('Cura pelas Mãos', { efeito: 'cura', alvos: [alvo.id], dano: await rola('4d6+2' + reforco, eu.name + ': ' + nome) }));
-    else if (p.id === 'curar') executa(plano('Curar Ferimentos', { efeito: 'cura', alvos: [alvo.id], dano: await rola('2d8+2' + reforco, eu.name + ': ' + nome) }));
+    else if (p.id === 'maos') executa(plano('Cura pelas Mãos', { efeito: 'cura', alvos: [alvo.id], dano: await rolaCura('4d6+2' + reforco, alvo.id, eu.name + ': ' + nome) }));
+    else if (p.id === 'curar') executa(plano('Curar Ferimentos', { efeito: 'cura', alvos: [alvo.id], dano: await rolaCura('2d8+2' + reforco, alvo.id, eu.name + ': ' + nome) }));
     else if (p.id === 'olhar') { if (!resiste(alvo.id, 'fortitude', cd)) porEstado(alvo.id, { id: 'atordoado', rodadas: 1 }); }
     else if (p.id === 'teia') { emArea([alvo.x, alvo.y], 3).forEach((t) => { if (!resiste(t.id, 'reflexos', cd)) porEstado(t.id, { id: 'enredado' }); }); }
     else if (p.id === 'amedrontar') {
@@ -283,8 +315,64 @@
         emArea([alvo.x, alvo.y], 3).filter((t) => t.id !== alvo.id && !mesmoLado(t.id, id)).forEach((t) => porEstado(t.id, { id: 'abalado' }));
       }
     } else if (p.id === 'escuridao') emArea([alvo.x, alvo.y], 6).forEach((t) => porEstado(t.id, { id: 'camuflado' }));
-    else if (p.id === 'companheiro') { if (!chamar(id, ('Lobo de ' + eu.name).slice(0, 40), 20, { nome: 'Mordida', bonus: 8, dados: '1d6+5', critico: '', alcance: 'corpo a corpo' }, 'lobo')) return { ok: false, why: 'sem lugar no mapa' }; }
-    else if (p.id === 'zumbi') { if (!chamar(id, ('Zumbi de ' + eu.name).slice(0, 40), 20, { nome: 'Pancada', bonus: 6, dados: '1d6+3', critico: '', alcance: 'corpo a corpo' }, 'zumbi')) return { ok: false, why: 'sem lugar no mapa' }; }
+    else if (p.id === 'companheiro') { // lobo grande (PV e Defesa do lobo-das-cavernas do manual), com a mordida da ficha
+      if (!chamar(id, ('Lobo de ' + eu.name).slice(0, 40), { pv: 73, def: 19, size: 2, skin: 'lobo', ataques: [{ nome: 'Mordida', bonus: 13, dados: '1d6+5', critico: '', alcance: 'corpo a corpo' }] })) return { ok: false, why: 'sem lugar no mapa' };
+    } else if (p.id === 'montar') {
+      const montaria = lobo();
+      if (st(alvo.id).montaria) { set(alvo.id, { montaria: '' }); avisa(alvo.name + ' desce do lobo.'); }
+      else if (alvo.id === montaria.id) return { ok: false, why: 'escolha quem vai montar' };
+      else { set(alvo.id, { montaria: montaria.id }); T.mapUi.applyMove(alvo.id, montaria.x, montaria.y); avisa('🐺 ' + alvo.name + ' monta no lobo.'); }
+    } else if (p.id === 'zumbi') { // levanta com a força e os PV que tinha em vida
+      const era = st(alvo.id);
+      const pv = era.hp ? era.hp.max : 10;
+      const ataques = (era.ataques || []).map((a) => Object.assign({}, a));
+      const skin = alvo.skin || 'zumbi', size = alvo.size || 1;
+      T.mapUi.removeById(alvo.id);
+      if (!chamar(id, ('Zumbi de ' + eu.name).slice(0, 40), { pv, def: era.defense, ataques, skin, size, extra: { attrs: era.attrs, saves: era.saves, estados: [], efeitos: [] } })) return { ok: false, why: 'sem lugar no mapa' };
+      avisa('🧟 ' + alvo.name + ' levanta como zumbi de ' + eu.name + ' (' + pv + ' PV).');
+    } else if (p.id === 'duplicata') {
+      const copia = (s.ataques || []).map((a) => Object.assign({}, a));
+      if (!chamar(id, ('Duplicata de ' + eu.name).slice(0, 40), { pv: s.hp ? s.hp.max : 1, def: s.defense, ataques: copia, skin: eu.skin, extra: { intangivel: true, saves: s.saves, poderes: [] } })) return { ok: false, why: 'sem lugar no mapa' };
+    } else if (p.id === 'linguada') {
+      const ve = T.Los.attackCheck(mapa(), eu, alvo, 9);
+      if (!ve.ok) return { ok: false, why: ve.why };
+      const escudo = (s.ataques || []).find((a) => /mimico/.test(norm(a.nome)));
+      const bonus = escudo ? escudo.bonus | 0 : 0;
+      const r = await T.acaoUi.rolar(T.Dice.normalize({ dice: [{ sides: 20, count: 1 }], mod: Math.max(-99, Math.min(99, bonus)) }), eu.name + ': linguada do mímico');
+      const natural = r.info ? r.info.natural : 0;
+      if (natural === 20 || (natural !== 1 && r.total >= T.combatUi.defenseOf(alvo.id) + modDefesa(alvo.id, false))) porEstado(alvo.id, { id: 'agarrado' });
+      else avisa('A língua não alcança ' + alvo.name + '.');
+    } else if (p.id === 'bravata') {
+      poeEfeito(id, { nome: 'Juramento (Bravata)', juramento: true });
+      porEstado(id, { id: 'desprevenido' });
+    } else if (p.id === 'bravataok') {
+      tiraEfeito(id, 'Juramento (Bravata)'); tiraEstado(id, 'desprevenido');
+      poeEfeito(id, { nome: 'Bravata cumprida', atk: 2, margem: 2, fixo: true });
+    } else if (p.id === 'inspiracao') {
+      mapa().tokens.filter((t) => mesmoLado(t.id, id) && distancia(t, eu) <= 6).forEach((t) => poeEfeito(t.id, { nome: 'Inspiração', atk: 1 + n }));
+      avisa('🎵 Aliados por perto ganham +' + (1 + n) + ' nos ataques.');
+    } else if (p.id === 'consagrar') {
+      poeEfeito(id, { nome: 'Consagrar', consagra: { x: eu.x, y: eu.y, r: 6 } });
+      avisa('✨ Área consagrada: curas a até 9 m deste ponto valem o máximo.');
+    } else if (p.id === 'visao') {
+      const achados = mapa().tokens.filter((t) => t.hidden && distancia(t, eu) <= 6);
+      achados.forEach((t) => T.mapUi.reveal(t.id));
+      const itens = T.mapUi.marksNear ? T.mapUi.marksNear(eu.x, eu.y, 6) : [];
+      avisa('👁 Visão Mística: ' + (achados.length ? 'surgem ' + achados.map((t) => t.name).join(', ') : 'nenhum ser invisível por perto') + (itens.length ? '. Sinais de magia: ' + itens.join(', ') : '') + '.');
+    } else if (p.id === 'fogomover') {
+      emArea([alvo.x, alvo.y], 3).filter((t) => !mesmoLado(t.id, id)).forEach((t) => {
+        if ((st(t.id).defesas || {}).fogo) { avisa(t.name + ' não pega fogo.'); return; }
+        if (!resiste(t.id, 'reflexos', cd)) porEstado(t.id, { id: 'emchamas' });
+      });
+      T.mapUi.showBlast && T.mapUi.showBlast({ titulo: 'Controlar Fogo', area: { forma: 'esfera', metros: 3 }, origem: [eu.x, eu.y], centro: [alvo.x, alvo.y], cellM: mapa().grid.cell, labels: [], lines: [], fx: 'chamas', from: null });
+    } else if (p.id === 'fogoapagar') {
+      if (/elemental de fogo|monstro de fogo/.test(norm(alvo.name)) || /^inv_(fogo|lava|fus_fogo)$/.test(alvo.skin || '')) {
+        const h = st(alvo.id).hp;
+        set(alvo.id, { hp: { cur: 0, max: h ? h.max : 1 } });
+        T.mapUi.downed(alvo.id);
+        avisa('💨 ' + eu.name + ' apaga ' + alvo.name + '.');
+      } else { tiraEstado(alvo.id, 'emchamas'); avisa('💨 As chamas de ' + alvo.name + ' se apagam.'); }
+    }
     return { ok: true };
   }
 
@@ -315,5 +403,5 @@
     r.acabou.forEach((e) => avisa(nomeDe(id) + ' não está mais ' + CONDICOES[e.id].nome.toLowerCase() + '.'));
   }
 
-  T.Poderes = { limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
+  T.Poderes = { maximoDosDados, consagrado, emSolo, limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
 })();

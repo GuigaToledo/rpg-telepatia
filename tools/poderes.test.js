@@ -57,7 +57,7 @@ test('passo acima no dado de dano', () => {
 
 test('poderes saem da ficha pelo nome da magia ou do começo da linha; citação no meio da frase não conta', () => {
   const lyra = P.daTexto(['Curar Ferimentos', 'Campo de Força', 'Forma Selvagem'], 'Natureza Venenosa.\n Você recebe resistência.\n  Olhar Atordoante.\n     Você pode.\n  Teia \n cria fibras\n  Aspecto do Verão. \n Companheiro Animal (Lobo Gigante)');
-  assert.deepStrictEqual(lyra.poderes.sort(), ['campo', 'companheiro', 'curar', 'olhar', 'teia', 'veneno', 'verao']);
+  assert.deepStrictEqual(lyra.poderes.sort(), ['campo', 'companheiro', 'curar', 'montar', 'olhar', 'teia', 'veneno', 'verao']);
   const cav = P.daTexto(['Golpe Divino.'], 'Aura Sagrada.\n 1 PM\n2 PM | Julgamento Divino: Salvação.\n3 PM | Aura de Cura.\n1 PM | Cura pelas Mãos.\nCoragem Total - Valkaria\n Por exemplo, Curar Ferimentos cura 18.');
   assert.deepStrictEqual(cav.poderes.sort(), ['auracura', 'aurasagrada', 'golpe', 'julgamento', 'maos']);
   assert.strictEqual(cav.semMedo, true);
@@ -81,4 +81,21 @@ console.log('\n' + passed + ' testes passaram.');
   a8.ok(P.cabeNoTurno(dois.conta, '2:a', 5, 5).ok, 'turno novo zera');
   a8.ok(P.cabeNoTurno(dois.conta, '', 5, 5).ok, 'fora de combate cada uso conta sozinho');
   console.log('ok   o combo do turno não passa do limite');
+}
+
+// ---- regras da mesa: consagrar, bravata e poderes novos ----
+{
+  const a9 = require('assert');
+  a9.strictEqual(P.maximoDosDados('2d8+2'), 18);
+  a9.strictEqual(P.maximoDosDados('2d8+2+1d8+1'), 27);
+  a9.strictEqual(P.maximoDosDados('4d6+2'), 26);
+  const ef = [{ consagra: { x: 10, y: 10, r: 6 } }];
+  a9.ok(P.consagrado({ x: 16, y: 10 }, ef));
+  a9.ok(!P.consagrado({ x: 17, y: 10 }, ef));
+  a9.ok(!P.consagrado({ x: 10, y: 10 }, []));
+  a9.strictEqual(P.somaEfeitos([{ nome: 'Bravata cumprida', atk: 2, margem: 2 }, { nome: 'Inspiração', atk: 1 }], true).atk, 3);
+  a9.strictEqual(P.somaEfeitos([{ margem: 2 }], true).margem, 2);
+  const d = P.daTexto(['Duplicata Ilusória (ja que vc)', 'linguada', 'Controlar Fogo', 'Visão Mística'], 'Consagrar\n Área\n Inspiração. \n  2 PM\n Bravata Imprudente\n Companheiro Animal (Lobo Gigante)');
+  ['duplicata', 'linguada', 'fogomover', 'fogoapagar', 'visao', 'consagrar', 'inspiracao', 'bravata', 'bravataok', 'companheiro', 'montar'].forEach((id) => a9.ok(d.poderes.includes(id), id));
+  console.log('ok   consagrar maximiza, bravata aumenta a margem, poderes novos saem da ficha');
 }

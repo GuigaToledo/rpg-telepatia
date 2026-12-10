@@ -442,6 +442,7 @@
   function enviarAcao(par, rolls) {
     if (souMestre()) {
       const plano = Object.assign({}, par, { dano: rolls.dano ? rolls.dano.total : 0 });
+      if (par.efeito === 'cura' && rolls.dano && rolls.dano.spec) plano.curaMaxima = rolls.dano.spec.dice.reduce((n, g) => n + g.count * g.sides, 0) + (rolls.dano.spec.mod || 0);
       if (rolls.ataque) plano.ataque = { total: rolls.ataque.total, natural: rolls.ataque.info ? rolls.ataque.info.natural : 0, margem: rolls.ataque.info ? rolls.ataque.info.margin : 20 };
       if (rolls.danoCrit) plano.danoCrit = rolls.danoCrit.total;
       const res = T.acaoUi.executar(plano, t.nome || 'Personagem');

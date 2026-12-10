@@ -120,6 +120,9 @@
       if (plano.ataque && a.acertou && a.delta < 0 && T.Poderes && T.Poderes.somaEstados(st.estados, true).falha && d20() <= T.Poderes.somaEstados(st.estados, true).falha) {
         a.acertou = false; a.delta = 0; txt += ' A camuflagem faz o golpe falhar.';
       }
+      if (st.intangivel && a.delta < 0) { a.delta = 0; txt += ' É uma ilusão: o golpe atravessa.'; }
+      // solo consagrado: a cura vale o máximo
+      if (a.delta > 0 && plano.curaMaxima > a.delta && T.Poderes && T.Poderes.emSolo(a.id)) { txt += ' Solo consagrado: cura máxima (' + plano.curaMaxima + ').'; a.delta = plano.curaMaxima; }
       if (st.evasao && a.save && a.save.passou && a.save.pericia === 'reflexos' && a.delta < 0) { a.delta = 0; txt += ' Evasão: não sofre nada.'; }
       if (a.delta) {
         const def = T.Acao.comDefesas(a.delta, T.Acao.tipoDeDano(plano.tipoDano) || T.Acao.tipoDeDano(plano.titulo), st.defesas);
@@ -202,6 +205,7 @@
     const aliados = P ? s.tokens.filter((t) => t.id !== de.id && P.mesmoLado(t.id, de.id) && !t.down) : [];
     const flanco = corpo && P && P.flanqueia(de, alvo, aliados) ? 2 : 0;
     const mod = Math.max(-99, Math.min(99, (ataque.bonus | 0) + estados.atk + bonus.atk + flanco));
+    crit.margem = Math.max(2, crit.margem - (bonus.margem || 0));
     const atk = await rolar(D.normalize({ dice: [{ sides: 20, count: 1 }], mod, crit: crit.margem }), quem + ' (ataque' + (flanco ? ', flanqueando' : '') + ')');
     const natural = atk.info ? atk.info.natural : 0;
     const dele = T.combatUi.getStats(alvoId) || {};
