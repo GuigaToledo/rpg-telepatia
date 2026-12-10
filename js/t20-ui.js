@@ -657,6 +657,12 @@
     const id = T.mapUi.addToken(t.nome || 'NPC');
     if (!id) { msg('Não deu para criar o token (sem mapa ou sem lugar).'); return; }
     const s = X.toSimple(t);
+    // desenho do token: pelo nome (monstros) ou, para um personagem, pela classe
+    if (T.Skins && T.mapUi.setSkin) {
+      const classe = String(t.classe || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const porClasse = /arcanista|feiticeiro|mago/.test(classe) ? 'mago_negro' : /druida/.test(classe) ? 'druida' : /paladino|cavaleiro|guerreiro/.test(classe) ? 'cavaleiro' : 'heroi';
+      T.mapUi.setSkin(id, T.Skins.forName(t.nome) || porClasse);
+    }
     const pod = T.Poderes ? T.Poderes.daFicha(t) : {};
     const ataques = t.ataques.filter((a) => X.parseDados(a.dano) && !(/^gelo\b/i.test(a.nome) && /^\s*\+/.test(a.dano))).slice(0, 8).map((a) => ({ nome: a.nome, bonus: X.ataqueBonus(t, a), dados: a.dano.replace(/[()\s]/g, ''), critico: a.critico || '', alcance: a.alcance || '', tipo: a.tipo || '' }));
     const textos = Object.values(t.textos || {}).join('\n\n');
