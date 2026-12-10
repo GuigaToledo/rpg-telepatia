@@ -112,5 +112,19 @@
     return { celulas, alvos: out };
   }
 
-  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm };
+  // Fogo: o que está no NOME do ataque/magia (a descrição não vale: muitas citam fogo só como opção).
+  const ehFogo = (titulo) => /\b(fogo|chamas?|flamejante|incendi\w*)\b/.test(norm(titulo || ''));
+  // O que a ficha diz sobre fogo: 'cura' (imune e cura metade do dano), 'imune' ou '' (normal).
+  function reacaoAoFogo(textoDaFicha) {
+    const s = norm(textoDaFicha || '');
+    if (/cura\s+(a\s+)?metade\s+do\s+dano\s+(de\s+)?fogo/.test(s)) return 'cura';
+    return /imun\w*\s+(a|ao|contra)\s+(dano\s+de\s+)?fogo/.test(s) ? 'imune' : '';
+  }
+  // Mudança de PV depois da reação: dano de fogo em quem é imune vira 0, ou cura de metade.
+  function comFogo(delta, reacao) {
+    if (!(delta < 0) || (reacao !== 'cura' && reacao !== 'imune')) return delta;
+    return reacao === 'cura' ? Math.floor(-delta / 2) : 0;
+  }
+
+  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, ehFogo, reacaoAoFogo, comFogo };
 })();

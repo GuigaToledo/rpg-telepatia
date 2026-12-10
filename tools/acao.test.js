@@ -100,3 +100,19 @@ test('cura sobe PV; efeito sem dano só marca afetado; cone usa a origem', () =>
 });
 
 console.log(passed + ' testes ok');
+
+// ---- reação ao fogo ----
+{
+  const assert2 = require('assert');
+  const A = globalThis.Telepatia.Acao;
+  assert2.strictEqual(A.reacaoAoFogo('Imunidade ao Fogo - Cura metade do dano de Fogo'), 'cura');
+  assert2.strictEqual(A.reacaoAoFogo('Você é imune a fogo.'), 'imune');
+  assert2.strictEqual(A.reacaoAoFogo('Imunidade a Veneno'), '');
+  assert2.ok(A.ehFogo('Bola de Fogo') && A.ehFogo('Sopro de fogo') && A.ehFogo('Explosão de Chamas'));
+  assert2.ok(!A.ehFogo('Raio Poderoso') && !A.ehFogo('Mordida'));
+  assert2.strictEqual(A.comFogo(-17, 'cura'), 8);
+  assert2.strictEqual(A.comFogo(-17, 'imune'), 0);
+  assert2.strictEqual(A.comFogo(-17, ''), -17);
+  assert2.strictEqual(A.comFogo(10, 'cura'), 10);
+  console.log('ok   dano de fogo em quem é imune vira 0 ou cura metade');
+}

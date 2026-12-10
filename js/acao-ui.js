@@ -34,6 +34,11 @@
     linhas.push('✨ ' + nome + ' usa ' + plano.titulo + (plano.area ? ' (área: ' + plano.area.forma + ' de ' + plano.area.metros + ' m)' : '') + ':');
     r.alvos.forEach((a) => {
       let txt = a.linha;
+      const st = a.delta < 0 && T.Acao.ehFogo(plano.titulo) ? T.combatUi.getStats(a.id) : null;
+      if (st && st.fogo) {
+        a.delta = T.Acao.comFogo(a.delta, st.fogo);
+        txt += a.delta > 0 ? ' 🔥 Imune a fogo: não sofre dano e recupera ' + a.delta + ' PV.' : ' 🔥 Imune a fogo: não sofre dano.';
+      }
       if (a.delta) {
         const res = T.combatUi.applyHp(a.id, a.delta, nome + ' · ' + plano.titulo);
         if (res) txt += ' (' + res.cur + '/' + res.max + ' PV)';

@@ -260,6 +260,7 @@
       defense: Number.isFinite(s.defense) ? s.defense : prev.defense, attrs: Object.assign({}, prev.attrs, s.attrs || {}), conditions: Array.isArray(s.conditions) ? s.conditions : (prev.conditions || []),
       items: Array.isArray(s.items) ? s.items : prev.items, notes: typeof s.notes === 'string' ? s.notes : prev.notes, fichaId: typeof s.fichaId === 'string' ? s.fichaId : prev.fichaId,
       saves: s.saves && typeof s.saves === 'object' ? s.saves : prev.saves, ataques: Array.isArray(s.ataques) ? s.ataques : prev.ataques,
+      fogo: typeof s.fogo === 'string' ? s.fogo : (prev.fogo || ''), // 'cura' | 'imune' | '' (dano de fogo)
     };
     saveStats();
     if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw(); // os medidores do mapa acompanham

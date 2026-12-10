@@ -69,6 +69,13 @@
       numField('PM máx.', () => cur.pm.max, (v) => { cur.pm.max = Math.max(0, v); }, 0, 9999),
       numField('Defesa', () => cur.defense, (v) => { cur.defense = Math.max(0, Math.min(99, v)); }, 0, 99));
     nums.append(g);
+    const fl = el('label', 't20-lab');
+    const fs = el('select'); fs.setAttribute('aria-label', 'Contra fogo');
+    [['', 'Dano normal'], ['imune', 'Imune'], ['cura', 'Imune e cura metade']].forEach(([v, n]) => { const o = el('option', '', n); o.value = v; fs.append(o); });
+    fs.value = (T.combatUi.getStats(tokenId) || {}).fogo || '';
+    fs.addEventListener('change', () => T.combatUi.setStats(tokenId, { fogo: fs.value }));
+    fl.append(el('span', '', 'Contra fogo'), fs);
+    nums.append(fl);
 
     const at = box('Atributos (modificadores)');
     const ga = el('div', 'tok-grid');

@@ -617,7 +617,7 @@
     const id = T.mapUi.addToken(t.nome || 'NPC');
     if (!id) { msg('Não deu para criar o token (sem mapa ou sem lugar).'); return; }
     const s = X.toSimple(t);
-    T.combatUi.setStats(id, { hp: s.hp, pm: s.pm, defense: s.defense, attrs: s.attrs });
+    T.combatUi.setStats(id, { hp: s.hp, pm: s.pm, defense: s.defense, attrs: s.attrs, fogo: T.Acao.reacaoAoFogo(Object.values(t.textos || {}).join(' ')) });
     msg('Token criado com os números da ficha (PV, PM e defesa no combate).');
   }
 
