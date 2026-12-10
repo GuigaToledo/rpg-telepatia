@@ -675,3 +675,8 @@ body.mini #map-panel, body.theater #map-panel { display: none !important; }
 .tok .tok-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .tok [hidden] { display: none !important; }
 @media (max-width: 720px) { .tok .tok-row { grid-template-columns: minmax(0, 1fr); } }
+
+#map-light-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#map-light-row[hidden] { display: none; }
+#map-light-row select, #map-token-skin { width: auto; height: 30px; padding: 0 6px; }
+#map-light-row input[type=text] { width: 110px; height: 30px; }

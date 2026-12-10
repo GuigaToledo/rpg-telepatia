@@ -24,8 +24,8 @@
     explosao:  { dur: 1.1, n: 110, color: [[255, 200, 60], [255, 110, 30], [255, 255, 220]], speed: [90, 300], dir: 0, spread: 360, gravity: 40, size: [3, 9], shape: 'circle', fade: true, ring: true },
     escudo:    { dur: 1.4, n: 40, color: [[110, 200, 255], [180, 230, 255]], speed: [0, 0], dir: 0, spread: 0, gravity: 0, size: [3, 4], shape: 'orbit', fade: true, ring: true },
     // Inspirados nas magias do jogo Arson (chão em chamas, tornado, raízes, chuva de raios), refeitos em Canvas simples.
-    chamas:    { dur: 2.2, n: 34, color: [[220, 50, 20], [255, 140, 30], [255, 225, 110]], speed: [0, 0], dir: -90, spread: 0, gravity: 0, size: [14, 30], shape: 'flame', fade: true, wide: 46 },
-    tornado:   { dur: 2.2, n: 70, color: [[225, 235, 235], [170, 190, 195], [120, 140, 150]], speed: [0, 0], dir: 0, spread: 0, gravity: 0, size: [3, 7], shape: 'swirl', fade: true },
+    chamas:    { dur: 2.2, n: 40, color: [[220, 50, 20], [255, 140, 30], [255, 225, 110]], speed: [0, 0], dir: -90, spread: 0, gravity: 0, size: [24, 46], shape: 'flame', fade: true, wide: 46 },
+    tornado:   { dur: 2.2, n: 110, color: [[225, 235, 235], [170, 190, 195], [120, 140, 150]], speed: [0, 0], dir: 0, spread: 0, gravity: 0, size: [5, 11], shape: 'swirl', fade: true },
     raizes:    { dur: 2.0, n: 16, color: [[90, 150, 50], [60, 110, 35], [130, 95, 50]], speed: [0, 0], dir: -90, spread: 0, gravity: 0, size: [3, 5], shape: 'root', fade: true, wide: 44 },
     tempestade: { dur: 1.6, n: 60, color: [[255, 255, 190], [190, 210, 255], [255, 255, 255]], speed: [0, 0], dir: 0, spread: 0, gravity: 0, size: [2, 3], shape: 'bolt', fade: true, wide: 60 },
     projetil:  { dur: 0.8, n: 40, color: [[255, 200, 90], [255, 150, 40]], speed: [0, 20], dir: 0, spread: 360, gravity: 0, size: [3, 7], shape: 'circle', fade: true, travel: true },

@@ -53,7 +53,7 @@
   function heightFor(id, unit) {
     const i = info(id);
     if (!i) return 0;
-    const rel = Math.max(0.5, Math.min(2.2, i.altura / REF()));
+    const rel = Math.max(0.6, Math.min(1.35, Math.pow(i.altura / REF(), 0.6))); // raiz: o tamanho do token já diz se é grande
     return unit * 1.25 * rel;
   }
 
