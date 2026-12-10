@@ -125,9 +125,10 @@
     calc.push(() => {
       const f = t[key].max > 0 ? Math.max(0, Math.min(1, t[key].cur / t[key].max)) : 0;
       fill.style.width = (f * 100) + '%';
-      lab.textContent = t[key].cur + ' / ' + t[key].max;
+      lab.textContent = t[key].cur + ' / ' + t[key].max + (key === 'pv' && t.pvTemp ? '  (+' + t.pvTemp + ' temporários)' : '');
       if (key === 'pv') fill.style.background = f > 0.5 ? '#3ccf5a' : f > 0.25 ? '#f0b429' : '#e0554b';
     });
+    if (key === 'pv') nums.append(labeled('Temporários', field(() => t.pvTemp || 0, (v) => { t.pvTemp = Math.max(0, Math.min(999, v)); }, { type: 'number', min: 0, max: 999, cls: 't20-n', label: 'Pontos de vida temporários' })));
     b.append(bar, nums, q);
     return b;
   }
@@ -497,6 +498,19 @@
     const r = await rolar(X.periciaSpec(t, s.id), s.nome);
     if (r) showResult('pericia', r);
   }
+  // PV temporários vão para a ficha (e para o token, se o mestre tem um com o mesmo nome). Não acumulam: vale o maior.
+  function ganharPvTemporario(total, titulo) {
+    t.pvTemp = Math.max(t.pvTemp || 0, total);
+    changed();
+    const mapa = api.role() !== 'player' && T.mapUi ? T.mapUi.state() : null;
+    const nome = String(t.nome || '').toLowerCase();
+    const tk = mapa && nome ? mapa.tokens.find((k) => nome.indexOf(k.name.toLowerCase()) === 0) : null;
+    if (tk) { const atual = (T.combatUi.getStats(tk.id) || {}).temp || 0; T.combatUi.setStats(tk.id, { temp: Math.max(atual, total) }); }
+    const frase = '🛡 ' + (t.nome || 'Personagem') + ' ganhou ' + total + ' PV temporários (' + titulo + ').';
+    api.say(frase);
+    const box = $('t20-roll'); box.hidden = false; box.textContent = frase;
+  }
+
   let pmDoTurno = null; // { chave, gasto } do turno atual
   async function conjurar(m, extra, vezes) {
     const mods = X.modsDaMagia(t, m);
@@ -519,6 +533,7 @@
     const r = await rolar(spec, m.nome + (extra ? ' (+' + extra + ' PM)' : '') + (mods.length ? ' [' + mods.map((x) => x.nome || 'mod.').join(', ') + ']' : ''));
     if (!r) { t.pm.cur += gasto; changed(); return; } // a rolagem não saiu: devolve o PM
     api.say(aviso);
+    if (X.daPvTemporario(m)) { ganharPvTemporario(r.total, m.nome); return; }
     showResult(m.tipo === 'cura' ? 'cura' : 'dano', r, { titulo: m.nome, magia: m });
   }
 

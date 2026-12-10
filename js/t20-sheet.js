@@ -68,6 +68,7 @@
     for (const k of ['nome', 'jogador', 'raca', 'origem', 'classe', 'divindade']) out[k] = txt(raw[k], LIM.curto);
     out.nivel = int(raw.nivel, 1, 20, 1);
     out.pmLimite = int(raw.pmLimite, 0, 99, 0); // limite de PM por turno (0 = o nível)
+    out.pvTemp = int(raw.pvTemp, 0, 999, 0);     // PV temporários: somam por cima da vida e levam o dano primeiro
     for (const a of ATTRS) {
       const r = raw.attrs && raw.attrs[a];
       if (r && typeof r === 'object') { out.attrs[a].score = int(r.score, 1, 60, 10); out.attrs[a].mod = int(r.mod, -20, 30, modOf(out.attrs[a].score)); }
@@ -212,9 +213,14 @@
 
   // ---------- mudar PV e PM ----------
   function mudaPv(t, delta) {
-    const pv = { max: t.pv.max, cur: Math.max(0, Math.min(t.pv.max, t.pv.cur + Math.round(delta))) };
-    return Object.assign({}, t, { pv });
+    let d = Math.round(delta);
+    let temp = t.pvTemp || 0;
+    if (d < 0 && temp > 0) { const a = Math.min(temp, -d); temp -= a; d += a; } // os temporários levam o dano primeiro
+    const pv = { max: t.pv.max, cur: Math.max(0, Math.min(t.pv.max, t.pv.cur + d)) };
+    return Object.assign({}, t, { pv, pvTemp: temp });
   }
+  // A magia dá PV temporários (Vitalidade Fantasma, Campo de Força)? Aí soma por cima, não cura.
+  const daPvTemporario = (m) => /(pontos? de vida|pvs?) tempor/.test(normTxt([m.nome, m.descricao].join(' '))) || /vitalidade fantasma|campo de forca/.test(normTxt(m.nome));
   function mudaPm(t, delta) {
     const pm = { max: t.pm.max, cur: Math.max(0, Math.min(t.pm.max, t.pm.cur + Math.round(delta))) };
     return Object.assign({}, t, { pm });
@@ -319,5 +325,5 @@
     return clean(f);
   }
 
-  T.T20 = { fromToken, ATTRS, SKILLS, LIM, blank, clean, modOf, meioNivel, bonusTreino, defesa, totalPericia, cargaMax, levantar, cargaTotal, cdMagia, sobrecarregado, ataqueBonus, parseCritico, parseDados, ataqueSpec, danoSpec, periciaSpec, magiaSpec, modsDaMagia, custoMagia, usaBonusDefesa, novoDia, bonusDefesaAtivo, mudaPv, mudaPm, gastaPm, toSimple, fromPdfFields, parseMagias, custoBase, aprimoramentos, comAprimoramentos };
+  T.T20 = { fromToken, ATTRS, SKILLS, LIM, blank, clean, modOf, meioNivel, bonusTreino, defesa, totalPericia, cargaMax, levantar, cargaTotal, cdMagia, sobrecarregado, ataqueBonus, parseCritico, parseDados, ataqueSpec, danoSpec, periciaSpec, magiaSpec, modsDaMagia, custoMagia, usaBonusDefesa, novoDia, bonusDefesaAtivo, mudaPv, mudaPm, gastaPm, toSimple, fromPdfFields, parseMagias, custoBase, aprimoramentos, comAprimoramentos, daPvTemporario };
 })();

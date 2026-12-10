@@ -228,3 +228,19 @@ console.log('\n' + passed + ' testes passaram.');
   a7.strictEqual(X.aprimoramentos('+1 PM | deslocamento +3m   //+1 PM | mudar tipo de dano').length, 2);
   console.log('ok   custo = círculo; adicionais somam PM e dados');
 }
+
+// ---- PV temporários na ficha ----
+{
+  const a9 = require('assert');
+  const X = globalThis.Telepatia.T20;
+  a9.ok(X.daPvTemporario({ nome: 'Vitalidade Fantasma', descricao: 'recebendo 2d10 pontos de vida temporários.' }));
+  a9.ok(X.daPvTemporario({ nome: 'Campo de Força', descricao: '' }));
+  a9.ok(!X.daPvTemporario({ nome: 'Curar Ferimentos', descricao: 'Recupera 2d8+2' }));
+  let f = X.clean({ pv: { cur: 20, max: 20 }, pvTemp: 30 });
+  a9.strictEqual(f.pvTemp, 30);
+  f = X.mudaPv(f, -12);
+  a9.deepStrictEqual([f.pv.cur, f.pvTemp], [20, 18]);
+  f = X.mudaPv(f, -25);
+  a9.deepStrictEqual([f.pv.cur, f.pvTemp], [13, 0]);
+  console.log('ok   PV temporários somam por cima e levam o dano primeiro');
+}
