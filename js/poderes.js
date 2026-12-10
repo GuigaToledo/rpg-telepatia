@@ -114,7 +114,7 @@
   // alvo: 'eu' (em si), 'aliado', 'inimigo'. pm pode depender do personagem. nome = como aparece na ficha.
   const PODERES = [
     { id: 'campo', nome: 'Campo de Força', pm: 3, alvo: 'eu', dica: '30 PV temporários' },
-    { id: 'vitalidade', nome: 'Vitalidade Fantasma', pm: 2, alvo: 'eu', dica: '2d10 PV temporários' },
+    { id: 'vitalidade', nome: 'Vitalidade Fantasma', pm: 2, alvo: 'eu', dica: '2d10 PV temporários; cada adicional (+2 PM) dá +1d10', mais: { pm: 2, dados: '1d10' } },
     { id: 'armadura', nome: 'Armadura Arcana', pm: 1, alvo: 'eu', dica: '+5 na Defesa até o fim da cena' },
     { id: 'veneno', nome: 'Natureza Venenosa', rotulo: 'Veneno na arma', pm: 1, alvo: 'eu', dica: 'próximo acerto causa +1d12 de veneno' },
     { id: 'verao', nome: 'Aspecto do Verão', pm: 1, alvo: 'eu', dica: 'arma em chamas: +1d6 de fogo; acertar devolve 1 PM' },
@@ -340,7 +340,7 @@
     const emArea = (centro, metros) => { const m = mapa(); const cells = new Set(T.Acao.areaCells({ forma: 'esfera', metros }, [eu.x, eu.y], centro, m.grid.cell || 1.5, m.grid).map((c) => c.join(','))); return m.tokens.filter((t) => cells.has(t.x + ',' + t.y) && !(st(t.id).hp && st(t.id).hp.cur <= 0)); };
 
     if (p.id === 'campo') { set(id, { temp: Math.max(s.temp || 0, 30) }); avisa('🛡 ' + eu.name + ' ganha 30 PV temporários.'); }
-    else if (p.id === 'vitalidade') { const v = await rola('2d10', eu.name + ': ' + nome); set(id, { temp: Math.max(st(id).temp || 0, v) }); avisa('🛡 ' + eu.name + ' ganha ' + v + ' PV temporários.'); }
+    else if (p.id === 'vitalidade') { const v = await rola('2d10' + reforco, eu.name + ': ' + nome); set(id, { temp: Math.max(st(id).temp || 0, v) }); avisa('🛡 ' + eu.name + ' ganha ' + v + ' PV temporários.'); }
     else if (p.id === 'armadura') poeEfeito(id, { nome: 'Armadura Arcana', def: 5 });
     else if (p.id === 'veneno') poeEfeito(id, { nome: 'Veneno na arma', extra: '1d12', tipo: 'veneno', umaVez: true });
     else if (p.id === 'verao') poeEfeito(id, { nome: 'Aspecto do Verão', extra: '1d6', tipo: 'fogo', pmAoAcertar: 1 });
