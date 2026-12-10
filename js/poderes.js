@@ -160,7 +160,8 @@
   // Números que os poderes usam, tirados da ficha de Tormenta 20.
   function daFicha(sheet) {
     const X = T.T20;
-    const textos = Object.values(sheet.textos || {}).join('\n');
+    // inclui as descrições: há magias escritas sem custo, grudadas na anterior
+    const textos = Object.values(sheet.textos || {}).concat((sheet.magias || []).map((m) => m.descricao || '')).join('\n');
     const base = daTexto((sheet.magias || []).map((m) => m.nome).concat((sheet.ataques || []).map((a) => a.nome)), textos);
     const mod = (a) => (sheet.atributos && sheet.atributos[a] ? sheet.atributos[a].mod | 0 : 0);
     const nivel = Math.max(1, Number(sheet.nivel) || 1);
