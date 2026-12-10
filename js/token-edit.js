@@ -54,6 +54,38 @@
   }
   const box = (title) => { const b = el('section', 't20-box'); b.append(el('h3', '', title)); return b; };
 
+  // Poderes da ficha, PV temporários, bônus ligados e condições.
+  function paintPoderes(pod) {
+    const P = T.Poderes;
+    if (!P) return;
+    const st = T.combatUi.getStats(tokenId) || {};
+    const redo = () => { cur = normalize(T.combatUi.getStats(tokenId)); paint(); };
+    pod.append(numField('PV temporários', () => (T.combatUi.getStats(tokenId) || {}).temp || 0, (v) => T.combatUi.setStats(tokenId, { temp: Math.max(0, v) }), 0, 999));
+    const meus = P.PODERES.filter((p) => (st.poderes || []).includes(p.id));
+    if (meus.length) {
+      const m = T.mapUi.state();
+      const alvo = el('select'); alvo.setAttribute('aria-label', 'Alvo do poder');
+      (m ? m.tokens : []).forEach((k) => { const o = el('option', '', k.name); o.value = k.id; alvo.append(o); });
+      const l = el('label', 't20-lab'); l.append(el('span', '', 'Alvo'), alvo); pod.append(l);
+      const g = el('div', 'tok-conds');
+      meus.forEach((p) => {
+        const b = el('button', 'btn small', (p.rotulo || p.nome) + (p.pm ? ' (' + p.pm + ' PM)' : '')); b.type = 'button'; b.title = p.dica;
+        b.addEventListener('click', async () => { b.disabled = true; const r = await P.usar(tokenId, p.id, alvo.value); if (r.ok) redo(); else { b.disabled = false; say('Não deu: ' + r.why + '.'); } });
+        g.append(b);
+      });
+      pod.append(g);
+    }
+    const ativos = el('div', 'tok-conds');
+    (st.efeitos || []).forEach((e) => { const b = el('button', 'btn small', e.nome + ' ×'); b.type = 'button'; b.title = 'Desligar'; b.addEventListener('click', () => { P.tiraEfeito(tokenId, e.nome); redo(); }); ativos.append(b); });
+    (st.estados || []).forEach((e) => { const c = P.CONDICOES[e.id]; if (!c) return; const b = el('button', 'btn small', c.nome + (e.rodadas ? ' (' + e.rodadas + ')' : '') + ' ×'); b.type = 'button'; b.title = 'Tirar'; b.addEventListener('click', () => { P.tiraEstado(tokenId, e.id); redo(); }); ativos.append(b); });
+    pod.append(ativos);
+    const add = el('select'); add.setAttribute('aria-label', 'Pôr condição');
+    const vazio = el('option', '', '+ Pôr condição…'); vazio.value = ''; add.append(vazio);
+    Object.keys(P.CONDICOES).filter((k) => k !== 'julgado').forEach((k) => { const o = el('option', '', P.CONDICOES[k].nome); o.value = k; add.append(o); });
+    add.addEventListener('change', () => { if (add.value) { P.porEstado(tokenId, { id: add.value }); redo(); } });
+    pod.append(add);
+  }
+
   function paint() {
     const body = $('tok-body');
     body.textContent = '';
@@ -98,6 +130,9 @@
     });
     if (st.morto) { const rev = el('button', 'btn small', 'Ressuscitar'); rev.type = 'button'; rev.addEventListener('click', () => { T.combatUi.setStats(tokenId, { morto: false }); rev.remove(); }); nums.append(rev); }
 
+    const pod = box('Poderes e condições');
+    paintPoderes(pod);
+
     const at = box('Atributos (modificadores)');
     const ga = el('div', 'tok-grid');
     ATTRS.forEach((a) => ga.append(numField(a, () => cur.attrs[a], (v) => { cur.attrs[a] = Math.max(-20, Math.min(30, v)); }, -20, 30)));
@@ -106,7 +141,7 @@
     const gr = el('div', 'tok-grid');
     [['fortitude', 'Fortitude'], ['reflexos', 'Reflexos'], ['vontade', 'Vontade']].forEach(([k, nm]) => gr.append(numField(nm, () => (Number.isFinite(cur.saves[k]) ? cur.saves[k] : 0), (v) => { cur.saves[k] = Math.max(-30, Math.min(60, v)); }, -30, 60)));
     rs.append(el('p', 't20-hint', 'Usados quando uma magia pede teste de resistência. Sem número, vale o modificador do atributo.'), gr);
-    row.append(nums, at, rs);
+    row.append(nums, at, rs, pod);
 
     const cond = box('Condições');
     const lista = T.combatUi.conditionList();

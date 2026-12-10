@@ -118,6 +118,7 @@
       const fp = await net().becomeMaster(editor.state);
       paintRole();
       T.campaignUi.onMaster();
+      if (bgUrl) net().sendBackground(bgUrl, bgCalLast || bgCal()); else restoreBg();
       status('Você é o mestre. Chave ' + fp + '. O link de convite copiado agora leva essa chave; quem entra por ele só aceita você.');
       if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Você agora é o mestre do mapa desta mesa (chave ' + fp + ').');
     } catch (err) { status('Não deu para virar mestre: ' + (err.message || err)); }
@@ -504,12 +505,14 @@
     const s = state();
     if (!s) return;
     const roll = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 20);
-    let t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() })));
+    const bonus = (id) => ((T.combatUi && T.combatUi.getStats(id)) || {}).iniciativa || 0; // Iniciativa da ficha
+    let t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() + bonus(x.id) })));
     if (!t.order.length) { status('Ponha tokens no mapa para começar o combate.'); return; }
     // quem já está caído não entra na fila (menos o personagem que ainda está morrendo: ele testa a morte na vez dele)
     s.tokens.filter((x) => x.down && !(T.acaoUi && T.acaoUi.estaMorrendo(x.id))).forEach((x) => { t = T.Turns.setOut(t, x.id, true); });
     setTurns(t);
     if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Combate iniciado. Vez de ' + T.Turns.current(t).name + '.');
+    if (T.Poderes && turns && T.Turns.current(turns)) T.Poderes.inicioDoTurno(T.Turns.current(turns).id);
   }
   // Quem chegou a 0 PV sai da fila de iniciativa (continua listado, mas é pulado; "voltar ao combate" desfaz).
   function setDown(id, down, ficaNaFila) {
@@ -523,8 +526,11 @@
   }
   function nextTurn() {
     if (!turns) return;
+    const antes = T.Turns.current(turns);
+    if (T.Poderes && antes) T.Poderes.fimDoTurno(antes.id);
     setTurns(T.Turns.next(turns));
     const cur = T.Turns.current(turns);
+    if (T.Poderes && cur) T.Poderes.inicioDoTurno(cur.id);
     if (cur && T.chatUi && T.chatUi.notice) T.chatUi.notice('Rodada ' + turns.round + ': vez de ' + cur.name + '.');
     if (cur && T.acaoUi && T.acaoUi.estaMorrendo(cur.id)) T.acaoUi.testeDeMorte(cur.id);
   }
@@ -964,8 +970,25 @@
     bgCalLast = cal || null;
     if (!url) { bgImg = null; bgUrl = ''; if (view) view.setBackground(null); $('map-bg-ctl').hidden = true; return; }
     const img = new Image();
-    img.onload = () => { bgImg = img; bgUrl = url; if (view) view.setBackground(img, cal); };
+    img.onload = () => { bgImg = img; bgUrl = url; if (view) view.setBackground(img, cal); keepBg(); };
     img.src = url;
+  }
+  // A imagem de fundo fica guardada por mapa no aparelho do mestre: volta ao recarregar ou ao trocar de mapa.
+  const BG_KEY = (id) => 'rpg-telepatia-fundo:' + id;
+  function keepBg() {
+    if (role() === 'player' || !bgUrl || !bgMapId) return;
+    try { localStorage.setItem(BG_KEY(bgMapId), JSON.stringify({ url: bgUrl, cal: bgCalLast || bgCal() })); } catch (_) { /* sem espaço: vale só agora */ }
+  }
+  function restoreBg() {
+    if (role() === 'player' || !editor) return;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(BG_KEY(editor.state.id)) || 'null'); } catch (_) { /* guardado estragado */ }
+    if (!saved || typeof saved.url !== 'string' || saved.url.indexOf('data:image/') !== 0 || !saved.cal) return;
+    bgMapId = editor.state.id;
+    $('map-bg-ctl').hidden = false;
+    $('map-bg-cell').value = saved.cal.cellPx; $('map-bg-ox').value = saved.cal.ox; $('map-bg-oy').value = saved.cal.oy;
+    showBg(saved.url, saved.cal);
+    if (role() === 'master') net().sendBackground(saved.url, saved.cal);
   }
   const bgCal = () => ({ cellPx: Number($('map-bg-cell').value), ox: Number($('map-bg-ox').value) || 0, oy: Number($('map-bg-oy').value) || 0 });
   // Reduz a imagem para caber na mesa (até ~300 mil letras): lado maior 1400 px, JPEG com qualidade decrescente.
@@ -1014,13 +1037,14 @@
     img.onerror = () => { URL.revokeObjectURL(src); status('Não consegui abrir essa imagem.'); };
     img.src = src;
   }
-  function previewBg() { if (bgImg && view) { bgCalLast = bgCal(); view.setBackground(bgImg, bgCalLast); } }
+  function previewBg() { if (bgImg && view) { bgCalLast = bgCal(); view.setBackground(bgImg, bgCalLast); keepBg(); } }
   async function sendBg() {
     if (!bgUrl) return;
     const r = await net().sendBackground(bgUrl, bgCal());
     status(r.ok ? 'Fundo enviado aos jogadores.' : 'Não deu: ' + r.why + '.');
   }
-  function removeBg() {
+  function removeBg(apagar) {
+    if (apagar && bgMapId) { try { localStorage.removeItem(BG_KEY(bgMapId)); } catch (_) { /* ok */ } }
     showBg(null);
     if (role() === 'master') net().sendBackground(null);
   }
@@ -1087,13 +1111,14 @@
     try { const id = localStorage.getItem(LAST); if (id) state = await store.load(id); } catch (_) { /* sem armazenamento */ }
     editor = T.MapEditor.create(state || demo());
     editor.onChange((state, op) => {
-      if (op && op.k === 'load' && bgImg && role() !== 'player' && state.id !== bgMapId) removeBg(); // o fundo era de outro mapa
+      if (op && op.k === 'load' && role() !== 'player' && state.id !== bgMapId) { if (bgImg) removeBg(); setTimeout(restoreBg, 100); } // cada mapa com o seu fundo
       if (op && op.k === 'load') { structSel = null; askPath = null; hover = null; if (view) { view.setOverlay({ selected: null }); view.fit(); setTimeout(() => view && view.fit(), 150); } } // mapa novo: câmera, seleção e caminhos recomeçam ajustados a ele
       if (role() === 'master') net().publish(state, op);
       if (view) refresh();
       scheduleSave();
     });
     await refreshList();
+    setTimeout(restoreBg, 200);
   }
 
   const enabled = () => localStorage.getItem(FLAG) !== '0'; // ligado por padrão; só some se a pessoa desmarcar
@@ -1191,7 +1216,7 @@
     ['map-bg-cell', 'map-bg-ox', 'map-bg-oy'].forEach((i) => $(i).addEventListener('input', previewBg));
     $('map-bg-fit').addEventListener('click', fitGridToImage);
     $('map-bg-apply').addEventListener('click', sendBg);
-    $('map-bg-del').addEventListener('click', removeBg);
+    $('map-bg-del').addEventListener('click', () => removeBg(true));
     net().onBackground((url, cal) => { if (role() === 'player') showBg(url, cal); });
     $('map-edit-toggle').addEventListener('click', () => foldTools(!$('map-edit').classList.contains('collapsed')));
     $('map-ver-save').addEventListener('click', () => editor && saveVersion());

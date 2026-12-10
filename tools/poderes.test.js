@@ -1,0 +1,69 @@
+// Testes das condições, bônus e poderes das fichas (js/poderes.js). Rodar: node tools/poderes.test.js
+const assert = require('assert');
+const path = require('path');
+globalThis.window = globalThis;
+require(path.join(__dirname, '..', 'js', 'poderes.js'));
+const P = globalThis.Telepatia.Poderes;
+let passed = 0;
+const test = (name, fn) => { try { fn(); passed++; console.log('ok  ', name); } catch (e) { console.log('FALHOU', name, '\n     ', e.stack); process.exitCode = 1; } };
+
+test('condições: penalidades de Defesa não se acumulam; atordoado perde a vez', () => {
+  const r = P.somaEstados([{ id: 'atordoado' }, { id: 'enredado' }], true);
+  assert.strictEqual(r.def, -5);
+  assert.strictEqual(r.atk, -2);
+  assert.strictEqual(r.semAcao, true);
+  assert.strictEqual(P.somaEstados([{ id: 'abalado' }], true).saves, -2);
+});
+
+test('caído: pior contra corpo a corpo, melhor contra ataques à distância', () => {
+  assert.strictEqual(P.somaEstados([{ id: 'caido' }], true).def, -5);
+  assert.strictEqual(P.somaEstados([{ id: 'caido' }], false).def, 5);
+  assert.strictEqual(P.somaEstados([{ id: 'cobertura' }], false).def, 5);
+});
+
+test('bônus ligados somam; os de corpo a corpo não valem à distância', () => {
+  const ef = [{ nome: 'Armadura', def: 5 }, { nome: 'Golpe', atk: 4, extra: '2d8', corpo: true }, { nome: 'Verão', extra: '1d6' }];
+  assert.strictEqual(P.somaEfeitos(ef, true).atk, 4);
+  assert.strictEqual(P.somaEfeitos(ef, true).extras.length, 2);
+  assert.strictEqual(P.somaEfeitos(ef, false).atk, 0);
+  assert.strictEqual(P.somaEfeitos(ef, false).def, 5);
+});
+
+test('PV temporários levam o dano primeiro; cura não mexe neles', () => {
+  assert.deepStrictEqual(P.comTemporarios(30, -12), { temp: 18, delta: 0, absorvido: 12 });
+  assert.deepStrictEqual(P.comTemporarios(5, -12), { temp: 0, delta: -7, absorvido: 5 });
+  assert.strictEqual(P.comTemporarios(5, 8).delta, 8);
+  assert.strictEqual(P.comTemporarios(0, -8).delta, -8);
+});
+
+test('duração em rodadas: acaba, deixa o que vem depois; sem número dura a cena', () => {
+  const r = P.passarRodada([{ id: 'apavorado', rodadas: 1, depois: { id: 'abalado' } }, { id: 'atordoado', rodadas: 2 }, { id: 'enredado' }]);
+  assert.deepStrictEqual(r.fica, [{ id: 'abalado' }, { id: 'atordoado', rodadas: 1 }, { id: 'enredado' }]);
+  assert.deepStrictEqual(r.acabou.map((e) => e.id), ['apavorado']);
+});
+
+test('flanquear: aliado do lado oposto, os dois colados no alvo', () => {
+  const alvo = { id: 'x', x: 5, y: 5 };
+  assert.ok(P.flanqueia({ id: 'a', x: 4, y: 5 }, alvo, [{ id: 'b', x: 6, y: 5 }]));
+  assert.ok(!P.flanqueia({ id: 'a', x: 4, y: 5 }, alvo, [{ id: 'b', x: 5, y: 6 }]));
+  assert.ok(!P.flanqueia({ id: 'a', x: 2, y: 5 }, alvo, [{ id: 'b', x: 6, y: 5 }]));
+});
+
+test('passo acima no dado de dano', () => {
+  assert.strictEqual(P.passoAcima('2d6+4'), '2d8+4');
+  assert.strictEqual(P.passoAcima('1d4'), '1d6');
+  assert.strictEqual(P.passoAcima('1d12'), '1d12');
+});
+
+test('poderes saem da ficha pelo nome da magia ou do começo da linha; citação no meio da frase não conta', () => {
+  const lyra = P.daTexto(['Curar Ferimentos', 'Campo de Força', 'Forma Selvagem'], 'Natureza Venenosa.\n Você recebe resistência.\n  Olhar Atordoante.\n     Você pode.\n  Teia \n cria fibras\n  Aspecto do Verão. \n Companheiro Animal (Lobo Gigante)');
+  assert.deepStrictEqual(lyra.poderes.sort(), ['campo', 'companheiro', 'curar', 'olhar', 'teia', 'veneno', 'verao']);
+  const cav = P.daTexto(['Golpe Divino.'], 'Aura Sagrada.\n 1 PM\n2 PM | Julgamento Divino: Salvação.\n3 PM | Aura de Cura.\n1 PM | Cura pelas Mãos.\nCoragem Total - Valkaria\n Por exemplo, Curar Ferimentos cura 18.');
+  assert.deepStrictEqual(cav.poderes.sort(), ['auracura', 'aurasagrada', 'golpe', 'julgamento', 'maos']);
+  assert.strictEqual(cav.semMedo, true);
+  const spooky = P.daTexto([], 'Amedrontar\n O alvo.\nCarícia Sombria Tenebra\nEscuridão\nCrânio Voador de Vladislav\n Zumbificar (Tenebra)\n  Evasão\n Panache. \n Abusar dos Fracos:');
+  assert.deepStrictEqual(spooky.poderes.sort(), ['amedrontar', 'caricia', 'cranio', 'escuridao', 'zumbi']);
+  assert.ok(spooky.evasao && spooky.panache && spooky.abusar);
+});
+
+console.log('\n' + passed + ' testes passaram.');

@@ -623,10 +623,12 @@
     const id = T.mapUi.addToken(t.nome || 'NPC');
     if (!id) { msg('Não deu para criar o token (sem mapa ou sem lugar).'); return; }
     const s = X.toSimple(t);
-    const ataques = t.ataques.filter((a) => X.parseDados(a.dano)).slice(0, 8).map((a) => ({ nome: a.nome, bonus: X.ataqueBonus(t, a), dados: a.dano.replace(/[()\s]/g, ''), critico: a.critico || '', alcance: a.alcance || '', tipo: a.tipo || '' }));
+    const pod = T.Poderes ? T.Poderes.daFicha(t) : {};
+    const ataques = t.ataques.filter((a) => X.parseDados(a.dano) && !(/^gelo\b/i.test(a.nome) && /^\s*\+/.test(a.dano))).slice(0, 8).map((a) => ({ nome: a.nome, bonus: X.ataqueBonus(t, a), dados: a.dano.replace(/[()\s]/g, ''), critico: a.critico || '', alcance: a.alcance || '', tipo: a.tipo || '' }));
     const textos = Object.values(t.textos || {}).join('\n\n');
     const luta = t.ataques.length ? X.ataqueBonus(t, Object.assign({}, t.ataques[0], { teste: 'luta', bonus: 0 })) : 0;
     const invoca = t.magias.some((m) => /conjurar monstro/i.test(m.nome)) ? Math.max(1, Number(t.nivel) || 1) : 0;
+    T.combatUi.setStats(id, pod);
     T.combatUi.setStats(id, { invoca, ataques, formas: T.Acao.formasDaFicha(textos, luta), hp: s.hp, pm: s.pm, defense: s.defense, attrs: s.attrs, pc: true, defesas: T.Acao.defesasDaFicha(Object.values(t.textos || {}).join('. ')) });
     msg('Token criado com os números da ficha (PV, PM e defesa no combate).');
   }
