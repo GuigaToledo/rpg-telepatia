@@ -538,6 +538,7 @@
     const state = (role() === 'player' && !remote) ? WAITING : editor.state;
     if (selected && !M.tokenById(state, selected)) selected = null;
     view.setState(state);
+    marksPaint();
     view.setOverlay({ selected, struct: structSel });
     if (document.activeElement !== $('map-name')) $('map-name').value = state.name;
     $('map-undo').disabled = !editor.canUndo || role() === 'player';
@@ -564,6 +565,7 @@
   }
 
   // Aparência: bolinha colorida ou um dos desenhos do Arson (js/skins.js), agrupados por tipo.
+  let marksPaint = () => {};
   function fillSkins(t) {
     const sel = $('map-token-skin');
     if (!sel.dataset.ready && T.Skins) {
@@ -1065,6 +1067,17 @@
         status(on ? 'Luz de ' + r + ' quadrados presa a ' + on.name + ' (acompanha o token).' : 'Luz de ' + r + ' quadrados em (' + cell[0] + ', ' + cell[1] + ').');
       });
     });
+    // Marcadores do mestre (camada só dele): guardados neste aparelho, por mapa; não passam pelo mapa nem pela rede.
+    const MARKS_KEY = 'rpg-telepatia-marcadores';
+    const marksAll = () => { try { const o = JSON.parse(localStorage.getItem(MARKS_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } };
+    const marksOf = () => { const s = editor && editor.state; const l = s ? marksAll()[s.id] : null; return Array.isArray(l) ? l : []; };
+    const marksSave = (list) => { const s = editor && editor.state; if (!s) return; const o = marksAll(); o[s.id] = list.slice(0, 200); try { localStorage.setItem(MARKS_KEY, JSON.stringify(o)); } catch (_) { /* vale só agora */ } if (view) view.setMarks(o[s.id]); };
+    marksPaint = () => { if (view) view.setMarks(role() === 'player' ? [] : marksOf()); };
+    $('map-mark-add').addEventListener('click', () => {
+      const t = $('map-mark-text').value.trim().slice(0, 24);
+      pickCell((cell) => { marksSave(marksOf().concat({ x: cell[0], y: cell[1], t, c: '#c14bff' })); status('Marcador posto em (' + cell[0] + ', ' + cell[1] + '). Só você vê.'); });
+    });
+    $('map-mark-clear').addEventListener('click', () => { marksSave([]); status('Marcadores apagados.'); });
     $('map-light-clear').addEventListener('click', async () => { lights = []; await lightsApply(); lightText(); status('Luzes apagadas.'); });
     T.Fx.NAMES.forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = FX_LABEL[n] || n; $('map-fx-kind').appendChild(o); });
     $('map-fx-go').addEventListener('click', () => { fxPending = $('map-fx-kind').value; $('map-fx-go').classList.add('active'); status('Toque no mapa onde o efeito deve aparecer.' + (fxPending === 'projetil' ? ' (Escolha antes o token de onde ele sai.)' : '')); });

@@ -262,7 +262,7 @@
       ctx.fillRect(0, 0, width, height);
       if (!state) return;
       const g = state.grid;
-      if (mode === 'iso') { drawIso(); drawGhost(); return; }
+      if (mode === 'iso') { drawIso(); drawGhost(); drawMarks(); return; }
       const s = camera.scale;
       const p = top(camera);
       const v = visible(camera, g, width, height);
@@ -421,6 +421,26 @@
         }
       }
       drawGhost();
+      drawMarks();
+    }
+
+    // Camada do mestre: marcadores [{ x, y, t, c }] só neste aparelho (nunca entram no mapa enviado). Aparecem como um pino com texto.
+    let marks = [];
+    function setMarks(list) { marks = Array.isArray(list) ? list.slice(0, 200) : []; invalidate(); }
+    function drawMarks() {
+      if (!marks.length || !state) return;
+      const p = proj(), a = camera.scale;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '700 ' + Math.max(11, Math.min(15, Math.round(a * 0.34))) + 'px system-ui, sans-serif';
+      for (const m of marks) {
+        const [px, py] = p.toPixel(m.x + 0.5, m.y + 0.5);
+        if (px < -60 || py < -60 || px > width + 60 || py > height + 60) continue;
+        const r = Math.max(7, a * 0.22);
+        ctx.fillStyle = m.c || '#c14bff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - r * 0.7, py - r * 1.5); ctx.arc(px, py - r * 1.9, r, Math.PI * 0.8, Math.PI * 0.2, false); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (m.t) { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(m.t, px, py - r * 3.4); ctx.fillStyle = '#fff'; ctx.fillText(m.t, px, py - r * 3.4); }
+      }
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
     // Medidores de PV (e PM) acima do token. Quem usa a vista dá h.barsFor(token) -> { hp: {cur,max}, pm: {cur,max}|null } ou null.
@@ -768,7 +788,7 @@
     // centro de uma célula na tela (para efeitos desenhados por cima)
     const cellCenter = (x, y) => proj().toPixel(x + 0.5, y + 0.5);
     const skipAnimation = (id) => skipAnim.add(id);
-    return { redraw: invalidate, drawPos(id) { const t = state && state.tokens.find((x) => x.id === id); return t ? animPos(t) : null; }, get animating() { return anims.size; }, skipAnimation, setBackground, cellCenter, setState, setOverlay, setBlast, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
+    return { redraw: invalidate, drawPos(id) { const t = state && state.tokens.find((x) => x.id === id); return t ? animPos(t) : null; }, get animating() { return anims.size; }, skipAnimation, setBackground, cellCenter, setState, setOverlay, setBlast, setMarks, setFog, setPaint, setProjection, fit, zoomBy, resize, destroy, cellAt, get mode() { return mode; }, get camera() { return camera; } };
   }
 
   T.MapView = { MIN_SCALE, MAX_SCALE, ISO_WALL, top, iso, fitIso, limitIso, nearestEdge, fitCamera, zoomAt, limit, visible, create };
