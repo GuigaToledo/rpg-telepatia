@@ -268,7 +268,7 @@
       invoca: Number.isInteger(s.invoca) ? s.invoca : (prev.invoca || 0), // nível de quem sabe Conjurar Monstro (0 = não sabe)
     };
     // poderes, condições e bônus (js/poderes.js): guardados como vierem
-    ['temp', 'efeitos', 'estados', 'poderes', 'nivel', 'car', 'cdMagia', 'iniciativa', 'usados', 'cura', 'pmTurno', 'montaria', 'intangivel', 'limitePm', 'evasao', 'panache', 'abusar', 'semMedo', 'aliado'].forEach((k) => { const v = s[k] !== undefined ? s[k] : prev[k]; if (v !== undefined) stats[tokenId][k] = v; });
+    ['temp', 'efeitos', 'estados', 'poderes', 'nivel', 'car', 'cdMagia', 'iniciativa', 'usados', 'acoes', 'cura', 'pmTurno', 'montaria', 'intangivel', 'limitePm', 'evasao', 'panache', 'abusar', 'semMedo', 'aliado'].forEach((k) => { const v = s[k] !== undefined ? s[k] : prev[k]; if (v !== undefined) stats[tokenId][k] = v; });
     saveStats();
     if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw(); // os medidores do mapa acompanham
     return true;

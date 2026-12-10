@@ -59,8 +59,11 @@
     } else {
       const f = (st.formas || []).find((x) => x.nome === forma);
       if (!f) return { ok: false, why: 'forma não encontrada' };
+      const acao = T.Poderes.gastarAcao(id, 'completa', false); // transformar-se toma o turno
+      if (!acao.ok) return acao;
       const gasto = T.Poderes.gastarPm(id, 3, true);
       if (!gasto.ok) return gasto;
+      T.Poderes.gastarAcao(id, 'completa', true);
       T.combatUi.setStats(id, { ataques: f.ataques, forma: f.nome, base });
       const n = T.Acao.norm(f.nome);
       T.mapUi.setSkin(id, /urso/.test(n) ? 'urso' : /felino|tigre|pantera/.test(n) ? 'felino' : /serpente|cobra/.test(n) ? 'cobra' : (T.Skins ? T.Skins.forName(f.nome) : ''));
@@ -80,6 +83,8 @@
     if (!m.ok) return m;
     const cabe = T.Poderes.gastarPm(id, m.pm, false);
     if (!cabe.ok) return cabe;
+    const livre = T.Poderes.gastarAcao(id, 'padrao', true);
+    if (!livre.ok) return livre;
     const nome = ('Monstro de ' + quem.name).slice(0, 40);
     T.mapUi.removeByName(nome); // só um monstro conjurado por vez
     const novo = T.mapUi.addToken(nome);
@@ -182,6 +187,7 @@
     const D = T.Dice;
     const base = T.T20.parseDados(ataque.dados);
     if (!base) return { ok: false, why: 'dano "' + ataque.dados + '" inválido' };
+    if (T.Poderes) { const g = T.Poderes.gastarAcao(origemId, 'padrao', false); if (!g.ok) return g; }
     const quem = de.name + ': ' + (ataque.nome || 'Ataque');
     const meu = T.combatUi.getStats(origemId) || {};
     if (T.Poderes && T.Poderes.somaEstados(meu.estados, true).semAcao) return { ok: false, why: de.name + ' está atordoado e não pode agir' };
@@ -189,11 +195,13 @@
     if (!alvo) return { ok: false, why: 'alvo não encontrado' };
     const emArea = T.Acao.areaDoAtaque(ataque.alcance);
     if (emArea) { // sopro e afins: sem teste de ataque, todos na área testam resistência
+      if (T.Poderes) T.Poderes.gastarAcao(origemId, 'padrao', true);
       const v = await rolar(base, quem + ' (dano)');
       return executar({ titulo: ataque.nome || 'Ataque', tipoDano: ataque.tipo || '', efeito: 'dano', alvos: [], area: emArea.area, centro: [alvo.x, alvo.y], origem: origemId, resist: emArea.resist, cd: emArea.cd, ataque: null, dano: v.total, danoCrit: 0, fxTexto: ataque.nome || '' }, de.name);
     }
     const pode = T.Los.attackCheck(s, de, alvo, T.Acao.alcanceEmMetros(ataque.alcance, ataque.nome));
     if (!pode.ok) return { ok: false, why: pode.why };
+    if (T.Poderes) T.Poderes.gastarAcao(origemId, 'padrao', true);
     if (ataque.auto) { // golpe de monstro conjurado: causa dano direto, sem teste de ataque
       const v = await rolar(base, quem + ' (dano)');
       return executar({ titulo: ataque.nome || 'Golpe', tipoDano: ataque.tipo || '', efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origemId, resist: null, cd: null, ataque: null, dano: v.total, danoCrit: 0, fxTexto: ataque.nome || '' }, de.name);

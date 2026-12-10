@@ -1116,6 +1116,10 @@
       if (role() === 'master') net().publish(state, op);
       if (view) refresh();
       scheduleSave();
+      if (op && op.k === 'token-move' && role() !== 'player' && T.Poderes && turns) { // andar na própria vez gasta o movimento
+        const vez = T.Turns.current(turns);
+        if (vez && vez.id === op.id) { const r = T.Poderes.gastarAcao(op.id, 'mov', true); if (!r.ok) status(vez.name + ' ' + r.why + '.'); }
+      }
       if (op && op.k === 'token-move' && role() !== 'player' && T.combatUi) { // quem está montado anda junto com a montaria
         state.tokens.filter((t) => t.id !== op.id && (T.combatUi.getStats(t.id) || {}).montaria === op.id && (t.x !== op.x || t.y !== op.y))
           .forEach((t) => setTimeout(() => editor.run({ k: 'token-move', id: t.id, x: op.x, y: op.y }), 0));

@@ -77,6 +77,17 @@
       });
       pod.append(g);
     }
+    if ((st.estados || []).some((e) => e.id === 'caido')) {
+      const lv = el('button', 'btn small primary', 'Levantar (1d20: 11+)'); lv.type = 'button'; lv.title = 'Gasta a ação de movimento';
+      lv.addEventListener('click', async () => { lv.disabled = true; const r = await P.levantar(tokenId); if (r.ok) { redo(); say(r.levantou ? 'Levantou.' : 'Não conseguiu levantar.'); } else { lv.disabled = false; say('Não deu: ' + r.why + '.'); } });
+      pod.append(lv);
+    }
+    const ac = st.acoes && T.mapUi.turnKey && st.acoes.chave === T.mapUi.turnKey() ? st.acoes : null;
+    if (ac) {
+      const lib = el('button', 'btn small', 'Neste turno: movimento ' + (ac.mov ? 'usado' : 'livre') + ', magia/ataque ' + (ac.padrao ? 'usado' : 'livre') + ' (liberar)'); lib.type = 'button';
+      lib.addEventListener('click', () => { T.combatUi.setStats(tokenId, { acoes: null, pmTurno: null }); redo(); });
+      pod.append(lib);
+    }
     const ativos = el('div', 'tok-conds');
     (st.efeitos || []).forEach((e) => { const b = el('button', 'btn small', e.nome + ' ×'); b.type = 'button'; b.title = 'Desligar'; b.addEventListener('click', () => { P.tiraEfeito(tokenId, e.nome); redo(); }); ativos.append(b); });
     (st.estados || []).forEach((e) => { const c = P.CONDICOES[e.id]; if (!c) return; const b = el('button', 'btn small', c.nome + (e.rodadas ? ' (' + e.rodadas + ')' : '') + ' ×'); b.type = 'button'; b.title = 'Tirar'; b.addEventListener('click', () => { P.tiraEstado(tokenId, e.id); redo(); }); ativos.append(b); });

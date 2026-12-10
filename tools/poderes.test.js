@@ -108,3 +108,19 @@ console.log('\n' + passed + ' testes passaram.');
   b1.deepStrictEqual(P.dadosDaCura([]), { base: '2d8+2', mais: '1d8+1' });
   console.log('ok   Curar Ferimentos usa os dados escritos na ficha');
 }
+
+// ---- uma ação de movimento e uma magia/ataque por turno ----
+{
+  const c1 = require('assert');
+  const um = P.usarAcao(null, '1:a', 'mov');
+  c1.ok(um.ok);
+  c1.ok(!P.usarAcao(um.conta, '1:a', 'mov').ok, 'só um movimento');
+  const dois = P.usarAcao(um.conta, '1:a', 'padrao');
+  c1.ok(dois.ok);
+  c1.ok(!P.usarAcao(dois.conta, '1:a', 'padrao').ok, 'só uma magia');
+  c1.ok(P.usarAcao(dois.conta, '1:a', 'livre').ok);
+  c1.ok(P.usarAcao(dois.conta, '2:a', 'completa').ok, 'turno novo');
+  c1.ok(!P.usarAcao(um.conta, '1:a', 'completa').ok);
+  c1.ok(P.usarAcao(dois.conta, '', 'padrao').ok, 'fora de combate não conta');
+  console.log('ok   uma ação de movimento e uma magia por turno');
+}

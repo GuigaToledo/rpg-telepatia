@@ -95,6 +95,21 @@
     return { ok: true, conta: { chave, gasto: ja + custo } };
   }
 
+  // ---------- ações do turno (regra da mesa) ----------
+  // Cada personagem tem, por turno, uma ação de movimento (andar, sacar a arma, levantar) e uma magia ou ataque.
+  // tipo: 'mov', 'padrao', 'completa' (as duas) ou 'livre'. chave '' = fora de combate (sem limite).
+  function usarAcao(conta, chave, tipo) {
+    if (!chave || tipo === 'livre') return { ok: true, conta };
+    const c = conta && conta.chave === chave ? Object.assign({}, conta) : { chave, mov: false, padrao: false };
+    if ((tipo === 'mov' || tipo === 'completa') && c.mov) return { ok: false, why: 'já usou a ação de movimento neste turno' };
+    if ((tipo === 'padrao' || tipo === 'completa') && c.padrao) return { ok: false, why: 'já usou a magia/ataque deste turno' };
+    if (tipo !== 'padrao') c.mov = true;
+    if (tipo !== 'mov') c.padrao = true;
+    return { ok: true, conta: c };
+  }
+  // O que cada poder gasta (o resto é a magia do turno).
+  const GASTA = { golpe: 'livre', verao: 'livre', aurasagrada: 'livre', bravata: 'livre', bravataok: 'livre', veneno: 'mov', olhar: 'mov', maos: 'mov', julgamento: 'mov', montar: 'mov' };
+
   // ---------- catálogo dos poderes das fichas ----------
   // alvo: 'eu' (em si), 'aliado', 'inimigo'. pm pode depender do personagem. nome = como aparece na ficha.
   const PODERES = [
@@ -263,6 +278,27 @@
     return r;
   }
 
+  // Ações do turno só valem para personagens de jogador, em combate. cobrar = true marca como usada.
+  function gastarAcao(id, tipo, cobrar) {
+    const s = st(id);
+    const t = tok(id);
+    if (!(s.pc || (t && t.owner))) return { ok: true };
+    const r = usarAcao(s.acoes, chaveDoTurno(), tipo);
+    if (r.ok && cobrar && r.conta) set(id, { acoes: r.conta });
+    return r;
+  }
+  // Levantar quando está caído: gasta o movimento e pede 11 ou mais no d20.
+  async function levantar(id) {
+    if (!(st(id).estados || []).some((e) => e.id === 'caido')) return { ok: false, why: 'não está caído' };
+    const g = gastarAcao(id, 'mov', true);
+    if (!g.ok) return g;
+    const r = await T.acaoUi.rolar(T.Dice.normalize({ dice: [{ sides: 20, count: 1 }], mod: 0 }), nomeDe(id) + ': levantar');
+    const dado = r.info ? r.info.natural : r.total;
+    if (T.Acao.resisteAMorte(dado)) { tiraEstado(id, 'caido'); avisa('⬆ ' + nomeDe(id) + ' tirou ' + dado + ' e se levanta.'); return { ok: true, levantou: true }; }
+    avisa(nomeDe(id) + ' tirou ' + dado + ' e continua no chão.');
+    return { ok: true, levantou: false };
+  }
+
   // Usa um poder. Devolve { ok } ou { ok: false, why }.
   async function usar(id, poderId, alvoId, vezes) {
     const p = PODERES.find((x) => x.id === poderId);
@@ -279,6 +315,9 @@
     if (p.id === 'golpe' && nivel >= 5) custo = Math.min(3, pm.cur) < 3 ? 2 : 3;
     const cabe = gastarPm(id, custo, false);
     if (!cabe.ok) return cabe;
+    const tipoAcao = GASTA[p.id] || 'padrao';
+    const livre = gastarAcao(id, tipoAcao, false);
+    if (!livre.ok) return livre;
     if (p.umaVez && (s.usados || []).includes(p.id)) return { ok: false, why: 'só uma vez por cena' };
     const alvo = p.alvo === 'eu' ? eu : tok(alvoId);
     if (!alvo) return { ok: false, why: 'escolha o alvo' };
@@ -293,6 +332,7 @@
     if (p.id === 'bravataok' && !(s.efeitos || []).some((e) => e.juramento)) return { ok: false, why: 'primeiro jure vencer' };
     const cd = s.cdMagia || 10 + Math.floor(nivel / 2);
     gastarPm(id, custo, true);
+    gastarAcao(id, tipoAcao, true);
     if (p.umaVez) set(id, { usados: (st(id).usados || []).concat(p.id) });
     const nome = p.rotulo || p.nome;
     avisa('✨ ' + eu.name + ' usa ' + nome + (custo ? ' (' + custo + ' PM).' : '.'));
@@ -416,5 +456,5 @@
     r.acabou.forEach((e) => avisa(nomeDe(id) + ' não está mais ' + CONDICOES[e.id].nome.toLowerCase() + '.'));
   }
 
-  T.Poderes = { dadosDaCura, maximoDosDados, consagrado, emSolo, limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
+  T.Poderes = { usarAcao, gastarAcao, levantar, dadosDaCura, maximoDosDados, consagrado, emSolo, limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
 })();
