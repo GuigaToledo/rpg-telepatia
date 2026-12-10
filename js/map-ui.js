@@ -586,6 +586,35 @@
   }
 
   // Aparência: bolinha colorida ou um dos desenhos do Arson (js/skins.js), agrupados por tipo.
+  // O id de quem entra na mesa muda a cada sessão (reabrir o app, trocar de aparelho): o mestre lembra o NOME de cada dono e,
+  // quando alguém com o mesmo nome volta e o dono antigo sumiu, devolve os tokens a ele (só se não houver dúvida).
+  const OWN_KEY = 'rpg-telepatia-donos';
+  const ownersLoad = () => { try { const o = JSON.parse(localStorage.getItem(OWN_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } };
+  const ownersSave = (o) => { try { localStorage.setItem(OWN_KEY, JSON.stringify(o)); } catch (_) { /* vale só agora */ } };
+  function rememberOwner(id) {
+    const p = id && net().peerList ? net().peerList().find((x) => x.id === id) : null;
+    if (!p) return;
+    const o = ownersLoad(); o[id] = p.name; ownersSave(o);
+  }
+  function reclaimOwners() {
+    if (role() !== 'master' || !editor || !net().peerList) return;
+    const peers = net().peerList();
+    const s = editor.state;
+    const o = ownersLoad();
+    const stale = Array.from(new Set(s.tokens.map((t) => t.owner).filter((x) => x && !peers.some((p) => p.id === x))));
+    for (const old of stale) {
+      const name = o[old];
+      if (!name) continue;
+      const cand = peers.filter((p) => p.name === name && !s.tokens.some((t) => t.owner === p.id));
+      if (cand.length !== 1 || stale.filter((x) => o[x] === name).length !== 1) continue;
+      editor.beginGroup();
+      s.tokens.filter((t) => t.owner === old).forEach((t) => editor.run({ k: 'token-set', id: t.id, set: { owner: cand[0].id } }));
+      editor.endGroup();
+      delete o[old]; o[cand[0].id] = name; ownersSave(o);
+      refresh();
+      status(name + ' voltou à mesa: os tokens dele foram devolvidos.');
+    }
+  }
   let marksPaint = () => {};
   function fillSkins(t) {
     const sel = $('map-token-skin');
@@ -1107,6 +1136,7 @@
     $('map-turn-next').addEventListener('click', nextTurn);
     $('map-turn-end').addEventListener('click', () => { setTurns(null); status('Combate encerrado.'); });
     net().onAux(onAuxData);
+    setInterval(reclaimOwners, 2000);
     $('map-propose').addEventListener('click', sendProposal);
     const go = () => { const v = $('map-say-text').value.trim(); if (v) understand(v); };
     $('map-say-go').addEventListener('click', go);
@@ -1125,6 +1155,7 @@
       const set = { owner: e.target.value };
       if (e.target.value && t && !t.skin && T.Skins && T.Skins.info('heroi')) set.skin = 'heroi'; // jogador ganha a aparência de herói até escolher outra
       fail(editor.run({ k: 'token-set', id: selected, set }));
+      rememberOwner(e.target.value);
     });
     $('map-token-skin').addEventListener('change', (e) => { if (selected) fail(editor.run({ k: 'token-set', id: selected, set: { skin: e.target.value } })); });
     net().onChange((state, info) => { onNet(state, info).catch((err) => console.warn('mapa', err)); });
