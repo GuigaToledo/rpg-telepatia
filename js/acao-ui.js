@@ -10,7 +10,7 @@
   // Efeito visual que combina com o texto da magia (ou nenhum).
   function fxPara(texto, area) {
     const s = T.Acao.norm(texto);
-    const mapa = [[/fogo|chama|incendi|queima|fogueira/, 'fogo'], [/gelo|frio|congel|geada/, 'gelo'], [/raio|eletric|relampago|trovao/, 'raio'], [/acido|agua|veneno/, 'agua'], [/luz|sagrad|divin/, 'luz'], [/trevas|sombra|necro/, 'escuridao'], [/vento|ar\b|tempest/, 'vento'], [/terra|pedra|rocha/, 'terra'], [/escudo|protec/, 'escudo']];
+    const mapa = [[/tornado|redemoinho|furacao/, 'tornado'], [/raiz|raizes|espinho|planta|vinha|enredar/, 'raizes'], [/tempestade de raios|chuva de raios|tempestade/, 'tempestade'], [/chao em chamas|labareda|inferno|fogueira/, 'chamas'], [/fogo|chama|incendi|queima/, 'fogo'], [/gelo|frio|congel|geada/, 'gelo'], [/raio|eletric|relampago|trovao/, 'raio'], [/acido|agua|veneno/, 'agua'], [/luz|sagrad|divin/, 'luz'], [/trevas|sombra|necro/, 'escuridao'], [/vento|ar\b/, 'vento'], [/terra|pedra|rocha/, 'terra'], [/escudo|protec/, 'escudo']];
     for (const [re, n] of mapa) if (re.test(s)) return n;
     return area ? 'explosao' : null;
   }

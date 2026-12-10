@@ -23,6 +23,11 @@
     escuridao: { dur: 1.9, n: 70, color: [[40, 20, 70], [20, 10, 40], [70, 40, 110]], speed: [10, 60], dir: 0, spread: 360, gravity: 0, size: [8, 22], shape: 'circle', fade: true, inward: true },
     explosao:  { dur: 1.1, n: 110, color: [[255, 200, 60], [255, 110, 30], [255, 255, 220]], speed: [90, 300], dir: 0, spread: 360, gravity: 40, size: [3, 9], shape: 'circle', fade: true, ring: true },
     escudo:    { dur: 1.4, n: 40, color: [[110, 200, 255], [180, 230, 255]], speed: [0, 0], dir: 0, spread: 0, gravity: 0, size: [3, 4], shape: 'orbit', fade: true, ring: true },
+    // Inspirados nas magias do jogo Arson (chão em chamas, tornado, raízes, chuva de raios), refeitos em Canvas simples.
+    chamas:    { dur: 2.2, n: 34, color: [[220, 50, 20], [255, 140, 30], [255, 225, 110]], speed: [0, 0], dir: -90, spread: 0, gravity: 0, size: [14, 30], shape: 'flame', fade: true, wide: 46 },
+    tornado:   { dur: 2.2, n: 70, color: [[225, 235, 235], [170, 190, 195], [120, 140, 150]], speed: [0, 0], dir: 0, spread: 0, gravity: 0, size: [3, 7], shape: 'swirl', fade: true },
+    raizes:    { dur: 2.0, n: 16, color: [[90, 150, 50], [60, 110, 35], [130, 95, 50]], speed: [0, 0], dir: -90, spread: 0, gravity: 0, size: [3, 5], shape: 'root', fade: true, wide: 44 },
+    tempestade: { dur: 1.6, n: 60, color: [[255, 255, 190], [190, 210, 255], [255, 255, 255]], speed: [0, 0], dir: 0, spread: 0, gravity: 0, size: [2, 3], shape: 'bolt', fade: true, wide: 60 },
     projetil:  { dur: 0.8, n: 40, color: [[255, 200, 90], [255, 150, 40]], speed: [0, 20], dir: 0, spread: 360, gravity: 0, size: [3, 7], shape: 'circle', fade: true, travel: true },
   };
   const NAMES = Object.keys(EFFECTS);
@@ -53,6 +58,8 @@
       if (e.ring) { const r0 = (30 + rand() * 20) * scale; p.x = o.x + Math.cos(p.a0) * r0; p.y = o.y + Math.sin(p.a0) * r0; p.vx = Math.cos(p.a0) * Math.hypot(p.vx, p.vy) * 0.6; p.vy = Math.sin(p.a0) * Math.hypot(p.vx, p.vy) * 0.6; }
       if (e.inward) { const r0 = (50 + rand() * 40) * scale; p.x = o.x + Math.cos(p.a0) * r0; p.y = o.y + Math.sin(p.a0) * r0; p.vx = -Math.cos(p.a0) * 30 * scale; p.vy = -Math.sin(p.a0) * 30 * scale; }
       if (e.shape === 'bolt') { p.x = o.x + (rand() - 0.5) * 20 * scale; p.y = o.y - (140 * scale) + (p.i / n) * 140 * scale; p.vx = 0; p.vy = 0; p.life = dur * (0.5 + rand() * 0.5); p.age = -rand() * dur * 0.15; }
+      if (e.wide && e.shape !== 'bolt') { p.x = o.x + (rand() - 0.5) * 2 * e.wide * scale; p.y = o.y + (rand() - 0.3) * e.wide * 0.4 * scale; p.x0 = p.x; p.y0 = p.y; }
+      if (e.shape === 'bolt' && e.wide) { const col = Math.floor(p.i / 12); const cx = o.x + ((col * 37) % 5 - 2) * (e.wide / 2) * scale; p.x = cx + (rand() - 0.5) * 16 * scale; p.cx = cx; }
       parts.push(p);
     }
     return { name, o: Object.assign({}, o, { scale }), e, dur, parts, t: 0, rand, reduced: !!reduced };
@@ -72,6 +79,13 @@
       } else if (e.shape === 'orbit') {
         const r = 34 * fx.o.scale;
         p.x = fx.o.x + Math.cos(p.a0 + fx.t * 3) * r; p.y = fx.o.y + Math.sin(p.a0 + fx.t * 3) * r * 0.8;
+      } else if (e.shape === 'swirl') { // sobe girando, abrindo o raio
+        const k = Math.max(0, p.age) / p.life, r = (12 + k * 50) * fx.o.scale * (0.6 + (p.i % 5) * 0.12);
+        p.x = fx.o.x + Math.cos(p.a0 + fx.t * 7) * r; p.y = fx.o.y - k * 90 * fx.o.scale + Math.sin(p.a0 + fx.t * 7) * r * 0.35;
+      } else if (e.shape === 'flame') { // língua de fogo sobe e dança no lugar
+        p.x = p.x0 + Math.sin(fx.t * 5 + p.a0) * 4 * fx.o.scale; p.y = p.y0;
+      } else if (e.shape === 'root') {
+        p.x = p.x0; p.y = p.y0;
       } else if (e.shape !== 'bolt') {
         p.vy += e.gravity * fx.o.scale * dt;
         p.x += p.vx * dt; p.y += p.vy * dt;
@@ -113,6 +127,16 @@
       ctx.strokeStyle = ctx.fillStyle;
       if (e.shape === 'square') ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
       else if (e.shape === 'shard') { ctx.beginPath(); ctx.moveTo(p.x, p.y - p.size); ctx.lineTo(p.x + p.size * 0.5, p.y); ctx.lineTo(p.x, p.y + p.size); ctx.lineTo(p.x - p.size * 0.5, p.y); ctx.closePath(); ctx.fill(); }
+      else if (e.shape === 'flame') {
+        const g = Math.min(1, p.age / (p.life * 0.35)), h = p.size * 2.4 * g * (1 - k * 0.5) * (0.8 + 0.2 * Math.sin(fx.t * 9 + p.a0)), w = p.size * 0.55;
+        [[1, e.color[0]], [0.68, e.color[1]], [0.38, e.color[2]]].forEach(([f, c]) => { ctx.fillStyle = `rgba(${c.join(',')},${alpha})`; ctx.beginPath(); ctx.moveTo(p.x - w * f, p.y); ctx.quadraticCurveTo(p.x - w * f, p.y - h * f * 0.6, p.x + Math.sin(fx.t * 7 + p.a0) * w * 0.5, p.y - h * f); ctx.quadraticCurveTo(p.x + w * f, p.y - h * f * 0.6, p.x + w * f, p.y); ctx.closePath(); ctx.fill(); });
+      }
+      else if (e.shape === 'root') {
+        const g = Math.min(1, p.age / (p.life * 0.5)), h = (28 + (p.i % 4) * 9) * g * fx.o.scale, bend = Math.sin(p.a0) * 14 * fx.o.scale;
+        ctx.lineWidth = Math.max(1.5, p.size * (1 - k * 0.4)); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(p.x + bend, p.y - h * 0.55, p.x - bend * 0.4, p.y - h); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x - bend * 0.4, p.y - h, Math.max(1.5, p.size * 0.7), 0, Math.PI * 2); ctx.fill();
+      }
       else if (e.shape === 'streak') { ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.size, p.y + Math.sin(p.a0 + fx.t * 6) * 3); ctx.stroke(); }
       else if (e.shape === 'bolt') { ctx.lineWidth = p.size; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + Math.sin(p.i * 12.9 + fx.t * 40) * 12 * fx.o.scale, p.y + 140 * fx.o.scale / fx.parts.length * 2); ctx.stroke(); }
       else { ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.5, p.size * (e.inward ? 1 - k * 0.5 : 1 - k * 0.4)), 0, Math.PI * 2); ctx.fill(); }

@@ -422,7 +422,7 @@
   // ---------- efeitos visuais ----------
   let fx = null;
   let fxPending = null;   // nome do efeito à espera do toque no mapa (mestre)
-  const FX_LABEL = { fogo: 'Fogo', gelo: 'Gelo', raio: 'Raio', agua: 'Água', vento: 'Vento', terra: 'Terra', luz: 'Luz', escuridao: 'Escuridão', explosao: 'Explosão', escudo: 'Escudo', projetil: 'Projétil' };
+  const FX_LABEL = { fogo: 'Fogo', gelo: 'Gelo', raio: 'Raio', agua: 'Água', vento: 'Vento', terra: 'Terra', luz: 'Luz', escuridao: 'Escuridão', explosao: 'Explosão', escudo: 'Escudo', projetil: 'Projétil', chamas: 'Chão em chamas', tornado: 'Tornado', raizes: 'Raízes', tempestade: 'Tempestade de raios' };
   function playFx(name, cell, from) {
     if (!view || !T.Fx || $('map-panel').hidden) return;
     fx = fx || T.Fx.create($('map-fx'));
