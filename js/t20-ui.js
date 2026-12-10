@@ -246,6 +246,7 @@
   function magias() {
     const wrap = el('div', 't20-magias');
     const top = box('Magias', 't20-mag-top');
+    top.append(labeled('Limite de PM por turno (0 = nível)', field(() => t.pmLimite || 0, (v) => { t.pmLimite = Math.max(0, Math.min(99, v)); }, { type: 'number', min: 0, max: 99, cls: 't20-n' })));
     top.append(labeled('Atributo-chave', select(attrOpts(), t.magia.atr, (v) => { t.magia.atr = v; t.magia.mod = t.attrs[v].mod; changed(); build(); }, 'Atributo-chave')),
       labeled('Mod.', field(() => t.magia.mod, (v) => { t.magia.mod = v; }, { type: 'number', min: -20, max: 30, cls: 't20-n' })),
       labeled('Teste de resistência (CD)', computed(() => String(X.cdMagia(t)), 't20-calc t20-cd')));
@@ -265,10 +266,19 @@
           field(() => m.area || '', (v) => { m.area = v; }, { max: 80, ph: 'Área (esfera com 6m de raio)', cls: 't20-m-dados', title: 'Forma e tamanho da área: esfera com 6m de raio, cone de 6m, linha de 9m, quadrado com 3m de lado', label: 'Área da magia' }),
           field(() => m.resistencia || '', (v) => { m.resistencia = v; }, { max: 80, ph: 'Resistência (Reflexos reduz à metade)', cls: 't20-m-dados', title: 'Teste que os alvos fazem: Reflexos reduz à metade, Vontade anula...', label: 'Resistência da magia' }));
         const extra = el('input', 't20-n'); extra.type = 'number'; extra.min = '0'; extra.max = '20'; extra.value = '0'; extra.title = 'PM extras gastos (cada um soma os dados "+ por PM")'; extra.setAttribute('aria-label', 'PM extras');
-        const go = el('button', 'btn small primary', 'Conjurar'); go.type = 'button'; go.addEventListener('click', () => conjurar(m, Math.max(0, Math.min(20, Number(extra.value) || 0))));
+        const aprs = X.aprimoramentos(m.descricao);
+        const vezes = aprs.map(() => 0);
+        const go = el('button', 'btn small primary', 'Conjurar'); go.type = 'button'; go.addEventListener('click', () => conjurar(m, Math.max(0, Math.min(20, Number(extra.value) || 0)), vezes));
         const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Apagar esta magia'; del.addEventListener('click', () => { t.magias.splice(i, 1); render(); changed(); });
         r.append(labeled('PM extra', extra), go, del);
         card.append(r, area(() => m.descricao, (v) => { m.descricao = v.slice(0, 1200); }, 2, 'Descrição'));
+        aprs.forEach((a, k) => { // adicionais da magia: quantas vezes comprar cada um
+          const l = el('label', 'check');
+          const q = el('input', 't20-n'); q.type = 'number'; q.min = '0'; q.max = '10'; q.value = '0'; q.setAttribute('aria-label', 'Vezes: ' + a.texto);
+          q.addEventListener('input', () => { vezes[k] = Math.max(0, Math.min(10, Number(q.value) || 0)); });
+          l.append(q, document.createTextNode(' +' + a.pm + ' PM: ' + a.texto));
+          card.append(l);
+        });
         list.append(card);
       });
       refresh();
@@ -486,15 +496,23 @@
     const r = await rolar(X.periciaSpec(t, s.id), s.nome);
     if (r) showResult('pericia', r);
   }
-  async function conjurar(m, extra) {
+  let pmDoTurno = null; // { chave, gasto } do turno atual
+  async function conjurar(m, extra, vezes) {
     const mods = X.modsDaMagia(t, m);
-    const gasto = X.custoMagia(m, extra, mods);
+    const apr = X.comAprimoramentos(m, vezes);
+    const gasto = X.custoMagia(m, extra, mods) + apr.pm;
+    // o combo do turno inteiro não passa do nível (ou do limite escrito na ficha)
+    const chave = T.mapUi && T.mapUi.turnKey ? T.mapUi.turnKey() : '';
+    const cabe = T.Poderes.cabeNoTurno(pmDoTurno, chave, gasto, T.Poderes.limiteDoTurno(t.nivel, t.pmLimite));
+    if (!cabe.ok) { msg('Não dá: ' + cabe.why + '.'); return; }
     const novo = X.gastaPm(t, gasto);
     if (!novo) { msg('PM insuficiente: você tem ' + t.pm.cur + ' e a magia custa ' + gasto + '.'); return; }
-    const spec = m.tipo === 'outro' && !m.dados ? null : X.magiaSpec(m, extra, mods);
+    const spec = m.tipo === 'outro' && !m.dados ? null : X.magiaSpec(Object.assign({}, m, { dados: (m.dados || '') + (m.dados ? apr.dados : '') }), extra, mods);
     if (m.tipo !== 'outro' && !spec) { msg('Esta magia não tem dados que eu entenda. Preencha o campo "Dados" (ex.: 2d6+1d8).'); return; }
     t.pm.cur = novo.pm.cur;
+    pmDoTurno = cabe.conta;
     changed();
+    extra = (extra | 0) + apr.pm;
     const aviso = '✨ ' + (t.nome || 'Personagem') + ' conjurou ' + m.nome + ' (−' + gasto + ' PM, restam ' + t.pm.cur + ')' + (mods.length ? ' com ' + mods.map((x) => x.nome || 'modificador').join(', ') : '') + '.';
     if (!spec) { api.say(aviso); const box = $('t20-roll'); box.hidden = false; box.textContent = aviso; return; } // sem dados: só gasta PM e avisa a mesa
     const r = await rolar(spec, m.nome + (extra ? ' (+' + extra + ' PM)' : '') + (mods.length ? ' [' + mods.map((x) => x.nome || 'mod.').join(', ') + ']' : ''));

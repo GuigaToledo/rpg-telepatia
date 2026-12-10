@@ -67,3 +67,18 @@ test('poderes saem da ficha pelo nome da magia ou do começo da linha; citação
 });
 
 console.log('\n' + passed + ' testes passaram.');
+
+// ---- PM por turno ----
+{
+  const a8 = require('assert');
+  a8.strictEqual(P.limiteDoTurno(5, 0), 5);
+  a8.strictEqual(P.limiteDoTurno(5, 8), 8);
+  const um = P.cabeNoTurno(null, '1:a', 3, 5);
+  a8.ok(um.ok);
+  const dois = P.cabeNoTurno(um.conta, '1:a', 2, 5);
+  a8.ok(dois.ok && dois.conta.gasto === 5);
+  a8.ok(!P.cabeNoTurno(dois.conta, '1:a', 1, 5).ok, 'o combo do turno estourou');
+  a8.ok(P.cabeNoTurno(dois.conta, '2:a', 5, 5).ok, 'turno novo zera');
+  a8.ok(P.cabeNoTurno(dois.conta, '', 5, 5).ok, 'fora de combate cada uso conta sozinho');
+  console.log('ok   o combo do turno não passa do limite');
+}

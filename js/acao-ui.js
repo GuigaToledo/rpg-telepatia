@@ -59,9 +59,9 @@
     } else {
       const f = (st.formas || []).find((x) => x.nome === forma);
       if (!f) return { ok: false, why: 'forma não encontrada' };
-      const pm = st.pm || { cur: 0, max: 0 };
-      if (pm.cur < 3) return { ok: false, why: 'faltam PM (a forma custa 3)' };
-      T.combatUi.setStats(id, { ataques: f.ataques, forma: f.nome, base, pm: { cur: pm.cur - 3, max: pm.max } });
+      const gasto = T.Poderes.gastarPm(id, 3, true);
+      if (!gasto.ok) return gasto;
+      T.combatUi.setStats(id, { ataques: f.ataques, forma: f.nome, base });
       const n = T.Acao.norm(f.nome);
       T.mapUi.setSkin(id, /urso/.test(n) ? 'urso' : /felino|tigre|pantera/.test(n) ? 'felino' : /serpente|cobra/.test(n) ? 'cobra' : (T.Skins ? T.Skins.forName(f.nome) : ''));
     }
@@ -76,13 +76,15 @@
     const quem = s && s.tokens.find((x) => x.id === id);
     if (!st || !quem) return { ok: false, why: 'token não encontrado' };
     const pm = st.pm || { cur: 0, max: 0 };
-    const m = T.Acao.invocacao(tamanho, st.invoca || 0, pm.cur);
+    const m = T.Acao.invocacao(tamanho, st.invoca || 0, pm.cur, st.limitePm);
     if (!m.ok) return m;
+    const cabe = T.Poderes.gastarPm(id, m.pm, false);
+    if (!cabe.ok) return cabe;
     const nome = ('Monstro de ' + quem.name).slice(0, 40);
     T.mapUi.removeByName(nome); // só um monstro conjurado por vez
     const novo = T.mapUi.addToken(nome);
     if (!novo) return { ok: false, why: 'sem lugar no mapa' };
-    T.combatUi.setStats(id, { pm: { cur: pm.cur - m.pm, max: pm.max } });
+    T.Poderes.gastarPm(id, m.pm, true);
     T.combatUi.setStats(novo, { hp: { cur: m.pv, max: m.pv }, defense: st.defense, saves: { reflexos: (st.saves && st.saves.reflexos) || 0 }, ataques: [{ nome: 'Golpe do monstro', bonus: 0, dados: m.dados, critico: '', alcance: m.alcance, auto: true }] });
     T.mapUi.setSkin(novo, tamanho === 'pequeno' ? 'inv_natureza' : tamanho === 'medio' ? 'inv_fogo' : 'inv_lava');
     for (const d of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [0, 2]]) {

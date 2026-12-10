@@ -233,11 +233,12 @@
     enorme: { nome: 'Enorme', pm: 10, pv: 110, dados: '4d8+15', metros: 15, alcance: '4,5m', nivel: 13 },
   };
   // Dá para conjurar? O custo não passa do nível (limite de PM) nem dos PM que sobram.
-  function invocacao(tamanho, nivel, pm) {
+  function invocacao(tamanho, nivel, pm, limiteProprio) {
+    const limite = limiteProprio > 0 ? limiteProprio : nivel;
     const m = MONSTROS[tamanho];
     if (!m) return { ok: false, why: 'tamanho desconhecido' };
     if (nivel < m.nivel) return { ok: false, why: 'precisa de nível ' + m.nivel };
-    if (m.pm > nivel) return { ok: false, why: 'custa ' + m.pm + ' PM e o limite por magia no nível ' + nivel + ' é ' + nivel };
+    if (m.pm > limite) return { ok: false, why: 'custa ' + m.pm + ' PM e o limite por turno é ' + limite };
     if (pm < m.pm) return { ok: false, why: 'faltam PM (custa ' + m.pm + ')' };
     return Object.assign({ ok: true }, m);
   }

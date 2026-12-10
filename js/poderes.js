@@ -76,6 +76,16 @@
       && Math.sign(a.x - alvo.x) === -dx && Math.sign(a.y - alvo.y) === -dy);
   }
 
+  // ---------- PM por turno ----------
+  // Num turno, tudo o que se gasta (o combo inteiro) não passa do nível. Algumas magias mudam o limite: aí vale o número escrito.
+  const limiteDoTurno = (nivel, proprio) => (proprio > 0 ? proprio : Math.max(1, nivel | 0));
+  // conta = { chave, gasto } do turno; chave '' = fora de combate (cada uso conta sozinho). Devolve { ok, why, conta }.
+  function cabeNoTurno(conta, chave, custo, limite) {
+    const ja = chave && conta && conta.chave === chave ? conta.gasto : 0;
+    if (ja + custo > limite) return { ok: false, why: 'o limite é ' + limite + ' PM por turno' + (ja ? ' e ' + ja + ' já foram gastos' : '') + ' (isto custa ' + custo + ')' };
+    return { ok: true, conta: { chave, gasto: ja + custo } };
+  }
+
   // ---------- catálogo dos poderes das fichas ----------
   // alvo: 'eu' (em si), 'aliado', 'inimigo'. pm pode depender do personagem. nome = como aparece na ficha.
   const PODERES = [
@@ -88,13 +98,13 @@
     { id: 'julgamento', nome: 'Julgamento Divino', pm: 2, alvo: 'inimigo', dica: 'acertar o alvo corpo a corpo cura 5 PV' },
     { id: 'auracura', nome: 'Aura de Cura', pm: 3, alvo: 'eu', dica: 'no início da sua vez, cura você e aliados a até 9 m (5 + Carisma)' },
     { id: 'aurasagrada', nome: 'Aura Sagrada', pm: 1, alvo: 'eu', dica: 'você e aliados a até 9 m somam o Carisma nas resistências' },
-    { id: 'maos', nome: 'Cura pelas Mãos', pm: 2, alvo: 'aliado', dica: 'cura 4d6+2' },
-    { id: 'curar', nome: 'Curar Ferimentos', pm: 1, alvo: 'aliado', dica: 'cura 2d8+2, +1d8+1 por PM extra (até o seu nível)' },
+    { id: 'maos', nome: 'Cura pelas Mãos', pm: 2, alvo: 'aliado', dica: 'cura 4d6+2; cada adicional (+1 PM) cura +2d6+1', mais: { pm: 1, dados: '2d6+1' } },
+    { id: 'curar', nome: 'Curar Ferimentos', pm: 1, alvo: 'aliado', dica: 'cura 2d8+2; cada adicional (+1 PM) cura +1d8+1', mais: { pm: 1, dados: '1d8+1' } },
     { id: 'olhar', nome: 'Olhar Atordoante', pm: 1, alvo: 'inimigo', umaVez: true, dica: 'Fortitude ou fica atordoado 1 rodada (uma vez por cena)' },
     { id: 'teia', nome: 'Teia', pm: 1, alvo: 'inimigo', dica: 'área de 3 m: Reflexos ou fica enredado' },
     { id: 'amedrontar', nome: 'Amedrontar', pm: 1, alvo: 'inimigo', dica: 'Vontade: falhou, apavorado 1 rodada e depois abalado; passou, abalado' },
     { id: 'caricia', nome: 'Carícia Sombria', pm: 1, alvo: 'inimigo', toque: true, dica: 'toque: 2d6 de trevas (Fortitude metade) e você recupera metade' },
-    { id: 'cranio', nome: 'Crânio Voador', pm: 3, alvo: 'inimigo', dica: '4d8+4 de trevas (Fortitude metade); quem falhar fica abalado' },
+    { id: 'cranio', nome: 'Crânio Voador', pm: 2, alvo: 'inimigo', dica: '2º círculo. 4d8+4 de trevas (Fortitude metade); quem falhar fica abalado. Cada adicional (+2 PM): +1d8+1', mais: { pm: 2, dados: '1d8+1' } },
     { id: 'escuridao', nome: 'Escuridão', pm: 1, alvo: 'inimigo', dica: 'área de 6 m: todos dentro ficam camuflados' },
     { id: 'companheiro', nome: 'Companheiro Animal', rotulo: 'Chamar o Lobo Gigante', pm: 0, alvo: 'eu', dica: 'põe o companheiro no mapa (mordida 1d6+5)' },
     { id: 'zumbi', nome: 'Zumbificar', pm: 3, alvo: 'inimigo', dica: 'reanima um alvo caído ao seu lado como parceiro' },
@@ -129,7 +139,7 @@
     const gelo = (sheet.ataques || []).find((a) => /^gelo\b/.test(norm(a.nome)) && /^\s*\+/.test(a.dano || ''));
     if (gelo) efeitos.push({ nome: 'Arma de gelo', extra: gelo.dano.replace(/[^0-9d]/g, ''), tipo: 'frio', corpo: true, fixo: true });
     return Object.assign(base, {
-      nivel, car: mod('CAR'), efeitos,
+      nivel, car: mod('CAR'), efeitos, limitePm: sheet.pmLimite || 0,
       cdMagia: X.cdMagia ? X.cdMagia(sheet) : 10 + Math.floor(nivel / 2),
       iniciativa: X.totalPericia(sheet, 'iniciativa'),
       saves: { fortitude: X.totalPericia(sheet, 'fortitude'), reflexos: X.totalPericia(sheet, 'reflexos'), vontade: X.totalPericia(sheet, 'vontade') },
@@ -201,8 +211,19 @@
     return true;
   }
 
+  const chaveDoTurno = () => (T.mapUi && T.mapUi.turnKey ? T.mapUi.turnKey() : '');
+  // Confere PM e limite do turno; com cobrar = true desconta e anota.
+  function gastarPm(id, custo, cobrar) {
+    const s = st(id);
+    const pm = s.pm || { cur: 0, max: 0 };
+    if (pm.cur < custo) return { ok: false, why: 'faltam PM (custa ' + custo + ')' };
+    const r = cabeNoTurno(s.pmTurno, chaveDoTurno(), custo, limiteDoTurno(s.nivel || s.invoca || 20, s.limitePm));
+    if (r.ok && cobrar) set(id, { pm: { cur: pm.cur - custo, max: pm.max }, pmTurno: r.conta });
+    return r;
+  }
+
   // Usa um poder. Devolve { ok } ou { ok: false, why }.
-  async function usar(id, poderId, alvoId) {
+  async function usar(id, poderId, alvoId, vezes) {
     const p = PODERES.find((x) => x.id === poderId);
     const eu = tok(id), s = st(id);
     if (!p || !eu) return { ok: false, why: 'poder ou token não encontrado' };
@@ -210,10 +231,12 @@
     if (somaEstados(s.estados, true).semAcao) return { ok: false, why: eu.name + ' está atordoado e não pode agir' };
     const nivel = s.nivel || 1;
     const pm = s.pm || { cur: 0, max: 0 };
-    let custo = p.pm;
+    const n = p.mais ? Math.max(0, Math.min(20, vezes | 0)) : 0; // adicionais comprados
+    let custo = p.pm + (p.mais ? p.mais.pm * n : 0);
+    const reforco = p.mais ? ('+' + p.mais.dados).repeat(n) : '';
     if (p.id === 'golpe' && nivel >= 5) custo = Math.min(3, pm.cur) < 3 ? 2 : 3;
-    if (custo > nivel) return { ok: false, why: 'custa ' + custo + ' PM e o limite por poder no nível ' + nivel + ' é ' + nivel };
-    if (pm.cur < custo) return { ok: false, why: 'faltam PM (custa ' + custo + ')' };
+    const cabe = gastarPm(id, custo, false);
+    if (!cabe.ok) return cabe;
     if (p.umaVez && (s.usados || []).includes(p.id)) return { ok: false, why: 'só uma vez por cena' };
     const alvo = p.alvo === 'eu' ? eu : tok(alvoId);
     if (!alvo) return { ok: false, why: 'escolha o alvo' };
@@ -224,8 +247,8 @@
     }
     if (p.id === 'zumbi' && !(alvo.down && distancia(eu, alvo) <= 1)) return { ok: false, why: 'precisa de um alvo caído ao seu lado' };
     const cd = s.cdMagia || 10 + Math.floor(nivel / 2);
-    const gasta = () => { const agora = st(id).pm || pm; set(id, { pm: { cur: Math.max(0, agora.cur - custo), max: agora.max }, usados: p.umaVez ? (st(id).usados || []).concat(p.id) : st(id).usados }); };
-    gasta();
+    gastarPm(id, custo, true);
+    if (p.umaVez) set(id, { usados: (st(id).usados || []).concat(p.id) });
     const nome = p.rotulo || p.nome;
     avisa('✨ ' + eu.name + ' usa ' + nome + (custo ? ' (' + custo + ' PM).' : '.'));
     const executa = (pl) => T.acaoUi.executar(Object.assign({ origem: id }, pl), eu.name);
@@ -240,12 +263,9 @@
     else if (p.id === 'julgamento') porEstado(alvo.id, { id: 'julgado', por: id });
     else if (p.id === 'auracura') poeEfeito(id, { nome: 'Aura de Cura', auraCura: 5 + (s.car || 0) });
     else if (p.id === 'aurasagrada') poeEfeito(id, { nome: 'Aura Sagrada', auraSaves: s.car || 0 });
-    else if (p.id === 'maos') executa(plano('Cura pelas Mãos', { efeito: 'cura', alvos: [alvo.id], dano: await rola('4d6+2', eu.name + ': ' + nome) }));
-    else if (p.id === 'curar') {
-      const extra = Math.max(0, Math.min(nivel - 1, st(id).pm.cur));
-      if (extra) { const a = st(id).pm; set(id, { pm: { cur: a.cur - extra, max: a.max } }); }
-      executa(plano('Curar Ferimentos', { efeito: 'cura', alvos: [alvo.id], dano: await rola((2 + extra) + 'd8+' + (2 + extra), eu.name + ': ' + nome) }));
-    } else if (p.id === 'olhar') { if (!resiste(alvo.id, 'fortitude', cd)) porEstado(alvo.id, { id: 'atordoado', rodadas: 1 }); }
+    else if (p.id === 'maos') executa(plano('Cura pelas Mãos', { efeito: 'cura', alvos: [alvo.id], dano: await rola('4d6+2' + reforco, eu.name + ': ' + nome) }));
+    else if (p.id === 'curar') executa(plano('Curar Ferimentos', { efeito: 'cura', alvos: [alvo.id], dano: await rola('2d8+2' + reforco, eu.name + ': ' + nome) }));
+    else if (p.id === 'olhar') { if (!resiste(alvo.id, 'fortitude', cd)) porEstado(alvo.id, { id: 'atordoado', rodadas: 1 }); }
     else if (p.id === 'teia') { emArea([alvo.x, alvo.y], 3).forEach((t) => { if (!resiste(t.id, 'reflexos', cd)) porEstado(t.id, { id: 'enredado' }); }); }
     else if (p.id === 'amedrontar') {
       if (resiste(alvo.id, 'vontade', cd)) porEstado(alvo.id, { id: 'abalado', rodadas: 1 + (d20() % 4) });
@@ -256,7 +276,7 @@
       const causado = r.ok && r.alvos[0] ? Math.max(0, -r.alvos[0].delta) : 0;
       if (causado > 1) executa(plano('Carícia Sombria (trevas)', { efeito: 'cura', alvos: [id], dano: Math.floor(causado / 2) }));
     } else if (p.id === 'cranio') {
-      const v = await rola('4d8+4', eu.name + ': ' + nome);
+      const v = await rola('4d8+4' + reforco, eu.name + ': ' + nome);
       const r = executa(plano('Crânio Voador (trevas)', { alvos: [alvo.id], dano: v, resist: { pericia: 'fortitude', efeito: 'metade' }, cd }));
       if (r.ok && r.alvos[0] && r.alvos[0].save && !r.alvos[0].save.passou) {
         porEstado(alvo.id, { id: 'abalado' });
@@ -295,5 +315,5 @@
     r.acabou.forEach((e) => avisa(nomeDe(id) + ' não está mais ' + CONDICOES[e.id].nome.toLowerCase() + '.'));
   }
 
-  T.Poderes = { CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
+  T.Poderes = { limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
 })();

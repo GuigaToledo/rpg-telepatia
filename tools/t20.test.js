@@ -215,3 +215,16 @@ console.log('\n' + passed + ' testes passaram.');
   a6.deepStrictEqual(X.parseMagias(''), []);
   console.log('ok   magias sem custo escrito viram blocos');
 }
+
+// ---- custo por círculo e adicionais ----
+{
+  const a7 = require('assert');
+  const X = globalThis.Telepatia.T20;
+  a7.deepStrictEqual([1, 2, 3, 4, 5].map(X.custoBase), [1, 2, 3, 4, 5]);
+  const desc = 'Dano de trevas.\n+2 PM: aumenta o dano em +1d8+1.\n+2 PM: aumenta o número de alvos em +1.\n+1 PM | Cura +1d8+1 por pm gasto';
+  const l = X.aprimoramentos(desc);
+  a7.deepStrictEqual(l.map((x) => [x.pm, x.dados]), [[2, '1d8+1'], [2, ''], [1, '1d8+1']]);
+  a7.deepStrictEqual(X.comAprimoramentos({ descricao: desc }, [2, 1, 0]), { pm: 6, dados: '+1d8+1+1d8+1' });
+  a7.strictEqual(X.aprimoramentos('+1 PM | deslocamento +3m   //+1 PM | mudar tipo de dano').length, 2);
+  console.log('ok   custo = círculo; adicionais somam PM e dados');
+}

@@ -127,7 +127,7 @@
     }
     if (tab === 'magias' && T.t20Ui && T.t20Ui.addSpell) {
       btn('Adicionar à minha ficha', () => {
-        const custo = [1, 3, 6, 10, 15][Math.max(0, Math.min(4, (x.circulo || 1) - 1))];
+        const custo = T.T20.custoBase(x.circulo || 1); // regra da mesa: custo = círculo
         const ok = T.t20Ui.addSpell({ nome: x.nome, pm: custo, tipo: x.efeito === 'cura' ? 'cura' : x.efeito === 'dano' ? 'dano' : 'outro', dados: x.dados || '', porPm: x.porPm || '', tags: x.escola || '', area: x.alvo || '', resistencia: x.resistencia || '', alcance: x.alcance || '', descricao: x.descricao || '' });
         msg(ok ? '"' + x.nome + '" entrou nas magias da sua ficha (custo ' + custo + ' PM: confira o valor, ele muda com os poderes).' : 'A lista de magias da ficha está cheia.');
       }, 'Põe a magia na sua Ficha T20 com dados, área e resistência');

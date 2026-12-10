@@ -67,6 +67,7 @@
     const out = b;
     for (const k of ['nome', 'jogador', 'raca', 'origem', 'classe', 'divindade']) out[k] = txt(raw[k], LIM.curto);
     out.nivel = int(raw.nivel, 1, 20, 1);
+    out.pmLimite = int(raw.pmLimite, 0, 99, 0); // limite de PM por turno (0 = o nível)
     for (const a of ATTRS) {
       const r = raw.attrs && raw.attrs[a];
       if (r && typeof r === 'object') { out.attrs[a].score = int(r.score, 1, 60, 10); out.attrs[a].mod = int(r.mod, -20, 30, modOf(out.attrs[a].score)); }
@@ -184,6 +185,31 @@
     return parseDados(f);
   }
 
+  // ---------- custo em PM (regra da mesa) ----------
+  // A magia custa o número do círculo (1º = 1 PM, 2º = 2 PM...); os adicionais escritos nela custam PM a mais.
+  const custoBase = (circulo) => Math.max(1, Math.min(5, circulo | 0));
+  // Linhas "+2 PM: aumenta o dano em +1d8+1" ou "+1 PM | Cura +1d8+1" da descrição -> [{ pm, texto, dados }]
+  function aprimoramentos(descricao) {
+    const out = [];
+    const re = /(?:^|\n|\/\/)\s*\+\s*(\d{1,2})\s*PM\s*[:|]\s*([^\n]*?)(?=\s*(?:\/\/|\n|$))/gi;
+    let m;
+    while ((m = re.exec(String(descricao || '').replace(/\r/g, ''))) && out.length < 8) {
+      const d = /\+\s*(\d+d\d+(?:\s*\+\s*\d+)?)/i.exec(m[2]);
+      out.push({ pm: Number(m[1]), texto: m[2].trim().slice(0, 120), dados: d ? d[1].replace(/\s+/g, '') : '' });
+    }
+    return out;
+  }
+  // Total de PM e dados somados quando se escolhem adicionais: vezes[i] = quantas vezes o adicional i foi comprado.
+  function comAprimoramentos(m, vezes) {
+    let pm = 0, dados = '';
+    aprimoramentos(m.descricao).forEach((a, i) => {
+      const n = Math.max(0, Math.min(20, (vezes && vezes[i]) | 0));
+      pm += a.pm * n;
+      if (a.dados) for (let k = 0; k < n; k++) dados += '+' + a.dados;
+    });
+    return { pm, dados };
+  }
+
   // ---------- mudar PV e PM ----------
   function mudaPv(t, delta) {
     const pv = { max: t.pv.max, cur: Math.max(0, Math.min(t.pv.max, t.pv.cur + Math.round(delta))) };
@@ -265,7 +291,7 @@
       for (const bloco of linhas.join('\n').split(/\n\s*\n/)) {
         const ls = bloco.split('\n').map((x) => x.trim()).filter(Boolean);
         const nome = ls.length ? ls[0].replace(/[:.;]+$/, '') : '';
-        if (nome && nome.length <= 40 && !/^[+\d]/.test(nome)) out.push({ nome, pm: 1, descricao: ls.slice(1).join('\n') });
+        if (ls.length > 1 && nome.length <= 40 && !/^[+\d]/.test(nome)) out.push({ nome, pm: 1, descricao: ls.slice(1).join('\n') });
       }
     }
     return out.slice(0, LIM.magias).map((s) => {
@@ -293,5 +319,5 @@
     return clean(f);
   }
 
-  T.T20 = { fromToken, ATTRS, SKILLS, LIM, blank, clean, modOf, meioNivel, bonusTreino, defesa, totalPericia, cargaMax, levantar, cargaTotal, cdMagia, sobrecarregado, ataqueBonus, parseCritico, parseDados, ataqueSpec, danoSpec, periciaSpec, magiaSpec, modsDaMagia, custoMagia, usaBonusDefesa, novoDia, bonusDefesaAtivo, mudaPv, mudaPm, gastaPm, toSimple, fromPdfFields, parseMagias };
+  T.T20 = { fromToken, ATTRS, SKILLS, LIM, blank, clean, modOf, meioNivel, bonusTreino, defesa, totalPericia, cargaMax, levantar, cargaTotal, cdMagia, sobrecarregado, ataqueBonus, parseCritico, parseDados, ataqueSpec, danoSpec, periciaSpec, magiaSpec, modsDaMagia, custoMagia, usaBonusDefesa, novoDia, bonusDefesaAtivo, mudaPv, mudaPm, gastaPm, toSimple, fromPdfFields, parseMagias, custoBase, aprimoramentos, comAprimoramentos };
 })();

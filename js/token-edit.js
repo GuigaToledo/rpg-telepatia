@@ -67,10 +67,12 @@
       const alvo = el('select'); alvo.setAttribute('aria-label', 'Alvo do poder');
       (m ? m.tokens : []).forEach((k) => { const o = el('option', '', k.name); o.value = k.id; alvo.append(o); });
       const l = el('label', 't20-lab'); l.append(el('span', '', 'Alvo'), alvo); pod.append(l);
+      const vz = el('input', 't20-n'); vz.type = 'number'; vz.min = '0'; vz.max = '10'; vz.value = '0'; vz.setAttribute('aria-label', 'Adicionais');
+      const lv = el('label', 't20-lab'); lv.append(el('span', '', 'Adicionais (+dano/+cura)'), vz); pod.append(lv);
       const g = el('div', 'tok-conds');
       meus.forEach((p) => {
         const b = el('button', 'btn small', (p.rotulo || p.nome) + (p.pm ? ' (' + p.pm + ' PM)' : '')); b.type = 'button'; b.title = p.dica;
-        b.addEventListener('click', async () => { b.disabled = true; const r = await P.usar(tokenId, p.id, alvo.value); if (r.ok) redo(); else { b.disabled = false; say('Não deu: ' + r.why + '.'); } });
+        b.addEventListener('click', async () => { b.disabled = true; const r = await P.usar(tokenId, p.id, alvo.value, Number(vz.value) || 0); if (r.ok) redo(); else { b.disabled = false; say('Não deu: ' + r.why + '.'); } });
         g.append(b);
       });
       pod.append(g);
@@ -99,6 +101,7 @@
       numField('PV máx.', () => cur.hp.max, (v) => { cur.hp.max = Math.max(1, v); }, 1, 9999),
       numField('PM atuais', () => cur.pm.cur, (v) => { cur.pm.cur = Math.max(0, v); }, 0, 9999),
       numField('PM máx.', () => cur.pm.max, (v) => { cur.pm.max = Math.max(0, v); }, 0, 9999),
+      numField('Limite de PM por turno (0 = nível)', () => (T.combatUi.getStats(tokenId) || {}).limitePm || 0, (v) => T.combatUi.setStats(tokenId, { limitePm: Math.max(0, Math.min(99, v)) }), 0, 99),
       numField('Defesa', () => cur.defense, (v) => { cur.defense = Math.max(0, Math.min(99, v)); }, 0, 99));
     nums.append(g);
     const st = T.combatUi.getStats(tokenId) || {};
@@ -122,7 +125,7 @@
     if (st.forma) { const v = el('button', 'btn small', 'Voltar ao normal'); v.type = 'button'; v.addEventListener('click', () => { if (T.acaoUi.mudarForma(tokenId, '').ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); } }); nums.append(v); }
     if (st.invoca) ['pequeno', 'medio', 'grande'].forEach((tam) => {
       const m = T.Acao.MONSTROS[tam];
-      const pode = T.Acao.invocacao(tam, st.invoca, st.pm ? st.pm.cur : 0);
+      const pode = T.Acao.invocacao(tam, st.invoca, st.pm ? st.pm.cur : 0, st.limitePm);
       const b = el('button', 'btn small', 'Conjurar monstro ' + m.nome + ' (' + m.pm + ' PM)'); b.type = 'button'; b.disabled = !pode.ok;
       b.title = pode.ok ? m.pv + ' PV, golpe ' + m.dados : pode.why;
       b.addEventListener('click', () => { const r = T.acaoUi.invocar(tokenId, tam); if (r.ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); say('Monstro conjurado ao lado.'); } else say('Não deu: ' + r.why + '.'); });
