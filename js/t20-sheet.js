@@ -260,6 +260,14 @@
       else if (cur && l.trim() && !/^\s*[+]\s*\d+\s*PM\s*\|/.test(l)) cur.descricao += (cur.descricao ? '\n' : '') + l.trim();
       else if (cur && /^\s*[+]\s*\d+\s*PM\s*\|/.test(l)) cur.descricao += (cur.descricao ? '\n' : '') + l.trim();
     }
+    // ficha sem "N PM |": cada bloco separado por linha em branco é uma magia, e a primeira linha é o nome
+    if (!out.length) {
+      for (const bloco of linhas.join('\n').split(/\n\s*\n/)) {
+        const ls = bloco.split('\n').map((x) => x.trim()).filter(Boolean);
+        const nome = ls.length ? ls[0].replace(/[:.;]+$/, '') : '';
+        if (nome && nome.length <= 40 && !/^[+\d]/.test(nome)) out.push({ nome, pm: 1, descricao: ls.slice(1).join('\n') });
+      }
+    }
     return out.slice(0, LIM.magias).map((s) => {
       const d = s.descricao;
       const cura = /recupera|cura\b|curar|vitalidade/i.test(s.nome + ' ' + d.slice(0, 60));

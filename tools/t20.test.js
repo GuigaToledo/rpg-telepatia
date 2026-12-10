@@ -204,3 +204,14 @@ console.log('\n' + passed + ' testes passaram.');
   }
   console.log('ok   crítico: 19x2, 19 - x3, x3');
 }
+
+// ---- magias sem "N PM |" não se perdem ----
+{
+  const a6 = require('assert');
+  const X = globalThis.Telepatia.T20;
+  const m = X.parseMagias('Amedrontar\r\n  O alvo é envolvido por sombras.\r\n  +2 PM: mais rodadas.\r\n  \r\n  Abusar dos Fracos:\r\n  Quando ataca com medo.\r\n  \r\n  Escuridão\r\n  Área com 6m de raio.');
+  a6.deepStrictEqual(m.map((x) => x.nome), ['Amedrontar', 'Abusar dos Fracos', 'Escuridão']);
+  a6.strictEqual(X.parseMagias('1 PM | Curar Ferimentos - Recupera 2d8+2')[0].nome, 'Curar Ferimentos');
+  a6.deepStrictEqual(X.parseMagias(''), []);
+  console.log('ok   magias sem custo escrito viram blocos');
+}
