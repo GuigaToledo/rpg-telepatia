@@ -387,9 +387,9 @@
     if (kind === 'ataque') {
       acts.append(mk('Rolar dano', 'primary', () => dano(extra.ataque, false)));
       if (r.info && (r.info.threat || r.info.nat20)) acts.append(mk('Rolar dano crítico', '', () => dano(extra.ataque, true)));
-      acts.append(mk('Atacar alvo no mapa', '', () => { linhaAcao(box, (alvoId) => resolverAtaque(extra.ataque, r, alvoId)); }));
+      acts.append(mk('Atacar alvo no mapa', '', () => { linhaAcao(box, (alvoId, origemId, centro) => resolverAtaque(extra.ataque, r, alvoId, centro)); }));
     } else if (kind === 'dano' || kind === 'cura') {
-      if (extra && extra.magia && T.acaoUi) acts.append(mk('Lançar no mapa', 'primary', () => { linhaAcao(box, (alvoId, origemId) => resolverMagia(extra.magia, r, kind, alvoId, origemId)); }));
+      if (extra && extra.magia && T.acaoUi) acts.append(mk('Lançar no mapa', 'primary', () => { linhaAcao(box, (alvoId, origemId, centro) => resolverMagia(extra.magia, r, kind, alvoId, origemId, centro)); }));
       const alvos = targets();
       const sel = select(alvos, kind === 'cura' ? 'eu' : (alvos[1] ? alvos[1][0] : 'eu'), () => {}, 'Alvo');
       acts.append(el('span', '', 'em '), sel, mk(kind === 'cura' ? 'Curar' : 'Aplicar dano', 'primary', () => aplicar(kind, r, sel.value, extra.titulo || r.titulo)));
@@ -411,9 +411,21 @@
     const alvo = select(toks.map((k) => [k.id, k.name]), toks[0].id, () => {}, 'Alvo ou centro da área');
     const mine = meuToken();
     const origem = select([['', '(sem origem)']].concat(toks.map((k) => [k.id, k.name])), mine ? mine.id : '', () => {}, 'Quem lança');
+    // centro escolhido tocando no mapa (vale mais que o token da lista)
+    let centro = null;
+    const lab = el('span', 't20-hint', '');
+    const tocar = el('button', 'btn small', 'Tocar no mapa'); tocar.type = 'button'; tocar.title = 'Escolhe o centro da área tocando em um quadrado do mapa';
+    tocar.addEventListener('click', () => {
+      if (!T.mapUi || !T.mapUi.pickCell) return;
+      if (T.mapUi.open) T.mapUi.open();
+      const volta = () => { $('t20-modal').hidden = false; };
+      $('t20-modal').hidden = true;
+      if (!T.mapUi.pickCell((c) => { centro = c; lab.textContent = ' centro: quadrado (' + c[0] + ', ' + c[1] + ')'; volta(); }, volta)) volta();
+    });
+    const limpa = el('button', 'btn small', '×'); limpa.type = 'button'; limpa.title = 'Voltar a usar o alvo da lista'; limpa.addEventListener('click', () => { centro = null; lab.textContent = ''; });
     const go = el('button', 'btn small primary', 'Confirmar'); go.type = 'button';
-    go.addEventListener('click', async () => { go.disabled = true; try { await ir(alvo.value, origem.value); } finally { go.disabled = false; } });
-    row.append(el('span', '', 'Alvo / centro '), alvo, el('span', '', ' partindo de '), origem, go);
+    go.addEventListener('click', async () => { go.disabled = true; try { await ir(alvo.value, origem.value, centro); } finally { go.disabled = false; } });
+    row.append(el('span', '', 'Alvo / centro '), alvo, tocar, limpa, lab, el('span', '', ' partindo de '), origem, go);
     box.append(row);
   }
   // Manda a ação: o mestre executa na hora; o jogador pede ao mestre (ele confere as rolagens públicas do chat).
@@ -432,7 +444,10 @@
     const sent = T.proposals.proposeAction(p);
     msg(sent.ok ? 'Pedido enviado ao mestre: ele confere as rolagens, calcula o acerto e a área e aplica.' : 'Não deu: ' + sent.why + '.');
   }
-  async function resolverAtaque(a, r, alvoId) {
+  // Token que ocupa um quadrado (para quando o centro é escolhido tocando no mapa).
+  const tokenEm = (c) => tokensDoMapa().find((k) => c[0] >= k.x && c[0] < k.x + (k.size || 1) && c[1] >= k.y && c[1] < k.y + (k.size || 1));
+  async function resolverAtaque(a, r, alvoId, centro) {
+    if (centro) { const k = tokenEm(centro); if (!k) { msg('Não há ninguém nesse quadrado: toque em um token para atacar.'); return; } alvoId = k.id; }
     if (!a) return;
     const dnormal = await rolar(X.danoSpec(a, false), (a.nome || 'Ataque') + ' (dano)');
     if (!dnormal) return;
@@ -443,13 +458,14 @@
     if (dcrit) rolls.danoCrit = dcrit;
     enviarAcao({ titulo: a.nome || 'Ataque', efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origem ? origem.id : '', resist: null, cd: null, fxTexto: (a.tipo || '') + ' ' + (a.nome || '') }, rolls);
   }
-  function resolverMagia(m, r, kind, alvoId, origemId) {
-    const tk = tokensDoMapa().find((k) => k.id === alvoId);
-    if (!tk) { msg('Alvo não encontrado.'); return; }
+  function resolverMagia(m, r, kind, alvoId, origemId, centro) {
     const area = T.Acao.parseArea(m.area || '') || T.Acao.parseArea(String(m.descricao || '').slice(0, 400));
+    let tk = tokensDoMapa().find((k) => k.id === alvoId);
+    if (centro) { const k = tokenEm(centro); if (k) { tk = k; alvoId = k.id; } else if (area) tk = { id: '', x: centro[0], y: centro[1] }; else { msg('Essa magia afeta um alvo: toque em um token.'); return; } }
+    if (!tk) { msg('Alvo não encontrado.'); return; }
     const resist = T.Acao.parseResistencia(m.resistencia || '');
     if (area && (area.forma === 'cone' || area.forma === 'linha') && !origemId) { msg('Cone e linha partem de quem lança: escolha "partindo de".'); return; }
-    enviarAcao({ titulo: m.nome || 'Magia', efeito: kind === 'cura' ? 'cura' : 'dano', alvos: [alvoId], area, centro: area ? [tk.x, tk.y] : null, origem: origemId || '', resist, cd: resist ? X.cdMagia(t) : null, fxTexto: [m.nome, m.tags, String(m.descricao || '').slice(0, 200)].join(' ') }, { dano: r });
+    enviarAcao({ titulo: m.nome || 'Magia', efeito: kind === 'cura' ? 'cura' : 'dano', alvos: alvoId ? [alvoId] : [], area, centro: area ? (centro || [tk.x, tk.y]) : null, origem: origemId || '', resist, cd: resist ? X.cdMagia(t) : null, fxTexto: [m.nome, m.tags, String(m.descricao || '').slice(0, 200)].join(' ') }, { dano: r });
   }
 
   async function atacar(a) {

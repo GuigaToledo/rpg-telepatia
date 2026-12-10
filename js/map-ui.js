@@ -632,7 +632,18 @@
     status(r.ok && role() !== 'player' ? describe(r) + (touch() ? ' — toque em "Mover o token para cá" para andar.' : ' — clique para andar.') : describe(r));
   }
 
+  // Escolher um quadrado tocando no mapa (para o centro de uma magia em área). cb(cell) ao tocar; cancel() se desistir.
+  let pickPending = null;
+  function pickCell(cb, cancel) {
+    if (!view || typeof cb !== 'function') return false;
+    pickPending = { cb, cancel };
+    status('Toque no mapa no quadrado que será o centro (Esc cancela).');
+    return true;
+  }
+  function cancelPick() { if (pickPending) { const c = pickPending.cancel; pickPending = null; if (c) c(); } }
+
   function onTap(cell) {
+    if (pickPending && cell) { const p = pickPending; pickPending = null; status('Quadrado escolhido.'); p.cb(cell); return; }
     if (!cell || (role() === 'player' && !remote)) return;
     if (tool === 'struct' && mode === 'edit' && role() !== 'player') { structTap(cell); return; }
     if (fxPending && role() === 'master') { castFx(cell); return; }
@@ -1101,6 +1112,7 @@
     turnHistory.length = 0;
     showBg(null);
     fxPending = null;
+    cancelPick();
     if (fx) fx.clear();
     if (view) view.setFog('');
     if (remote) { editor = null; remote = false; } // da próxima vez, volta aos mapas deste aparelho
@@ -1121,5 +1133,6 @@
   function renameToken(id, name) { if (editor && role() !== 'player' && name) { const r = editor.run({ k: 'token-set', id, set: { name } }); if (r.ok) refresh(); } }
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
-  T.mapUi = { showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pickPending) { e.stopPropagation(); cancelPick(); } }, true);
+  T.mapUi = { pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();
