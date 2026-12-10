@@ -99,3 +99,12 @@ console.log('\n' + passed + ' testes passaram.');
   ['duplicata', 'linguada', 'fogomover', 'fogoapagar', 'visao', 'consagrar', 'inspiracao', 'bravata', 'bravataok', 'companheiro', 'montar'].forEach((id) => a9.ok(d.poderes.includes(id), id));
   console.log('ok   consagrar maximiza, bravata aumenta a margem, poderes novos saem da ficha');
 }
+
+// ---- cura com os dados da ficha ----
+{
+  const b1 = require('assert');
+  b1.deepStrictEqual(P.dadosDaCura([{ nome: 'Curar Ferimentos', dados: '2d6+2', descricao: 'Recupera 2d6+2\n+1 PM | cura cumulativa +1d6+1' }]), { base: '2d6+2', mais: '1d6+1' });
+  b1.deepStrictEqual(P.dadosDaCura([{ nome: 'Curar Ferimentos', dados: '2d8+2', descricao: 'Recupera 2d8+2\n+1 PM | Cura +1d8+1 por pm' }]), { base: '2d8+2', mais: '1d8+1' });
+  b1.deepStrictEqual(P.dadosDaCura([]), { base: '2d8+2', mais: '1d8+1' });
+  console.log('ok   Curar Ferimentos usa os dados escritos na ficha');
+}

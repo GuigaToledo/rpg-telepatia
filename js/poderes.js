@@ -146,6 +146,17 @@
       semMedo: temNaFicha('Coragem Total', magias, textos),
     };
   }
+  // Dados do Curar Ferimentos como estão escritos na ficha: base e o que cada adicional soma.
+  function dadosDaCura(magias) {
+    const m = (magias || []).find((x) => /curar ferimentos/.test(norm(x.nome)));
+    if (!m) return { base: '2d8+2', mais: '1d8+1' };
+    const texto = String(m.dados || '') + ' ' + String(m.descricao || '');
+    const base = /(\d+d\d+\s*\+\s*\d+)/.exec(texto);
+    const mais = /\+\s*(\d+d\d+\s*\+\s*\d+)/.exec(String(m.descricao || ''));
+    const b = base ? base[1].replace(/\s+/g, '') : '2d8+2';
+    return { base: b, mais: mais ? mais[1].replace(/\s+/g, '') : '1d' + (/d(\d+)/.exec(b) || [0, 8])[1] + '+1' };
+  }
+
   // Números que os poderes usam, tirados da ficha de Tormenta 20.
   function daFicha(sheet) {
     const X = T.T20;
@@ -158,7 +169,7 @@
     const gelo = (sheet.ataques || []).find((a) => /^gelo\b/.test(norm(a.nome)) && /^\s*\+/.test(a.dano || ''));
     if (gelo) efeitos.push({ nome: 'Arma de gelo', extra: gelo.dano.replace(/[^0-9d]/g, ''), tipo: 'frio', corpo: true, fixo: true });
     return Object.assign(base, {
-      nivel, car: mod('CAR'), efeitos, limitePm: sheet.pmLimite || 0,
+      nivel, car: mod('CAR'), efeitos, limitePm: sheet.pmLimite || 0, cura: dadosDaCura(sheet.magias),
       cdMagia: X.cdMagia ? X.cdMagia(sheet) : 10 + Math.floor(nivel / 2),
       iniciativa: X.totalPericia(sheet, 'iniciativa'),
       saves: { fortitude: X.totalPericia(sheet, 'fortitude'), reflexos: X.totalPericia(sheet, 'reflexos'), vontade: X.totalPericia(sheet, 'vontade') },
@@ -262,7 +273,8 @@
     const pm = s.pm || { cur: 0, max: 0 };
     const n = p.mais ? Math.max(0, Math.min(p.mais.max || 20, vezes | 0)) : 0; // adicionais comprados
     let custo = p.pm + (p.mais ? p.mais.pm * n : 0);
-    const reforco = p.mais && p.mais.dados ? ('+' + p.mais.dados).repeat(n) : '';
+    const cura = p.id === 'curar' && s.cura ? s.cura : null; // cada um cura com os dados da própria ficha
+    const reforco = p.mais && p.mais.dados ? ('+' + (cura ? cura.mais : p.mais.dados)).repeat(n) : '';
     if (p.id === 'golpe' && nivel >= 5) custo = Math.min(3, pm.cur) < 3 ? 2 : 3;
     const cabe = gastarPm(id, custo, false);
     if (!cabe.ok) return cabe;
@@ -296,7 +308,7 @@
     else if (p.id === 'auracura') poeEfeito(id, { nome: 'Aura de Cura', auraCura: 5 + (s.car || 0) });
     else if (p.id === 'aurasagrada') poeEfeito(id, { nome: 'Aura Sagrada', auraSaves: s.car || 0 });
     else if (p.id === 'maos') executa(plano('Cura pelas Mãos', { efeito: 'cura', alvos: [alvo.id], dano: await rolaCura('4d6+2' + reforco, alvo.id, eu.name + ': ' + nome) }));
-    else if (p.id === 'curar') executa(plano('Curar Ferimentos', { efeito: 'cura', alvos: [alvo.id], dano: await rolaCura('2d8+2' + reforco, alvo.id, eu.name + ': ' + nome) }));
+    else if (p.id === 'curar') executa(plano('Curar Ferimentos', { efeito: 'cura', alvos: [alvo.id], dano: await rolaCura((cura ? cura.base : '2d8+2') + reforco, alvo.id, eu.name + ': ' + nome) }));
     else if (p.id === 'olhar') { if (!resiste(alvo.id, 'fortitude', cd)) porEstado(alvo.id, { id: 'atordoado', rodadas: 1 }); }
     else if (p.id === 'teia') { emArea([alvo.x, alvo.y], 3).forEach((t) => { if (!resiste(t.id, 'reflexos', cd)) porEstado(t.id, { id: 'enredado' }); }); }
     else if (p.id === 'amedrontar') {
@@ -403,5 +415,5 @@
     r.acabou.forEach((e) => avisa(nomeDe(id) + ' não está mais ' + CONDICOES[e.id].nome.toLowerCase() + '.'));
   }
 
-  T.Poderes = { maximoDosDados, consagrado, emSolo, limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
+  T.Poderes = { dadosDaCura, maximoDosDados, consagrado, emSolo, limiteDoTurno, cabeNoTurno, gastarPm, CONDICOES, PODERES, somaEstados, somaEfeitos, comTemporarios, passarRodada, passoAcima, flanqueia, daTexto, daFicha, usar, inicioDoTurno, fimDoTurno, porEstado, tiraEstado, tiraEfeito, poeEfeito, modDefesa, modResistencia, mesmoLado };
 })();
