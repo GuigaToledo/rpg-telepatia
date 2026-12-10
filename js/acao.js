@@ -224,8 +224,26 @@
     }).filter((f) => f.ataques.length).slice(0, 6);
   }
 
+  // ---------- Conjurar Monstro ----------
+  // Números por tamanho. circulo = nível mínimo do arcanista para o círculo exigido.
+  const MONSTROS = {
+    pequeno: { nome: 'Pequeno', pm: 1, pv: 20, dados: '2d4+2', metros: 9, alcance: 'corpo a corpo', nivel: 1 },
+    medio: { nome: 'Médio', pm: 3, pv: 45, dados: '2d6+6', metros: 12, alcance: 'corpo a corpo', nivel: 1 },
+    grande: { nome: 'Grande', pm: 6, pv: 75, dados: '4d6+10', metros: 12, alcance: '3m', nivel: 5 },
+    enorme: { nome: 'Enorme', pm: 10, pv: 110, dados: '4d8+15', metros: 15, alcance: '4,5m', nivel: 13 },
+  };
+  // Dá para conjurar? O custo não passa do nível (limite de PM) nem dos PM que sobram.
+  function invocacao(tamanho, nivel, pm) {
+    const m = MONSTROS[tamanho];
+    if (!m) return { ok: false, why: 'tamanho desconhecido' };
+    if (nivel < m.nivel) return { ok: false, why: 'precisa de nível ' + m.nivel };
+    if (m.pm > nivel) return { ok: false, why: 'custa ' + m.pm + ' PM e o limite por magia no nível ' + nivel + ' é ' + nivel };
+    if (pm < m.pm) return { ok: false, why: 'faltam PM (custa ' + m.pm + ')' };
+    return Object.assign({ ok: true }, m);
+  }
+
   // Teste de morte (regra da mesa): quem zera os PV rola 1d20; mais que 10 resiste mais um turno.
   const resisteAMorte = (total) => total > 10;
 
-  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, tipoDeDano, lerDefesas, textoDefesas, defesasDaFicha, comDefesas, resisteAMorte, alcanceEmMetros, areaDoAtaque, extrasDaCriatura, formasDaFicha };
+  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, tipoDeDano, lerDefesas, textoDefesas, defesasDaFicha, comDefesas, resisteAMorte, alcanceEmMetros, areaDoAtaque, extrasDaCriatura, formasDaFicha, MONSTROS, invocacao };
 })();

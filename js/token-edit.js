@@ -19,7 +19,7 @@
   // Ataques guardados no token: { nome, bonus, dados, critico }.
   function cleanAtaques(arr) {
     return (Array.isArray(arr) ? arr : []).slice(0, 8).map((a) => (a && typeof a === 'object'
-      ? { nome: String(a.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60), bonus: num(a.bonus, -99, 99, 0), dados: String(a.dados || '').slice(0, 40), critico: String(a.critico || '').slice(0, 12), alcance: String(a.alcance || '').slice(0, 40), tipo: String(a.tipo || '').slice(0, 24) } : null)).filter((a) => a && a.nome);
+      ? { nome: String(a.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60), bonus: num(a.bonus, -99, 99, 0), dados: String(a.dados || '').slice(0, 40), critico: String(a.critico || '').slice(0, 12), alcance: String(a.alcance || '').slice(0, 40), tipo: String(a.tipo || '').slice(0, 24), auto: a.auto === true } : null)).filter((a) => a && a.nome);
   }
   // Números de um token, com padrões e limites (o que a tela mostra e guarda).
   function normalize(st) {
@@ -88,6 +88,14 @@
       nums.append(b);
     });
     if (st.forma) { const v = el('button', 'btn small', 'Voltar ao normal'); v.type = 'button'; v.addEventListener('click', () => { if (T.acaoUi.mudarForma(tokenId, '').ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); } }); nums.append(v); }
+    if (st.invoca) ['pequeno', 'medio', 'grande'].forEach((tam) => {
+      const m = T.Acao.MONSTROS[tam];
+      const pode = T.Acao.invocacao(tam, st.invoca, st.pm ? st.pm.cur : 0);
+      const b = el('button', 'btn small', 'Conjurar monstro ' + m.nome + ' (' + m.pm + ' PM)'); b.type = 'button'; b.disabled = !pode.ok;
+      b.title = pode.ok ? m.pv + ' PV, golpe ' + m.dados : pode.why;
+      b.addEventListener('click', () => { const r = T.acaoUi.invocar(tokenId, tam); if (r.ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); say('Monstro conjurado ao lado.'); } else say('Não deu: ' + r.why + '.'); });
+      nums.append(b);
+    });
     if (st.morto) { const rev = el('button', 'btn small', 'Ressuscitar'); rev.type = 'button'; rev.addEventListener('click', () => { T.combatUi.setStats(tokenId, { morto: false }); rev.remove(); }); nums.append(rev); }
 
     const at = box('Atributos (modificadores)');

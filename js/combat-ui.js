@@ -265,6 +265,7 @@
       morto: typeof s.morto === 'boolean' ? s.morto : !!prev.morto,
       formas: Array.isArray(s.formas) ? s.formas : (prev.formas || []), forma: typeof s.forma === 'string' ? s.forma : (prev.forma || ''),
       base: s.base !== undefined ? s.base : (prev.base || null), // ataques e aparência de antes da transformação
+      invoca: Number.isInteger(s.invoca) ? s.invoca : (prev.invoca || 0), // nível de quem sabe Conjurar Monstro (0 = não sabe)
     };
     saveStats();
     if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw(); // os medidores do mapa acompanham

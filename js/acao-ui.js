@@ -69,6 +69,29 @@
     return { ok: true };
   }
 
+  // Conjurar Monstro: gasta os PM, tira o monstro anterior deste conjurador e põe o novo ao lado dele.
+  function invocar(id, tamanho) {
+    const st = T.combatUi.getStats(id);
+    const s = T.mapUi && T.mapUi.state();
+    const quem = s && s.tokens.find((x) => x.id === id);
+    if (!st || !quem) return { ok: false, why: 'token não encontrado' };
+    const pm = st.pm || { cur: 0, max: 0 };
+    const m = T.Acao.invocacao(tamanho, st.invoca || 0, pm.cur);
+    if (!m.ok) return m;
+    const nome = ('Monstro de ' + quem.name).slice(0, 40);
+    T.mapUi.removeByName(nome); // só um monstro conjurado por vez
+    const novo = T.mapUi.addToken(nome);
+    if (!novo) return { ok: false, why: 'sem lugar no mapa' };
+    T.combatUi.setStats(id, { pm: { cur: pm.cur - m.pm, max: pm.max } });
+    T.combatUi.setStats(novo, { hp: { cur: m.pv, max: m.pv }, defense: st.defense, saves: { reflexos: (st.saves && st.saves.reflexos) || 0 }, ataques: [{ nome: 'Golpe do monstro', bonus: 0, dados: m.dados, critico: '', alcance: m.alcance, auto: true }] });
+    T.mapUi.setSkin(novo, tamanho === 'pequeno' ? 'inv_natureza' : tamanho === 'medio' ? 'inv_fogo' : 'inv_lava');
+    for (const d of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [0, 2]]) {
+      if (T.mapUi.applyMove(novo, quem.x + d[0], quem.y + d[1]).ok) break;
+    }
+    if (T.chatUi && T.chatUi.notice) T.chatUi.notice('✨ ' + quem.name + ' conjura um monstro ' + m.nome + ' (' + m.pm + ' PM): ' + m.pv + ' PV, golpe ' + m.dados + '.');
+    return { ok: true, id: novo };
+  }
+
   // plano: veja T.Acao.resolver; extras: { from: id do lançador, fxTexto: texto para escolher o efeito }.
   // Devolve { ok, alvos, linhas } ou { ok: false, why }.
   function executar(plano, quem) {
@@ -159,6 +182,10 @@
     }
     const pode = T.Los.attackCheck(s, de, alvo, T.Acao.alcanceEmMetros(ataque.alcance, ataque.nome));
     if (!pode.ok) return { ok: false, why: pode.why };
+    if (ataque.auto) { // golpe de monstro conjurado: causa dano direto, sem teste de ataque
+      const v = await rolar(base, quem + ' (dano)');
+      return executar({ titulo: ataque.nome || 'Golpe', tipoDano: ataque.tipo || '', efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origemId, resist: null, cd: null, ataque: null, dano: v.total, danoCrit: 0, fxTexto: ataque.nome || '' }, de.name);
+    }
     const atk = await rolar(D.normalize({ dice: [{ sides: 20, count: 1 }], mod: Math.max(-99, Math.min(99, ataque.bonus | 0)), crit: crit.margem }), quem + ' (ataque)');
     const ameaca = !!(atk.info && atk.info.natural >= crit.margem);
     const dano = await rolar(ameaca ? D.normalize(Object.assign({}, base, { mult: crit.mult })) : base, quem + (ameaca ? ' (dano crítico)' : ' (dano)'));
@@ -166,5 +193,5 @@
       ataque: { total: atk.total, natural: atk.info ? atk.info.natural : 0, margem: crit.margem }, dano: dano.total, danoCrit: dano.total, fxTexto: ataque.nome || '' }, de.name);
   }
 
-  T.acaoUi = { atacarComToken, rolar, executar, fxPara, testeDeMorte, estaMorrendo, mudarForma };
+  T.acaoUi = { atacarComToken, rolar, executar, fxPara, testeDeMorte, estaMorrendo, mudarForma, invocar };
 })();

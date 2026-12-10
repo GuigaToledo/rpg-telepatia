@@ -158,3 +158,16 @@ console.log(passed + ' testes ok');
   assert3.deepStrictEqual(f.map((x) => [x.nome, x.ataques.map((a) => a.nome + ' ' + a.dados)]), [['Urso-coruja', ['Duas garras 1d6+5', 'Mordida 1d8+5']], ['Lobo', ['Mordida 1d6+5']]]);
   console.log('ok   alcance, área, sopro do livro e formas da ficha');
 }
+
+// ---- Conjurar Monstro ----
+{
+  const assert5 = require('assert');
+  const A = globalThis.Telepatia.Acao;
+  assert5.strictEqual(A.invocacao('pequeno', 5, 10).pv, 20);
+  assert5.strictEqual(A.invocacao('medio', 5, 10).dados, '2d6+6');
+  assert5.ok(!A.invocacao('grande', 5, 30).ok, 'nível 5 não paga 6 PM numa magia');
+  assert5.ok(A.invocacao('grande', 6, 30).ok);
+  assert5.ok(!A.invocacao('medio', 5, 2).ok, 'sem PM');
+  assert5.ok(!A.invocacao('enorme', 10, 30).ok);
+  console.log('ok   conjurar monstro: tamanho, custo e limite de PM');
+}
