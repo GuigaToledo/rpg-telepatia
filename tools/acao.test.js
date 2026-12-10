@@ -67,7 +67,7 @@ const ctx = (nat, bonus) => ({ tokens, celulaM: 1.5, grade: { w: 40, h: 40 }, de
 test('ataque: acerta se o total alcança a Defesa; crítico só se acerta e o d20 passa da margem', () => {
   const r = A.resolver({ efeito: 'dano', alvos: ['a', 'b'], ataque: { total: 15, natural: 19, margem: 19 }, dano: 8, danoCrit: 16 }, ctx(10));
   assert.deepStrictEqual(r.alvos.map((x) => [x.id, x.acertou, x.crit, x.delta]), [['a', true, true, -16], ['b', true, true, -16]]);
-  const r2 = A.resolver({ efeito: 'dano', alvos: ['a'], ataque: { total: 14, natural: 20, margem: 19 }, dano: 8, danoCrit: 16 }, ctx(10));
+  const r2 = A.resolver({ efeito: 'dano', alvos: ['a'], ataque: { total: 14, natural: 19, margem: 19 }, dano: 8, danoCrit: 16 }, ctx(10));
   assert.deepStrictEqual([r2.alvos[0].acertou, r2.alvos[0].crit, r2.alvos[0].delta], [false, false, 0]); // errou: sem crítico nem dano
   assert.ok(/errou/.test(r2.alvos[0].linha));
 });
@@ -101,18 +101,42 @@ test('cura sobe PV; efeito sem dano só marca afetado; cone usa a origem', () =>
 
 console.log(passed + ' testes ok');
 
-// ---- reação ao fogo ----
+// ---- tipos de dano, defesas, 20/1 natural e morte ----
 {
   const assert2 = require('assert');
   const A = globalThis.Telepatia.Acao;
-  assert2.strictEqual(A.reacaoAoFogo('Imunidade ao Fogo - Cura metade do dano de Fogo'), 'cura');
-  assert2.strictEqual(A.reacaoAoFogo('Você é imune a fogo.'), 'imune');
-  assert2.strictEqual(A.reacaoAoFogo('Imunidade a Veneno'), '');
-  assert2.ok(A.ehFogo('Bola de Fogo') && A.ehFogo('Sopro de fogo') && A.ehFogo('Explosão de Chamas'));
-  assert2.ok(!A.ehFogo('Raio Poderoso') && !A.ehFogo('Mordida'));
-  assert2.strictEqual(A.comFogo(-17, 'cura'), 8);
-  assert2.strictEqual(A.comFogo(-17, 'imune'), 0);
-  assert2.strictEqual(A.comFogo(-17, ''), -17);
-  assert2.strictEqual(A.comFogo(10, 'cura'), 10);
-  console.log('ok   dano de fogo em quem é imune vira 0 ou cura metade');
+  assert2.strictEqual(A.tipoDeDano('Bola de Fogo (+ Anel de Fogo)'), 'fogo');
+  assert2.strictEqual(A.tipoDeDano('Sopro de fogo'), 'fogo');
+  assert2.strictEqual(A.tipoDeDano('Mordida'), 'perfuracao');
+  assert2.strictEqual(A.tipoDeDano('Garra'), 'corte');
+  assert2.strictEqual(A.tipoDeDano('Mordida venenosa'), 'veneno');
+  assert2.strictEqual(A.tipoDeDano('Curar Ferimentos'), '');
+  assert2.deepStrictEqual(A.defesasDaFicha('Imunidade ao Fogo - Cura metade do dano de Fogo'), { fogo: 'cura' });
+  assert2.deepStrictEqual(A.defesasDaFicha('Veneno (Natureza Venenosa). Imunidade a Veneno. Olhar Atordoante.'), { veneno: 'imune' });
+  const osso = A.defesasDaFicha('Armadura Óssea. Você recebe redução de corte, frio e perfuração 5. Recebe visão no escuro e imunidade a efeitos de cansaço, metabólicos, de trevas e de veneno. Mas dano de trevas recupera seus PV.');
+  assert2.deepStrictEqual(osso, { veneno: 'imune', trevas: 'cura', corte: 5, frio: 5, perfuracao: 5 });
+  assert2.deepStrictEqual(A.defesasDaFicha('Você é uma criatura do tipo morto-vivo. Dano de trevas recupera seus PV.'), { trevas: 'cura', cura: 'fere' });
+  assert2.deepStrictEqual(A.defesasDaFicha('Reverenciar a não vida e os mortos-vivos.'), {});
+  assert2.deepStrictEqual(A.lerDefesas('trevas cura, cura fere'), { trevas: 'cura', cura: 'fere' });
+  assert2.strictEqual(A.comDefesas(14, '', { cura: 'fere' }).delta, -14, 'cura fere morto-vivo');
+  assert2.strictEqual(A.comDefesas(14, 'trevas', { cura: 'fere' }).delta, 14);
+  assert2.strictEqual(A.comDefesas(-12, 'trevas', { trevas: 'cura', cura: 'fere' }).delta, 6);
+  assert2.deepStrictEqual(A.lerDefesas('fogo cura, veneno imune; corte 5, banana imune'), { fogo: 'cura', veneno: 'imune', corte: 5 });
+  assert2.strictEqual(A.comDefesas(-17, 'fogo', { fogo: 'cura' }).delta, 8);
+  assert2.strictEqual(A.comDefesas(-17, 'veneno', { veneno: 'imune' }).delta, 0);
+  assert2.strictEqual(A.comDefesas(-12, 'corte', { corte: 5 }).delta, -7);
+  assert2.strictEqual(A.comDefesas(-3, 'corte', { corte: 5 }).delta, 0);
+  assert2.strictEqual(A.comDefesas(-10, 'trevas', { trevas: 'absorve' }).delta, 10);
+  assert2.strictEqual(A.comDefesas(-10, 'impacto', { corte: 5 }).delta, -10);
+  assert2.strictEqual(A.comDefesas(10, 'fogo', { fogo: 'cura' }).delta, 10);
+  const ctx = (nat) => ({ tokens: [{ id: 'a', name: 'A', x: 0, y: 0 }], defesaDe: () => 30, saveDe: () => 50, d20: () => nat, celulaM: 1.5 });
+  const atk = (natural, total) => A.resolver({ efeito: 'dano', alvos: ['a'], dano: 5, ataque: { total, natural, margem: 20 } }, ctx(10)).alvos[0].acertou;
+  assert2.strictEqual(atk(20, 21), true, '20 natural sempre acerta');
+  assert2.strictEqual(atk(1, 99), false, '1 natural sempre erra');
+  const save = (nat) => A.resolver({ efeito: 'dano', alvos: ['a'], dano: 10, cd: 15, resist: { pericia: 'reflexos', efeito: 'metade' } }, ctx(nat)).alvos[0].save.passou;
+  assert2.strictEqual(save(1), false, '1 natural falha a resistência');
+  assert2.strictEqual(save(10), true);
+  assert2.strictEqual(A.resisteAMorte(11), true);
+  assert2.strictEqual(A.resisteAMorte(10), false);
+  console.log('ok   defesas por tipo de dano, 20/1 natural e teste de morte');
 }

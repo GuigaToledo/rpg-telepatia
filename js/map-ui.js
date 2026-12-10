@@ -506,25 +506,27 @@
     const roll = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 20);
     let t = T.Turns.start(s.tokens.filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name, init: roll() })));
     if (!t.order.length) { status('Ponha tokens no mapa para começar o combate.'); return; }
-    s.tokens.filter((x) => x.down).forEach((x) => { t = T.Turns.setOut(t, x.id, true); }); // quem já está caído não entra na fila
+    // quem já está caído não entra na fila (menos o personagem que ainda está morrendo: ele testa a morte na vez dele)
+    s.tokens.filter((x) => x.down && !(T.acaoUi && T.acaoUi.estaMorrendo(x.id))).forEach((x) => { t = T.Turns.setOut(t, x.id, true); });
     setTurns(t);
     if (T.chatUi && T.chatUi.notice) T.chatUi.notice('Combate iniciado. Vez de ' + T.Turns.current(t).name + '.');
   }
   // Quem chegou a 0 PV sai da fila de iniciativa (continua listado, mas é pulado; "voltar ao combate" desfaz).
-  function setDown(id, down) {
+  function setDown(id, down, ficaNaFila) {
     if (role() === 'player' || !editor) return;
     const tok = M.tokenById(editor.state, id);
     if (!down && !(tok && tok.down)) return; // cura em quem não estava caído não mexe na fila
     if (tok && !!tok.down !== down) { editor.run({ k: 'token-set', id, set: { down } }); refresh(); }
     if (!turns) return;
     const e = turns.order.find((x) => x.id === id);
-    if (e && !!e.out !== down) setTurns(T.Turns.setOut(turns, id, down));
+    if (e && !!e.out !== (down && !ficaNaFila)) setTurns(T.Turns.setOut(turns, id, down && !ficaNaFila));
   }
   function nextTurn() {
     if (!turns) return;
     setTurns(T.Turns.next(turns));
     const cur = T.Turns.current(turns);
     if (cur && T.chatUi && T.chatUi.notice) T.chatUi.notice('Rodada ' + turns.round + ': vez de ' + cur.name + '.');
+    if (cur && T.acaoUi && T.acaoUi.estaMorrendo(cur.id)) T.acaoUi.testeDeMorte(cur.id);
   }
   // Resultado de um ataque ou magia, mostrado a todos: área atingida, dano em cada alvo, efeito visual e o texto no chat.
   let blastTimer = null;
@@ -1255,5 +1257,5 @@
   const state = () => (role() === 'player' ? (net() && net().state) : (editor && editor.state));
   const applyMove = (id, x, y) => (editor ? editor.run({ k: 'token-move', id, x, y }) : { ok: false, error: 'sem mapa' });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pickPending) { e.stopPropagation(); cancelPick(); } }, true);
-  T.mapUi = { downed: (id) => setDown(id, true), revived: (id) => setDown(id, false), pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, setSkin: (id, skin) => { if (!editor || role() === 'player') return false; const r = editor.run({ k: 'token-set', id, set: { skin: T.Skins ? T.Skins.clean(skin) : '' } }); if (r.ok) refresh(); return r.ok; }, init, reset, open, close, state, applyMove, paintCards, answered, asked };
+  T.mapUi = { morrendo: (id) => setDown(id, true, true), downed: (id) => setDown(id, true), revived: (id) => setDown(id, false), pickCell, cancelPick, showBlast: (b) => showBlast(b, true), broadcastBlast: (b) => { if (role() === 'master' || role() === 'none') { if (role() === 'master') net().sendAux('blast', b); } }, redraw: () => { if (view) view.redraw(); }, clientOf: (x, y) => { if (!view) return null; const c = view.cellCenter(x, y), r = $('map-canvas').getBoundingClientRect(); return [r.left + c[0], r.top + c[1]]; }, drawPos: (id) => (view ? view.drawPos(id) : null), get animating() { return view ? view.animating : 0; }, applyLevel: (id, z) => (editor ? editor.run({ k: 'token-level', id, z }) : { ok: false, error: 'sem mapa' }), addToken, renameToken, setSkin: (id, skin) => { if (!editor || role() === 'player') return false; const r = editor.run({ k: 'token-set', id, set: { skin: T.Skins ? T.Skins.clean(skin) : '' } }); if (r.ok) refresh(); return r.ok; }, init, reset, open, close, state, applyMove, paintCards, answered, asked };
 })();

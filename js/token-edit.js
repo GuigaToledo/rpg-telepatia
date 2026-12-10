@@ -69,13 +69,19 @@
       numField('PM máx.', () => cur.pm.max, (v) => { cur.pm.max = Math.max(0, v); }, 0, 9999),
       numField('Defesa', () => cur.defense, (v) => { cur.defense = Math.max(0, Math.min(99, v)); }, 0, 99));
     nums.append(g);
+    const st = T.combatUi.getStats(tokenId) || {};
     const fl = el('label', 't20-lab');
-    const fs = el('select'); fs.setAttribute('aria-label', 'Contra fogo');
-    [['', 'Dano normal'], ['imune', 'Imune'], ['cura', 'Imune e cura metade']].forEach(([v, n]) => { const o = el('option', '', n); o.value = v; fs.append(o); });
-    fs.value = (T.combatUi.getStats(tokenId) || {}).fogo || '';
-    fs.addEventListener('change', () => T.combatUi.setStats(tokenId, { fogo: fs.value }));
-    fl.append(el('span', '', 'Contra fogo'), fs);
-    nums.append(fl);
+    const defIn = el('input'); defIn.type = 'text'; defIn.maxLength = 160; defIn.placeholder = 'fogo cura, veneno imune, corte 5, cura fere'; defIn.setAttribute('aria-label', 'Defesas contra dano');
+    defIn.value = T.Acao.textoDefesas(st.defesas);
+    defIn.title = 'Tipos: fogo, veneno, frio, eletricidade, acido, trevas, corte, perfuracao, impacto. Valores: imune, cura (metade), absorve (tudo) ou um número de redução. "cura fere" = morto-vivo: cura causa dano.';
+    defIn.addEventListener('change', () => { const d = T.Acao.lerDefesas(defIn.value); T.combatUi.setStats(tokenId, { defesas: d }); defIn.value = T.Acao.textoDefesas(d); });
+    fl.append(el('span', '', 'Defesas contra dano'), defIn);
+    const pl = el('label', 'check');
+    const pc = el('input'); pc.type = 'checkbox'; pc.checked = !!st.pc;
+    pc.addEventListener('change', () => T.combatUi.setStats(tokenId, { pc: pc.checked }));
+    pl.append(pc, document.createTextNode(' Personagem de jogador (ao cair, rola 1d20: 11+ resiste)'));
+    nums.append(fl, pl);
+    if (st.morto) { const rev = el('button', 'btn small', 'Ressuscitar'); rev.type = 'button'; rev.addEventListener('click', () => { T.combatUi.setStats(tokenId, { morto: false }); rev.remove(); }); nums.append(rev); }
 
     const at = box('Atributos (modificadores)');
     const ga = el('div', 'tok-grid');

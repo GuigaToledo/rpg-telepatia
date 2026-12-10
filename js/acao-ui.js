@@ -15,6 +15,36 @@
     return area ? 'explosao' : null;
   }
 
+  // Personagem de jogador: marcado em "Editar status" ou token com dono.
+  function ehPersonagem(id) {
+    const s = T.mapUi && T.mapUi.state();
+    const t = s && s.tokens.find((x) => x.id === id);
+    const st = T.combatUi.getStats(id);
+    return !!(t && ((st && st.pc) || t.owner));
+  }
+  // Está caído, ainda vivo e é personagem: precisa testar a morte.
+  function estaMorrendo(id) {
+    const st = T.combatUi.getStats(id);
+    return !!(st && !st.morto && st.hp && st.hp.cur <= 0 && ehPersonagem(id));
+  }
+  let fila = Promise.resolve();
+  // 1d20 à vista de todos: 11 ou mais resiste mais um turno (dá tempo de curar); 10 ou menos morre.
+  function testeDeMorte(id) {
+    fila = fila.then(async () => {
+      if (!estaMorrendo(id)) return;
+      const s = T.mapUi.state();
+      const nome = (s.tokens.find((t) => t.id === id) || {}).name || 'Personagem';
+      const r = await rolar(T.Dice.normalize({ dice: [{ sides: 20, count: 1 }], mod: 0 }), nome + ': teste de morte');
+      if (!estaMorrendo(id)) return; // foi curado enquanto o dado rolava
+      const dado = r.info ? r.info.natural : r.total;
+      const vive = T.Acao.resisteAMorte(dado);
+      if (!vive) { T.combatUi.setStats(id, { morto: true }); if (T.mapUi.downed) T.mapUi.downed(id); }
+      const frase = vive ? '❤ ' + nome + ' tirou ' + dado + ' e resiste mais um turno. Curem antes da próxima vez!' : '☠ ' + nome + ' tirou ' + dado + ' e morreu.';
+      if (T.chatUi && T.chatUi.notice) T.chatUi.notice(frase);
+    }).catch((err) => console.warn('teste de morte', err));
+    return fila;
+  }
+
   // plano: veja T.Acao.resolver; extras: { from: id do lançador, fxTexto: texto para escolher o efeito }.
   // Devolve { ok, alvos, linhas } ou { ok: false, why }.
   function executar(plano, quem) {
@@ -32,18 +62,24 @@
     const labels = [];
     const nome = quem || 'Alguém';
     linhas.push('✨ ' + nome + ' usa ' + plano.titulo + (plano.area ? ' (área: ' + plano.area.forma + ' de ' + plano.area.metros + ' m)' : '') + ':');
+    const caidos = [];
     r.alvos.forEach((a) => {
       let txt = a.linha;
-      const st = a.delta < 0 && T.Acao.ehFogo(plano.titulo) ? T.combatUi.getStats(a.id) : null;
-      if (st && st.fogo) {
-        a.delta = T.Acao.comFogo(a.delta, st.fogo);
-        txt += a.delta > 0 ? ' 🔥 Imune a fogo: não sofre dano e recupera ' + a.delta + ' PV.' : ' 🔥 Imune a fogo: não sofre dano.';
+      const st = T.combatUi.getStats(a.id) || {};
+      const tok = s.tokens.find((x) => x.id === a.id);
+      if (st.morto && a.delta) { txt = (tok ? tok.name : 'Alvo') + ': já morreu.'; a.delta = 0; }
+      if (a.delta) {
+        const def = T.Acao.comDefesas(a.delta, T.Acao.tipoDeDano(plano.titulo), st.defesas);
+        a.delta = def.delta; txt += def.nota;
       }
       if (a.delta) {
+        const antes = st.hp ? st.hp.cur : null;
         const res = T.combatUi.applyHp(a.id, a.delta, nome + ' · ' + plano.titulo);
         if (res) txt += ' (' + res.cur + '/' + res.max + ' PV)';
-        if (res && res.cur <= 0 && a.delta < 0) { txt += ' ☠ caiu!'; if (T.mapUi && T.mapUi.downed) T.mapUi.downed(a.id); }
-        else if (res && res.cur > 0 && a.delta > 0 && T.mapUi && T.mapUi.revived) T.mapUi.revived(a.id); // curado: levanta e volta à fila
+        if (res && res.cur <= 0 && a.delta < 0 && !(antes !== null && antes <= 0)) {
+          if (ehPersonagem(a.id)) { txt += ' Caiu e está morrendo!'; if (T.mapUi && T.mapUi.morrendo) T.mapUi.morrendo(a.id); caidos.push(a.id); }
+          else { txt += ' ☠ caiu!'; if (T.mapUi && T.mapUi.downed) T.mapUi.downed(a.id); }
+        } else if (res && res.cur > 0 && a.delta > 0 && T.mapUi && T.mapUi.revived) T.mapUi.revived(a.id); // curado: levanta e volta à fila
       }
       linhas.push(txt);
       const t = s.tokens.find((x) => x.id === a.id);
@@ -58,6 +94,7 @@
     if (T.chatUi && T.chatUi.notice) linhas.forEach((l) => T.chatUi.notice(l));
     T.mapUi.showBlast(blast);
     T.mapUi.broadcastBlast(blast);
+    caidos.forEach((id) => { testeDeMorte(id); }); // o dado de cada um que caiu, um por vez
     return { ok: true, alvos: r.alvos, linhas };
   }
 
@@ -96,5 +133,5 @@
       ataque: { total: atk.total, natural: atk.info ? atk.info.natural : 0, margem: crit.margem }, dano: dano.total, danoCrit: dano.total, fxTexto: ataque.nome || '' }, de.name);
   }
 
-  T.acaoUi = { atacarComToken, rolar, executar, fxPara };
+  T.acaoUi = { atacarComToken, rolar, executar, fxPara, testeDeMorte, estaMorrendo };
 })();

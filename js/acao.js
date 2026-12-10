@@ -89,7 +89,8 @@
       let txt = t.name + ': ';
       if (plano.ataque) {
         const defesa = ctx.defesaDe(t.id);
-        r.acertou = plano.ataque.total >= defesa;
+        // 20 natural sempre acerta e 1 natural sempre erra
+        r.acertou = plano.ataque.natural === 20 || (plano.ataque.natural !== 1 && plano.ataque.total >= defesa);
         r.crit = r.acertou && plano.ataque.natural >= (plano.ataque.margem || 20);
         txt += 'ataque ' + plano.ataque.total + ' contra Defesa ' + defesa + (r.acertou ? (r.crit ? ' — CRÍTICO! ' : ' — acertou. ') : ' — errou. ');
         if (r.crit && plano.danoCrit) valor = plano.danoCrit;
@@ -98,7 +99,7 @@
         const bonus = ctx.saveDe(t.id, plano.resist.pericia);
         const nat = ctx.d20();
         const total = nat + bonus;
-        const passou = total >= plano.cd;
+        const passou = nat === 20 || (nat !== 1 && total >= plano.cd);
         r.save = { pericia: plano.resist.pericia, nat, bonus, total, passou };
         txt += 'resistência (' + plano.resist.pericia + ') ' + total + ' contra CD ' + plano.cd + (passou ? ' — passou. ' : ' — falhou. ');
         if (passou) valor = plano.resist.efeito === 'anula' ? 0 : Math.floor(valor / 2);
@@ -112,19 +113,71 @@
     return { celulas, alvos: out };
   }
 
-  // Fogo: o que está no NOME do ataque/magia (a descrição não vale: muitas citam fogo só como opção).
-  const ehFogo = (titulo) => /\b(fogo|chamas?|flamejante|incendi\w*)\b/.test(norm(titulo || ''));
-  // O que a ficha diz sobre fogo: 'cura' (imune e cura metade do dano), 'imune' ou '' (normal).
-  function reacaoAoFogo(textoDaFicha) {
-    const s = norm(textoDaFicha || '');
-    if (/cura\s+(a\s+)?metade\s+do\s+dano\s+(de\s+)?fogo/.test(s)) return 'cura';
-    return /imun\w*\s+(a|ao|contra)\s+(dano\s+de\s+)?fogo/.test(s) ? 'imune' : '';
+  // ---------- tipos de dano e defesas ----------
+  // O tipo sai do NOME do ataque/magia (a descrição não vale: muitas citam um elemento só como opção).
+  const TIPOS = [
+    ['fogo', /\b(fogo|chamas?|flamejante|incendi\w*)\b/], ['veneno', /\b(veneno|venenos[oa]|peconha|toxic\w*)\b/],
+    ['frio', /\b(frio|gelo|congelante|gelad[oa])\b/], ['eletricidade', /\b(raio|eletric\w*|relampago|choque)\b/],
+    ['acido', /\b(acido)\b/], ['trevas', /\b(trevas|sombri[oa]|necrotic\w*|vladislav)\b/],
+    ['corte', /\b(espada\w*|machado|garras?|cimitarra|foice|corte)\b/],
+    ['perfuracao', /\b(mordida|pistola|arco|flecha|adaga|lanca|punhal|besta|presas?|ferrao|mosquete)\b/],
+    ['impacto', /\b(maca|clava|martelo|soco|pancada|cajado|bordao|mangual|pedra)\b/],
+  ];
+  const tipoDeDano = (titulo) => { const s = norm(titulo || ''); const t = TIPOS.find(([, re]) => re.test(s)); return t ? t[0] : ''; };
+  const NOMES_TIPO = TIPOS.map(([n]) => n);
+
+  // Texto curto do mestre: "fogo cura, veneno imune, corte 5, trevas absorve" -> { fogo: 'cura', veneno: 'imune', corte: 5, trevas: 'absorve' }
+  function lerDefesas(texto) {
+    const out = {};
+    norm(texto || '').split(/[,;\n]+/).forEach((p) => {
+      if (/^\s*cura\s*:?\s*fere\s*$/.test(p)) { out.cura = 'fere'; return; } // morto-vivo
+      const m = /^\s*([a-z]+)\s*:?\s*(imune|cura|absorve|\d{1,3})\s*$/.exec(p);
+      if (m && NOMES_TIPO.includes(m[1])) out[m[1]] = /^\d/.test(m[2]) ? Number(m[2]) : m[2];
+    });
+    return out;
   }
-  // Mudança de PV depois da reação: dano de fogo em quem é imune vira 0, ou cura de metade.
-  function comFogo(delta, reacao) {
-    if (!(delta < 0) || (reacao !== 'cura' && reacao !== 'imune')) return delta;
-    return reacao === 'cura' ? Math.floor(-delta / 2) : 0;
+  const textoDefesas = (d) => Object.keys(d || {}).map((k) => k + ' ' + d[k]).join(', ');
+
+  // O que a ficha diz: imunidades, redução de dano e quem se cura com um elemento.
+  function defesasDaFicha(textoDaFicha) {
+    const s = norm(textoDaFicha || '').replace(/\s+/g, ' ');
+    const out = {};
+    // "imunidade ao fogo", "imunidade a veneno", "imunidade a efeitos de cansaço, de trevas e de veneno"
+    (s.match(/\bimun\w* (?:a|ao|contra)\b[^.\-]{0,90}/g) || []).forEach((trecho) => {
+      NOMES_TIPO.forEach((t) => { if (new RegExp('\\b' + t + '\\b').test(trecho)) out[t] = 'imune'; });
+    });
+    // "redução de corte, frio e perfuração 5"
+    (s.match(/\breducao (?:de dano )?(?:de |a |contra )?[a-z ,]{3,60}?\d{1,2}\b/g) || []).forEach((trecho) => {
+      const n = Number(/(\d{1,2})$/.exec(trecho)[1]);
+      NOMES_TIPO.forEach((t) => { if (new RegExp('\\b' + t + '\\b').test(trecho) && !out[t]) out[t] = n; });
+    });
+    NOMES_TIPO.forEach((t) => {
+      if (new RegExp('cura (?:a )?metade do dano (?:de )?' + t).test(s)) out[t] = 'cura';
+      if (new RegExp('dano de ' + t + ' recupera').test(s)) out[t] = 'cura';
+    });
+    // morto-vivo: efeitos de cura causam dano
+    if (/\btipo morto.?vivo\b/.test(s)) out.cura = 'fere';
+    return out;
   }
 
-  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, ehFogo, reacaoAoFogo, comFogo };
+  // Mudança de PV depois das defesas. Devolve { delta, nota }.
+  function comDefesas(delta, tipo, defesas) {
+    // cura em morto-vivo vira dano (menos a cura de trevas)
+    if (delta > 0 && defesas && defesas.cura === 'fere' && tipo !== 'trevas') return { delta: -delta, nota: ' É morto-vivo: a cura causa ' + delta + ' de dano.' };
+    const d = tipo && defesas ? defesas[tipo] : undefined;
+    if (!(delta < 0) || d === undefined) return { delta, nota: '' };
+    const nome = tipo === 'perfuracao' ? 'perfuração' : tipo === 'acido' ? 'ácido' : tipo;
+    if (d === 'imune') return { delta: 0, nota: ' Imune a ' + nome + ': não sofre dano.' };
+    if (d === 'cura') { const v = Math.floor(-delta / 2); return { delta: v, nota: ' Imune a ' + nome + ': recupera ' + v + ' PV.' }; }
+    if (d === 'absorve') return { delta: -delta, nota: ' Absorve ' + nome + ': recupera ' + (-delta) + ' PV.' };
+    const rd = Number(d) || 0;
+    if (!rd) return { delta, nota: '' };
+    const v = Math.min(0, delta + rd);
+    return { delta: v, nota: ' Redução de ' + nome + ' ' + rd + ': sofre ' + (-v) + '.' };
+  }
+
+  // Teste de morte (regra da mesa): quem zera os PV rola 1d20; mais que 10 resiste mais um turno.
+  const resisteAMorte = (total) => total > 10;
+
+  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, tipoDeDano, lerDefesas, textoDefesas, defesasDaFicha, comDefesas, resisteAMorte };
 })();
