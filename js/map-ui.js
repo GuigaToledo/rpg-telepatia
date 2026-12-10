@@ -1,7 +1,7 @@
 // Mapa: painel na chamada, com testar e editar (Fase 1, etapas 1.3 e 1.4). Liga as peças ao index.html:
 // T.MapView (desenho), T.MapMove (caminhos), T.MapEditor (desfazer/refazer) e T.MapStore (guardar neste aparelho).
 //
-// Fica escondido atrás de "Mapa (experimental)" nas configurações (decisão D6 de docs/FASE1_MAPA.md): o site
+// Antes ficava escondido atrás de "Mapa (experimental)"; agora o botão aparece por padrão (dá para ocultar nas configurações): o site
 // publicado chega na hora ao Windows e ao Android, então nada do mapa aparece para quem não ligou a opção.
 // Etapa 1.5: quem clica em "Sou o mestre" passa a espalhar o mapa (assinado) pela mesa; os outros só veem o mapa do
 // mestre (Testar caminhos funciona, editar não). As propostas de movimento entram na etapa 1.6.
@@ -1093,7 +1093,7 @@
     await refreshList();
   }
 
-  const enabled = () => localStorage.getItem(FLAG) === '1';
+  const enabled = () => localStorage.getItem(FLAG) !== '0'; // ligado por padrão; só some se a pessoa desmarcar
 
   function init() {
     $('chk-map').addEventListener('change', (e) => {
