@@ -263,6 +263,8 @@
       defesas: s.defesas && typeof s.defesas === 'object' ? s.defesas : (prev.defesas || {}), // { fogo: 'cura', veneno: 'imune', corte: 5 }
       pc: typeof s.pc === 'boolean' ? s.pc : !!prev.pc,           // personagem de jogador: testa a morte ao cair
       morto: typeof s.morto === 'boolean' ? s.morto : !!prev.morto,
+      formas: Array.isArray(s.formas) ? s.formas : (prev.formas || []), forma: typeof s.forma === 'string' ? s.forma : (prev.forma || ''),
+      base: s.base !== undefined ? s.base : (prev.base || null), // ataques e aparência de antes da transformação
     };
     saveStats();
     if (T.mapUi && T.mapUi.redraw) T.mapUi.redraw(); // os medidores do mapa acompanham

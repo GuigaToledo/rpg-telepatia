@@ -194,3 +194,13 @@ test('limpeza dos modificadores: lixo vira lista válida e limites são respeita
 });
 
 console.log('\n' + passed + ' testes passaram.');
+
+// ---- crítico escrito como nas fichas ----
+{
+  const a4 = require('assert');
+  const X = globalThis.Telepatia.T20;
+  for (const [texto, margem, mult] of [['19x2', 19, 2], ['19 - x3', 19, 3], ['19/x3', 19, 3], ['x3', 20, 3], ['19', 19, 2], ['', 20, 2], ['18/x4', 18, 4], ['20', 20, 2]]) {
+    a4.deepStrictEqual(X.parseCritico(texto), { margem, mult }, texto);
+  }
+  console.log('ok   crítico: 19x2, 19 - x3, x3');
+}

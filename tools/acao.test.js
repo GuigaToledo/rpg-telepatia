@@ -140,3 +140,21 @@ console.log(passed + ' testes ok');
   assert2.strictEqual(A.resisteAMorte(10), false);
   console.log('ok   defesas por tipo de dano, 20/1 natural e teste de morte');
 }
+
+// ---- crítico, alcance, área, sopro e formas ----
+{
+  const assert3 = require('assert');
+  const A = globalThis.Telepatia.Acao;
+  assert3.strictEqual(A.alcanceEmMetros('Corpo a Corpo', 'Espada'), 0);
+  assert3.strictEqual(A.alcanceEmMetros('Médio', 'Pistola'), 30);
+  assert3.strictEqual(A.alcanceEmMetros('Curto', ''), 9);
+  assert3.strictEqual(A.alcanceEmMetros('', 'Arco Longo'), 30);
+  assert3.strictEqual(A.alcanceEmMetros('', 'Mordida'), 0);
+  assert3.deepStrictEqual(A.areaDoAtaque('cone 6m reflexos cd 18'), { area: { forma: 'cone', metros: 6 }, resist: { pericia: 'reflexos', efeito: 'metade' }, cd: 18 });
+  assert3.strictEqual(A.areaDoAtaque('Curto'), null);
+  const ex = A.extrasDaCriatura('e duas garras +15 (1d6+5). Sopro (Padrão) Todas as criaturas em um cone de 6m sofrem 2d12 pontos de dano de fogo e ficam em chamas (Ref CD 18 reduz).');
+  assert3.deepStrictEqual(ex.map((a) => [a.nome, a.dados, a.alcance]), [['Garras', '1d6+5', 'corpo a corpo'], ['Sopro de fogo', '2d12', 'cone 6m reflexos cd 18']]);
+  const f = A.formasDaFicha('Companheiro.\n  \n  Forma de urso-coruja \n  Corpo a Corpo - Duas garras (1d6+5) - Mordida(1d8+5) \n  Agarrar Aprimorado (Livre) Se acertar.\n  Forma de Lobo\n   Mordida (1d6+5).\n  Derrubar (Livre) teste (+15).\n  \n  Teia \n  cria fibras.', 10);
+  assert3.deepStrictEqual(f.map((x) => [x.nome, x.ataques.map((a) => a.nome + ' ' + a.dados)]), [['Urso-coruja', ['Duas garras 1d6+5', 'Mordida 1d8+5']], ['Lobo', ['Mordida 1d6+5']]]);
+  console.log('ok   alcance, área, sopro do livro e formas da ficha');
+}

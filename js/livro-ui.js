@@ -86,7 +86,7 @@
     if (!id) { msg('Não deu para criar o token (sem mapa, sem lugar ou você não é o mestre).'); return; }
     const attrs = {};
     ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'].forEach((a) => { attrs[a] = m.atributos && typeof m.atributos[a] === 'number' ? m.atributos[a] : 0; });
-    if (T.combatUi && T.combatUi.setStats) T.combatUi.setStats(id, { hp: { cur: m.pv, max: m.pv }, pm: m.pm ? { cur: m.pm, max: m.pm } : undefined, defense: m.defesa, attrs, saves: { fortitude: m.fortitude, reflexos: m.reflexos, vontade: m.vontade }, ataques: (m.ataques || []).map((a) => ({ nome: a.nome, bonus: a.bonus, dados: a.dados || '', critico: a.critico || '' })), items: m.equipamento ? [{ nome: m.equipamento.replace(/\.$/, '').slice(0, 80), qtd: 1 }] : [], notes: [m.habilidades && m.habilidades.join(' '), m.tesouro && 'Tesouro: ' + m.tesouro].filter(Boolean).join('\n').slice(0, 3000) });
+    if (T.combatUi && T.combatUi.setStats) T.combatUi.setStats(id, { hp: { cur: m.pv, max: m.pv }, pm: m.pm ? { cur: m.pm, max: m.pm } : undefined, defense: m.defesa, attrs, saves: { fortitude: m.fortitude, reflexos: m.reflexos, vontade: m.vontade }, ataques: (m.ataques || []).map((a) => ({ nome: a.nome, bonus: a.bonus, dados: a.dados || '', critico: a.critico || '' })).concat(T.Acao.extrasDaCriatura((m.habilidades || []).join(' '))), items: m.equipamento ? [{ nome: m.equipamento.replace(/\.$/, '').slice(0, 80), qtd: 1 }] : [], notes: [m.habilidades && m.habilidades.join(' '), m.tesouro && 'Tesouro: ' + m.tesouro].filter(Boolean).join('\n').slice(0, 3000) });
     msg('Token "' + m.nome + '" criado no mapa com PV ' + m.pv + ' e defesa ' + m.defesa + '.');
   }
   function criarFicha(m) {

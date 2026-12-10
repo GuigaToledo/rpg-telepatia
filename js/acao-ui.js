@@ -45,6 +45,30 @@
     return fila;
   }
 
+  // Forma selvagem: troca os ataques e a aparência (3 PM). forma = '' volta ao normal (de graça).
+  function mudarForma(id, forma) {
+    const st = T.combatUi.getStats(id);
+    const s = T.mapUi && T.mapUi.state();
+    const t = s && s.tokens.find((x) => x.id === id);
+    if (!st || !t) return { ok: false, why: 'token não encontrado' };
+    const base = st.base || { ataques: st.ataques || [], skin: t.skin || '' };
+    if (!forma) {
+      if (!st.forma) return { ok: false, why: 'já está na forma normal' };
+      T.combatUi.setStats(id, { ataques: base.ataques, forma: '', base: null });
+      T.mapUi.setSkin(id, base.skin);
+    } else {
+      const f = (st.formas || []).find((x) => x.nome === forma);
+      if (!f) return { ok: false, why: 'forma não encontrada' };
+      const pm = st.pm || { cur: 0, max: 0 };
+      if (pm.cur < 3) return { ok: false, why: 'faltam PM (a forma custa 3)' };
+      T.combatUi.setStats(id, { ataques: f.ataques, forma: f.nome, base, pm: { cur: pm.cur - 3, max: pm.max } });
+      const n = T.Acao.norm(f.nome);
+      T.mapUi.setSkin(id, /urso/.test(n) ? 'urso' : /felino|tigre|pantera/.test(n) ? 'felino' : /serpente|cobra/.test(n) ? 'cobra' : (T.Skins ? T.Skins.forName(f.nome) : ''));
+    }
+    if (T.chatUi && T.chatUi.notice) T.chatUi.notice(forma ? '🐾 ' + t.name + ' assume a forma de ' + forma + '.' : '🐾 ' + t.name + ' volta à forma normal.');
+    return { ok: true };
+  }
+
   // plano: veja T.Acao.resolver; extras: { from: id do lançador, fxTexto: texto para escolher o efeito }.
   // Devolve { ok, alvos, linhas } ou { ok: false, why }.
   function executar(plano, quem) {
@@ -69,7 +93,7 @@
       const tok = s.tokens.find((x) => x.id === a.id);
       if (st.morto && a.delta) { txt = (tok ? tok.name : 'Alvo') + ': já morreu.'; a.delta = 0; }
       if (a.delta) {
-        const def = T.Acao.comDefesas(a.delta, T.Acao.tipoDeDano(plano.titulo), st.defesas);
+        const def = T.Acao.comDefesas(a.delta, T.Acao.tipoDeDano(plano.tipoDano) || T.Acao.tipoDeDano(plano.titulo), st.defesas);
         a.delta = def.delta; txt += def.nota;
       }
       if (a.delta) {
@@ -126,12 +150,21 @@
     const base = T.T20.parseDados(ataque.dados);
     if (!base) return { ok: false, why: 'dano "' + ataque.dados + '" inválido' };
     const quem = de.name + ': ' + (ataque.nome || 'Ataque');
+    const alvo = s.tokens.find((t) => t.id === alvoId);
+    if (!alvo) return { ok: false, why: 'alvo não encontrado' };
+    const emArea = T.Acao.areaDoAtaque(ataque.alcance);
+    if (emArea) { // sopro e afins: sem teste de ataque, todos na área testam resistência
+      const v = await rolar(base, quem + ' (dano)');
+      return executar({ titulo: ataque.nome || 'Ataque', tipoDano: ataque.tipo || '', efeito: 'dano', alvos: [], area: emArea.area, centro: [alvo.x, alvo.y], origem: origemId, resist: emArea.resist, cd: emArea.cd, ataque: null, dano: v.total, danoCrit: 0, fxTexto: ataque.nome || '' }, de.name);
+    }
+    const pode = T.Los.attackCheck(s, de, alvo, T.Acao.alcanceEmMetros(ataque.alcance, ataque.nome));
+    if (!pode.ok) return { ok: false, why: pode.why };
     const atk = await rolar(D.normalize({ dice: [{ sides: 20, count: 1 }], mod: Math.max(-99, Math.min(99, ataque.bonus | 0)), crit: crit.margem }), quem + ' (ataque)');
     const ameaca = !!(atk.info && atk.info.natural >= crit.margem);
     const dano = await rolar(ameaca ? D.normalize(Object.assign({}, base, { mult: crit.mult })) : base, quem + (ameaca ? ' (dano crítico)' : ' (dano)'));
-    return executar({ titulo: ataque.nome || 'Ataque', efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origemId, resist: null, cd: null,
+    return executar({ titulo: ataque.nome || 'Ataque', tipoDano: ataque.tipo || '', efeito: 'dano', alvos: [alvoId], area: null, centro: null, origem: origemId, resist: null, cd: null,
       ataque: { total: atk.total, natural: atk.info ? atk.info.natural : 0, margem: crit.margem }, dano: dano.total, danoCrit: dano.total, fxTexto: ataque.nome || '' }, de.name);
   }
 
-  T.acaoUi = { atacarComToken, rolar, executar, fxPara, testeDeMorte, estaMorrendo };
+  T.acaoUi = { atacarComToken, rolar, executar, fxPara, testeDeMorte, estaMorrendo, mudarForma };
 })();

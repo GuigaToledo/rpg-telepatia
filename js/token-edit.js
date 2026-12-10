@@ -19,7 +19,7 @@
   // Ataques guardados no token: { nome, bonus, dados, critico }.
   function cleanAtaques(arr) {
     return (Array.isArray(arr) ? arr : []).slice(0, 8).map((a) => (a && typeof a === 'object'
-      ? { nome: String(a.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60), bonus: num(a.bonus, -99, 99, 0), dados: String(a.dados || '').slice(0, 40), critico: String(a.critico || '').slice(0, 12) } : null)).filter((a) => a && a.nome);
+      ? { nome: String(a.nome || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60), bonus: num(a.bonus, -99, 99, 0), dados: String(a.dados || '').slice(0, 40), critico: String(a.critico || '').slice(0, 12), alcance: String(a.alcance || '').slice(0, 40), tipo: String(a.tipo || '').slice(0, 24) } : null)).filter((a) => a && a.nome);
   }
   // Números de um token, com padrões e limites (o que a tela mostra e guarda).
   function normalize(st) {
@@ -81,6 +81,13 @@
     pc.addEventListener('change', () => T.combatUi.setStats(tokenId, { pc: pc.checked }));
     pl.append(pc, document.createTextNode(' Personagem de jogador (ao cair, rola 1d20: 11+ resiste)'));
     nums.append(fl, pl);
+    (st.formas || []).forEach((fm) => {
+      const b = el('button', 'btn small' + (st.forma === fm.nome ? ' primary' : ''), 'Virar ' + fm.nome + ' (3 PM)'); b.type = 'button';
+      b.title = fm.ataques.map((x) => x.nome + ' ' + x.dados).join(', ');
+      b.addEventListener('click', () => { const r = T.acaoUi.mudarForma(tokenId, fm.nome); if (r.ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); } else say('Não deu: ' + r.why + '.'); });
+      nums.append(b);
+    });
+    if (st.forma) { const v = el('button', 'btn small', 'Voltar ao normal'); v.type = 'button'; v.addEventListener('click', () => { if (T.acaoUi.mudarForma(tokenId, '').ok) { cur = normalize(T.combatUi.getStats(tokenId)); paint(); } }); nums.append(v); }
     if (st.morto) { const rev = el('button', 'btn small', 'Ressuscitar'); rev.type = 'button'; rev.addEventListener('click', () => { T.combatUi.setStats(tokenId, { morto: false }); rev.remove(); }); nums.append(rev); }
 
     const at = box('Atributos (modificadores)');
@@ -148,7 +155,7 @@
           say(res.ok ? 'Ataque resolvido: todos veem o resultado no mapa e no chat.' : 'Não deu: ' + res.why + '.');
         });
         const del = el('button', 'btn small', '×'); del.type = 'button'; del.title = 'Tirar o ataque'; del.addEventListener('click', () => { cur.ataques.splice(i, 1); save(); renderA(); });
-        r.append(f(a.nome, 'Ataque', '', (v) => { a.nome = v; }), f(a.bonus, 'Bônus', 't20-n', (v) => { a.bonus = num(v, -99, 99, 0); }, 'number'), f(a.dados, 'Dano (1d6+4)', '', (v) => { a.dados = v; }), f(a.critico, 'Crít. (19, x3)', 't20-n', (v) => { a.critico = v; }), go, del);
+        r.append(f(a.nome, 'Ataque', '', (v) => { a.nome = v; }), f(a.bonus, 'Bônus', 't20-n', (v) => { a.bonus = num(v, -99, 99, 0); }, 'number'), f(a.dados, 'Dano (1d6+4)', '', (v) => { a.dados = v; }), f(a.critico, 'Crít. (19, x3)', 't20-n', (v) => { a.critico = v; }), f(a.alcance || '', 'Alcance (curto, 9m, cone 6m cd 18)', '', (v) => { a.alcance = v; }), go, del);
         alist.append(r);
       });
     };

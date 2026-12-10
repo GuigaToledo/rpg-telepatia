@@ -449,6 +449,12 @@
   async function resolverAtaque(a, r, alvoId, centro) {
     if (centro) { const k = tokenEm(centro); if (!k) { msg('Não há ninguém nesse quadrado: toque em um token para atacar.'); return; } alvoId = k.id; }
     if (!a) return;
+    const mapa = T.mapUi && T.mapUi.state();
+    const eu = meuToken(), la = tokensDoMapa().find((k) => k.id === alvoId);
+    if (mapa && eu && la && !T.Acao.areaDoAtaque(a.alcance)) {
+      const pode = T.Los.attackCheck(mapa, eu, la, T.Acao.alcanceEmMetros(a.alcance, a.nome));
+      if (!pode.ok) { msg('Não dá para atacar: ' + pode.why + '.'); return; }
+    }
     const dnormal = await rolar(X.danoSpec(a, false), (a.nome || 'Ataque') + ' (dano)');
     if (!dnormal) return;
     let dcrit = null;
@@ -617,7 +623,10 @@
     const id = T.mapUi.addToken(t.nome || 'NPC');
     if (!id) { msg('Não deu para criar o token (sem mapa ou sem lugar).'); return; }
     const s = X.toSimple(t);
-    T.combatUi.setStats(id, { hp: s.hp, pm: s.pm, defense: s.defense, attrs: s.attrs, pc: true, defesas: T.Acao.defesasDaFicha(Object.values(t.textos || {}).join('. ')) });
+    const ataques = t.ataques.filter((a) => X.parseDados(a.dano)).slice(0, 8).map((a) => ({ nome: a.nome, bonus: X.ataqueBonus(t, a), dados: a.dano.replace(/[()\s]/g, ''), critico: a.critico || '', alcance: a.alcance || '', tipo: a.tipo || '' }));
+    const textos = Object.values(t.textos || {}).join('\n\n');
+    const luta = t.ataques.length ? X.ataqueBonus(t, Object.assign({}, t.ataques[0], { teste: 'luta', bonus: 0 })) : 0;
+    T.combatUi.setStats(id, { ataques, formas: T.Acao.formasDaFicha(textos, luta), hp: s.hp, pm: s.pm, defense: s.defense, attrs: s.attrs, pc: true, defesas: T.Acao.defesasDaFicha(Object.values(t.textos || {}).join('. ')) });
     msg('Token criado com os números da ficha (PV, PM e defesa no combate).');
   }
 

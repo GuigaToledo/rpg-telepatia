@@ -119,9 +119,9 @@
     ['fogo', /\b(fogo|chamas?|flamejante|incendi\w*)\b/], ['veneno', /\b(veneno|venenos[oa]|peconha|toxic\w*)\b/],
     ['frio', /\b(frio|gelo|congelante|gelad[oa])\b/], ['eletricidade', /\b(raio|eletric\w*|relampago|choque)\b/],
     ['acido', /\b(acido)\b/], ['trevas', /\b(trevas|sombri[oa]|necrotic\w*|vladislav)\b/],
-    ['corte', /\b(espada\w*|machado|garras?|cimitarra|foice|corte)\b/],
-    ['perfuracao', /\b(mordida|pistola|arco|flecha|adaga|lanca|punhal|besta|presas?|ferrao|mosquete)\b/],
-    ['impacto', /\b(maca|clava|martelo|soco|pancada|cajado|bordao|mangual|pedra)\b/],
+    ['corte', /\b(espada\w*|machado|garras?|cimitarra|foice|corte|cortante|laceracao)\b/],
+    ['perfuracao', /\b(perfuracao|perfurante|mordida|pistola|arco|flecha|adaga|lanca|punhal|besta|presas?|ferrao|mosquete)\b/],
+    ['impacto', /\b(impacto|maca|clava|martelo|soco|pancada|cajado|bordao|mangual|pedra)\b/],
   ];
   const tipoDeDano = (titulo) => { const s = norm(titulo || ''); const t = TIPOS.find(([, re]) => re.test(s)); return t ? t[0] : ''; };
   const NOMES_TIPO = TIPOS.map(([n]) => n);
@@ -176,8 +176,56 @@
     return { delta: v, nota: ' Redução de ' + nome + ' ' + rd + ': sofre ' + (-v) + '.' };
   }
 
+  // ---------- alcance, área e formas ----------
+  // Alcance em metros (0 = corpo a corpo). Tormenta 20: curto 9 m, médio 30 m, longo 90 m.
+  function alcanceEmMetros(texto, nome) {
+    const s = norm(texto || '');
+    if (/corpo|toque|adjacente/.test(s)) return 0;
+    if (/\bcurto\b/.test(s)) return 9;
+    if (/\bmedio\b/.test(s)) return 30;
+    if (/\blongo\b/.test(s)) return 90;
+    const m = /(\d+(?:,\d+)?)\s*m\b/.exec(s);
+    if (m) return metrosDe(m[1]);
+    return /\b(pistola|arco|besta|mosquete|funda|arremesso|azagaia)\b/.test(norm(nome || '')) ? 30 : 0;
+  }
+  // Ataque em área escrito no alcance: "cone 6m reflexos cd 18", "esfera 6m". null = ataque normal.
+  function areaDoAtaque(texto) {
+    const s = norm(texto || '');
+    const m = /\b(cone|linha|esfera)\s*(?:de\s+|com\s+)?(\d+(?:,\d+)?)\s*m\b/.exec(s);
+    if (!m) return null;
+    const cd = /\bcd\s*(\d{1,2})\b/.exec(s);
+    return { area: { forma: m[1], metros: metrosDe(m[2]) }, resist: parseResistencia(s) || { pericia: 'reflexos', efeito: 'metade' }, cd: cd ? Number(cd[1]) : 15 };
+  }
+  // Ataques que o bloco do livro deixa no texto: o segundo ataque ("e duas garras +15 (1d6+5)") e o sopro.
+  function extrasDaCriatura(texto) {
+    const s = String(texto || '').replace(/\s+/g, ' ');
+    const out = [];
+    const dois = /^\s*e (?:duas |dois )?([A-Za-zÀ-ú]+) \+(\d+) \((\d+d\d+(?:\+\d+)?)(?:, ([^)]{1,10}))?\)/.exec(s);
+    if (dois) out.push({ nome: dois[1][0].toUpperCase() + dois[1].slice(1), bonus: Number(dois[2]), dados: dois[3], critico: dois[4] || '', alcance: 'corpo a corpo' });
+    const sopro = /Sopro[^.]*?\.?[^.]*?cone de (\d+)\s*m[^.]*?(\d+d\d+(?:\+\d+)?)[^.]*?(fogo|frio|gelo|ácido|veneno|eletricidade|trevas)[\s\S]{0,120}?CD (\d+)/i.exec(s);
+    if (sopro) out.push({ nome: 'Sopro de ' + sopro[3].toLowerCase(), bonus: 0, dados: sopro[2], critico: '', alcance: 'cone ' + sopro[1] + 'm reflexos cd ' + sopro[4] });
+    return out;
+  }
+  // Formas de metamorfo escritas na ficha: "Forma de Lobo ... Mordida (1d6+5)". bonus = bônus de ataque do personagem.
+  function formasDaFicha(texto, bonus) {
+    const s = String(texto || '').replace(/\r/g, '');
+    const marca = /(?:^|\n)\s*Forma de ([A-Za-zÀ-ú][A-Za-zÀ-ú\- ]{1,24}?)\s*(?=\n|$)/g;
+    const achadas = [];
+    let m;
+    while ((m = marca.exec(s))) achadas.push({ nome: m[1].trim(), ini: marca.lastIndex });
+    return achadas.map((f, i) => {
+      let bloco = s.slice(f.ini, i + 1 < achadas.length ? achadas[i + 1].ini : f.ini + 400);
+      bloco = bloco.split(/\n\s*\n|\n\s*(?:Teia|Aspecto|Forma de)\b/)[0];
+      const ataques = [];
+      const re = /([A-Za-zÀ-ú][A-Za-zÀ-ú ]{2,30}?)\s*\((\d+d\d+(?:\s*\+\s*\d+)?)\)/g;
+      let a;
+      while ((a = re.exec(bloco)) && ataques.length < 6) ataques.push({ nome: a[1].trim(), bonus: bonus | 0, dados: a[2].replace(/\s+/g, ''), critico: '', alcance: 'corpo a corpo' });
+      return { nome: f.nome[0].toUpperCase() + f.nome.slice(1), ataques };
+    }).filter((f) => f.ataques.length).slice(0, 6);
+  }
+
   // Teste de morte (regra da mesa): quem zera os PV rola 1d20; mais que 10 resiste mais um turno.
   const resisteAMorte = (total) => total > 10;
 
-  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, tipoDeDano, lerDefesas, textoDefesas, defesasDaFicha, comDefesas, resisteAMorte };
+  T.Acao = { parseArea, parseResistencia, areaCells, resolver, norm, tipoDeDano, lerDefesas, textoDefesas, defesasDaFicha, comDefesas, resisteAMorte, alcanceEmMetros, areaDoAtaque, extrasDaCriatura, formasDaFicha };
 })();

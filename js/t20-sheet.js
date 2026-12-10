@@ -152,9 +152,10 @@
   }
   // "19/x2", "x3", "19" -> { margem: 19, mult: 2 } (padrão: 20, ×2).
   function parseCritico(s) {
-    const m = /^\s*(?:(1\d|20)\s*(?:\/|$))?\s*(?:[x×]\s*([2-4]))?\s*$/i.exec(String(s || ''));
-    if (!m) return { margem: 20, mult: 2 };
-    return { margem: m[1] ? Number(m[1]) : 20, mult: m[2] ? Number(m[2]) : 2 };
+    const texto = String(s || '');
+    const vezes = /[x×]\s*([2-4])(?!\d)/i.exec(texto);
+    const margem = /(?:^|[^\dx×])\s*(1\d|20)(?!\d)/i.exec(texto);
+    return { margem: margem ? Number(margem[1]) : 20, mult: vezes ? Number(vezes[1]) : 2 };
   }
   // Texto livre de dado ("2d8+6?", "1d6 + 1d8") -> receita, ou null se não der para entender.
   function parseDados(texto) {
